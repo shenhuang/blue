@@ -142,7 +142,7 @@ export function moveToNode(state: GameState, nodeId: string): GameState {
         if (pursuer) {
           s = appendLog(
             { ...s, run: { ...s.run!, stalker: pursuer } },
-            { tone: 'uncanny', text: '[待过稿] 黑水更深处，又有一团暗红离开了礁影——朝你来了。' },
+            { tone: 'uncanny', text: '黑水更深处，又有一团暗红离开了礁影——朝你来了。' },
           );
         }
       } else {

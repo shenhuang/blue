@@ -3,7 +3,7 @@
   "enemies": [
     {
       "id": "enemy.warren_queen",
-      "name": "[待过稿] 巢母",
+      "name": "巢母",
       "tier": "uncanny",
       "bands": ["band.vent.t3", "band.trench.t4"],
       "biomes": ["hydrothermal_vent", "trench"],
@@ -18,8 +18,8 @@
       "aiPattern": "caster",
       "swarmRelocate": {
         "exposureThreshold": 0.7,
-        "relocateText": "[待过稿] 你刚够到它，几只更壮的就从两侧挤进来，把那具臃肿的身体拖向更深的通道——它自己一动没动。",
-        "collapseText": "[待过稿] 它终于不再搏动。没有了那个中心，剩下的东西开始互相撕咬——它们连方向都没有了，很快什么都不剩。"
+        "relocateText": "你刚够到它，几只更壮的就从两侧挤进来，把那具臃肿的身体拖向更深的通道——它自己一动没动。",
+        "collapseText": "它终于不再搏动。没有了那个中心，剩下的东西开始互相撕咬——它们连方向都没有了，很快什么都不剩。"
       },
       "environmentalPressure": {
         "oxygenDrainBonus": 1
@@ -28,19 +28,19 @@
         "triggerHpRatio": 0.5,
         "hpGainPerSacrifice": 6,
         "sacrificePriority": ["enemy.warren_spawn", "enemy.warren_warden", "enemy.warren_egg"],
-        "feedText": "[待过稿] 她不动，只张开那张不成比例的嘴——一只巢役被身后的同类推着送进去，她的躯体随之搏动了一下。"
+        "feedText": "她不动，只张开那张不成比例的嘴——一只巢役被身后的同类推着送进去，她的躯体随之搏动了一下。"
       },
       "warrenScreen": {
         "shieldCount": 2,
         "recentDamageThreshold": 8,
         "recentDamageWindow": 2,
-        "screenText": "[待过稿] 你逼得太近。几只活物被驱到她身前挤成一堵肉墙——先过它们。"
+        "screenText": "你逼得太近。几只活物被驱到她身前挤成一堵肉墙——先过它们。"
       },
       "warrenPheromones": {
         "cocoonBoostChance": 1,
         "detonatePuffers": true,
         "forceHatch": true,
-        "roarText": "[待过稿] 巢母的身体一鼓，喉腔里滚出一阵压在水下的低吼——四周泛起一层看不见的东西，整座巢跟着躁动。"
+        "roarText": "巢母的身体一鼓，喉腔里滚出一阵压在水下的低吼——四周泛起一层看不见的东西，整座巢跟着躁动。"
       },
       "warrenReinforce": {
         "lowUnitThreshold": 2,
@@ -48,7 +48,7 @@
         "capPerRelocate": 1,
         "eggDefId": "enemy.warren_egg",
         "maxPartySize": 8,
-        "layText": "[待过稿] 她腹囊一缩，几枚半透的卵顺着产道滑出来，贴在四壁上开始搏动。",
+        "layText": "她腹囊一缩，几枚半透的卵顺着产道滑出来，贴在四壁上开始搏动。",
         "reserveMax": 6,
         "reserveCostPerLay": 3,
         "reserveRecoveryPerTurn": 1,
@@ -64,15 +64,15 @@
       },
       "victoryConditions": ["kill"],
       "codex": {
-        "habitat": "[待过稿] 洞的最深处，一处温热的水域旁。它从不移动——是它周围的一切在为它移动。",
-        "behavior": "[待过稿] 它不攻击你。它只产卵、只吞食。被逼急了，它连自己的卵都吃。你得把它逼到再没有下一间可退的地方，才杀得掉它。",
-        "appearance": "[待过稿] 一张很小的、盲眼的鱼脸，接在一个巨大、苍白、半透的腹囊上。隔着薄皮你看得见里面的东西在翻搅。它的嘴大得不成比例，一直在动。",
-        "firstSeenHint": "[待过稿] 你先破开一层护着它的东西，才看清它——然后你发现它连躲都不会躲，是那些护着它的把它拖走的。"
+        "habitat": "洞的最深处，一处温热的水域旁。它从不移动——是它周围的一切在为它移动。",
+        "behavior": "它不攻击你。它只产卵、只吞食。被逼急了，它连自己的卵都吃。你得把它逼到再没有下一间可退的地方，才杀得掉它。",
+        "appearance": "一张很小的、盲眼的鱼脸，接在一个巨大、苍白、半透的腹囊上。隔着薄皮你看得见里面的东西在翻搅。它的嘴大得不成比例，一直在动。",
+        "firstSeenHint": "你先破开一层护着它的东西，才看清它——然后你发现它连躲都不会躲，是那些护着它的把它拖走的。"
       }
     },
     {
       "id": "enemy.warren_spawn",
-      "name": "[待过稿] 巢役",
+      "name": "巢役",
       "tier": "uncanny",
       "bands": ["band.vent.t3", "band.trench.t4"],
       "biomes": ["hydrothermal_vent", "trench"],
@@ -88,10 +88,10 @@
       "attacks": [
         {
           "id": "warren_spawn.bite",
-          "name": "[待过稿] 群咬",
+          "name": "群咬",
           "damageType": "physical",
           "damage": [1, 3],
-          "description": "[待过稿] 一条半透明的小东西扑上来咬了一口——没什么力气，但它后面还有一片。"
+          "description": "一条半透明的小东西扑上来咬了一口——没什么力气，但它后面还有一片。"
         }
       ],
       "loot": {
@@ -101,14 +101,14 @@
       },
       "victoryConditions": ["kill"],
       "codex": {
-        "habitat": "[待过稿] 从最深处的卵室里孵出来，成群地涌，越靠近核心越密。",
-        "behavior": "[待过稿] 可弃的燃料。挡在你和更里面之间，被驱赶着往前送死；巢母也吃它们回血。",
-        "appearance": "[待过稿] 最小、最多，像没长完的幼体，苍白抽搐。有的还没成形，刚从卵里出来。"
+        "habitat": "从最深处的卵室里孵出来，成群地涌，越靠近核心越密。",
+        "behavior": "可弃的燃料。挡在你和更里面之间，被驱赶着往前送死；巢母也吃它们回血。",
+        "appearance": "最小、最多，像没长完的幼体，苍白抽搐。有的还没成形，刚从卵里出来。"
       }
     },
     {
       "id": "enemy.warren_warden",
-      "name": "[待过稿] 巢卫",
+      "name": "巢卫",
       "tier": "uncanny",
       "bands": ["band.vent.t3", "band.trench.t4"],
       "biomes": ["hydrothermal_vent", "trench"],
@@ -124,10 +124,10 @@
       "attacks": [
         {
           "id": "warren_warden.maul",
-          "name": "[待过稿] 碾咬",
+          "name": "碾咬",
           "damageType": "physical",
           "damage": [4, 7],
-          "description": "[待过稿] 它头颚肥大得不成样子，一口咬合下来像两块石头对撞。"
+          "description": "它头颚肥大得不成样子，一口咬合下来像两块石头对撞。"
         }
       ],
       "metamorphosis": {
@@ -138,10 +138,10 @@
         "adultAttacksOverride": [
           {
             "id": "warren_warden.berserk_maul",
-            "name": "[待过稿] 狂突",
+            "name": "狂突",
             "damageType": "physical",
             "damage": [8, 13],
-            "description": "[待过稿] 壳裂开，里面的东西痉挛着冲出来——颚和肌肉都胀大了一圈，它不再守，只扑。"
+            "description": "壳裂开，里面的东西痉挛着冲出来——颚和肌肉都胀大了一圈，它不再守，只扑。"
           }
         ],
         "cocoonBreakBonus": [{ "itemId": "item.coral_shard", "qty": [1, 2], "weight": 1 }]
@@ -153,14 +153,14 @@
       },
       "victoryConditions": ["kill"],
       "codex": {
-        "habitat": "[待过稿] 只在巢母与最深的卵室近旁，不满图撒。",
-        "behavior": "[待过稿] 精英兵种，贴身护着核心；真正会伤你的是它。被逼急时结茧，破壳后更狂。",
-        "appearance": "[待过稿] 比巢役大得多、更成形，头颚特化成了武器。看着像被投资过——所以它被喂进去时更瘆人。"
+        "habitat": "只在巢母与最深的卵室近旁，不满图撒。",
+        "behavior": "精英兵种，贴身护着核心；真正会伤你的是它。被逼急时结茧，破壳后更狂。",
+        "appearance": "比巢役大得多、更成形，头颚特化成了武器。看着像被投资过——所以它被喂进去时更瘆人。"
       }
     },
     {
       "id": "enemy.warren_guard",
-      "name": "[待过稿] 巢障",
+      "name": "巢障",
       "tier": "uncanny",
       "bands": ["band.vent.t3", "band.trench.t4"],
       "biomes": ["hydrothermal_vent", "trench"],
@@ -176,10 +176,10 @@
       "attacks": [
         {
           "id": "warren_guard.slam",
-          "name": "[待过稿] 壳撞",
+          "name": "壳撞",
           "damageType": "physical",
           "damage": [3, 5],
-          "description": "[待过稿] 它结着一层厚壳，迟缓地把整个身体压过来堵住去路。"
+          "description": "它结着一层厚壳，迟缓地把整个身体压过来堵住去路。"
         }
       ],
       "loot": {
@@ -189,15 +189,15 @@
       },
       "victoryConditions": ["kill"],
       "codex": {
-        "habitat": "[待过稿] 更深的巢室与死角，堵在通道上。",
-        "behavior": "[待过稿] 结了硬壳的活盾，专门做「墙」——巢母被撤走后，是它们留下来封住你追进去的路。",
-        "appearance": "[待过稿] 迟缓、厚壳，几乎不动。你得凿穿它才过得去。"
+        "habitat": "更深的巢室与死角，堵在通道上。",
+        "behavior": "结了硬壳的活盾，专门做「墙」——巢母被撤走后，是它们留下来封住你追进去的路。",
+        "appearance": "迟缓、厚壳，几乎不动。你得凿穿它才过得去。"
       }
     },
     {
       "_selfDestruct_comment": "Puffer（河豚型·SPEC §9.9）：巢役结茧羽化成的活炸弹。larva 弱咬 passive → 低氧结茧 → adult 羽化后 selfDestruct 武装。被近战命中当场引爆·溅玩家（含被这一击打死）；远程击破隔水拆除·不溅（defusedText）；不处理则到点（其回合）自爆。adultAttacksOverride=[] ⇒ 靠 runEnemyTurn 到点自爆分支出手（先于无攻击表 passive 守栏·quirk #231）。数值/文案占位·defer。",
       "id": "enemy.warren_puffer",
-      "name": "[待过稿] 巢囊",
+      "name": "巢囊",
       "tier": "uncanny",
       "bands": ["band.vent.t3", "band.trench.t4"],
       "biomes": ["hydrothermal_vent", "trench"],
@@ -213,10 +213,10 @@
       "attacks": [
         {
           "id": "warren_puffer.nip",
-          "name": "[待过稿] 蹭咬",
+          "name": "蹭咬",
           "damageType": "physical",
           "damage": [1, 2],
-          "description": "[待过稿] 还没胀起来的时候，它只有气无力地蹭你一下。"
+          "description": "还没胀起来的时候，它只有气无力地蹭你一下。"
         }
       ],
       "metamorphosis": {
@@ -229,8 +229,8 @@
       },
       "selfDestruct": {
         "damage": [7, 11],
-        "detonateText": "[待过稿] 它猛地一缩，整个囊体在你脸前炸开——一团高压的水和碎肉糊了你满身。",
-        "defusedText": "[待过稿] 隔着一段水，钢钉先扎穿了那层绷紧的皮，气压泄在原地——碎沫没够到你。"
+        "detonateText": "它猛地一缩，整个囊体在你脸前炸开——一团高压的水和碎肉糊了你满身。",
+        "defusedText": "隔着一段水，钢钉先扎穿了那层绷紧的皮，气压泄在原地——碎沫没够到你。"
       },
       "loot": {
         "rolls": [],
@@ -239,15 +239,15 @@
       },
       "victoryConditions": ["kill"],
       "codex": {
-        "habitat": "[待过稿] 混在巢役里，越往深处越多。空气一薄，它们就开始胀。",
-        "behavior": "[待过稿] 平时不起眼，一旦胀成活炸弹就只剩一个用途：贴上来炸。近身会吃满，隔远了点破反而安全。",
-        "appearance": "[待过稿] 半透的囊体一点点鼓起来，里面的气和液在皮下晃——绷到发亮，随时会破。"
+        "habitat": "混在巢役里，越往深处越多。空气一薄，它们就开始胀。",
+        "behavior": "平时不起眼，一旦胀成活炸弹就只剩一个用途：贴上来炸。近身会吃满，隔远了点破反而安全。",
+        "appearance": "半透的囊体一点点鼓起来，里面的气和液在皮下晃——绷到发亮，随时会破。"
       }
     },
     {
       "_egg_comment": "巢卵（§9.5·2026-07-07 作者加）：女王 warrenReinforce 产下的 passive 计时实体·spawn 时初始化为 cocoon 阶段。不打掉→cocoonMaxTurns 后孵化成 adult（一只咬人的巢役型）；打掉（击破 cocoon·hp≤0）→breakDestroys 销毁不复活。女王信息素③ forceHatch 令 cocoonTurnsLeft→0 立即孵化。cocoonTriggerOxygen=0＝正常不经 larva 结茧（只被 reinforce 直接置 cocoon）。数值/文案占位。",
       "id": "enemy.warren_egg",
-      "name": "[待过稿] 巢卵",
+      "name": "巢卵",
       "tier": "uncanny",
       "bands": ["band.vent.t3", "band.trench.t4"],
       "biomes": ["hydrothermal_vent", "trench"],
@@ -263,10 +263,10 @@
       "attacks": [
         {
           "id": "warren_egg.hatchling_bite",
-          "name": "[待过稿] 啃咬",
+          "name": "啃咬",
           "damageType": "physical",
           "damage": [2, 4],
-          "description": "[待过稿] 刚孵出来的东西扑上来咬了一口——它还湿着。"
+          "description": "刚孵出来的东西扑上来咬了一口——它还湿着。"
         }
       ],
       "metamorphosis": {
@@ -277,10 +277,10 @@
         "adultAttacksOverride": [
           {
             "id": "warren_egg.hatchling_bite",
-            "name": "[待过稿] 啃咬",
+            "name": "啃咬",
             "damageType": "physical",
             "damage": [2, 4],
-            "description": "[待过稿] 刚孵出来的巢役扑上来咬。"
+            "description": "刚孵出来的巢役扑上来咬。"
           }
         ],
         "breakDestroys": true
@@ -292,9 +292,9 @@
       },
       "victoryConditions": ["kill"],
       "codex": {
-        "habitat": "[待过稿] 巢母在战斗中随时产下，越被逼急产得越多。",
-        "behavior": "[待过稿] 一开始只是个搏动的囊——你不趁早凿破，它就孵成又一张嘴。",
-        "appearance": "[待过稿] 半透的卵，里面蜷着还没成形的东西，隔着膜在动。"
+        "habitat": "巢母在战斗中随时产下，越被逼急产得越多。",
+        "behavior": "一开始只是个搏动的囊——你不趁早凿破，它就孵成又一张嘴。",
+        "appearance": "半透的卵，里面蜷着还没成形的东西，隔着膜在动。"
       }
     }
   ],
@@ -304,7 +304,7 @@
       "id": "combat.warren_queen_behavior_test",
       "party": { "members": [{ "defId": "enemy.warren_queen" }] },
       "showIntro": false,
-      "introText": "[待过稿] 死角里只剩她——她开始产卵。"
+      "introText": "死角里只剩她——她开始产卵。"
     },
     {
       "_comment": "女王信息素·引爆 Puffer + 结茧率↑ baseline 载体（§5·2026-07-07）：死角女王 + 一只 Puffer。女王吼叫①令 larva Puffer 立即结茧→羽化 armed→②信息素令其立即引爆（溅玩家·体力伤确证）。数值文案占位。",
@@ -313,14 +313,14 @@
         "members": [{ "defId": "enemy.warren_queen" }, { "defId": "enemy.warren_puffer" }]
       },
       "showIntro": false,
-      "introText": "[待过稿] 死角里，她伏在卵床上，一只巢役在她脚边开始发胀。"
+      "introText": "死角里，她伏在卵床上，一只巢役在她脚边开始发胀。"
     },
     {
       "_comment": "Puffer 自爆机制 baseline 载体（SPEC §9.9）：单只 warren_puffer·低氧起手→结茧→羽化成 armed 活炸弹。三条 baseline 覆盖近战击破溅伤 / 远程击破豁免（defusedText）/ 到点自爆。数值文案占位·非正式巢室（Puffer 进 room2/hatchery 留后续 mapgen 步）。",
       "id": "combat.warren_puffer_solo",
       "party": { "members": [{ "defId": "enemy.warren_puffer" }] },
       "showIntro": false,
-      "introText": "[待过稿] 一只巢役卡在窄口——空气薄了，它开始胀。"
+      "introText": "一只巢役卡在窄口——空气薄了，它开始胀。"
     },
     {
       "id": "combat.warren_approach",
@@ -332,7 +332,7 @@
         ]
       },
       "showIntro": true,
-      "introText": "[待过稿] 隧道被世代啃凿磨得溜光，壁上布满卵室。还没看见核心，成群的小东西就先涌了上来。"
+      "introText": "隧道被世代啃凿磨得溜光，壁上布满卵室。还没看见核心，成群的小东西就先涌了上来。"
     },
     {
       "id": "combat.warren_room1",
@@ -346,7 +346,7 @@
         ]
       },
       "showIntro": true,
-      "introText": "[待过稿] 你破进第一间巢室。那具臃肿的身体就在里面——但两只巢卫立刻挤到它前面。先过它们，才够得着它。"
+      "introText": "你破进第一间巢室。那具臃肿的身体就在里面——但两只巢卫立刻挤到它前面。先过它们，才够得着它。"
     },
     {
       "id": "combat.warren_room2",
@@ -359,7 +359,7 @@
         ]
       },
       "showIntro": true,
-      "introText": "[待过稿] 更深一间。这次挡在前面的是结了硬壳的活盾——它们不快，但你得凿穿才过得去。"
+      "introText": "更深一间。这次挡在前面的是结了硬壳的活盾——它们不快，但你得凿穿才过得去。"
     },
     {
       "id": "combat.warren_hatchery",
@@ -372,14 +372,14 @@
         ]
       },
       "showIntro": true,
-      "introText": "[待过稿] 最深的卵室。四壁嵌满温热的卵，那具身体插在正中——再没有下一间可退了。这一次，它逃不掉。"
+      "introText": "最深的卵室。四壁嵌满温热的卵，那具身体插在正中——再没有下一间可退了。这一次，它逃不掉。"
     },
     {
       "_comment": "背水一战单挑 baseline 载体（照 cave_grouper_boss_solo 的 _solo 约定）：只放女王 + warrenLastStand（禁撤·可致死）→ 验「杀女王＝取胜 + 崩解」这条；实战第三间卵室用 combat.warren_hatchery（带 Guards/Warden 墙）。§15：女王独处时靠 warrenReinforce 产卵补池（繁殖储备节流·退役 droneReplenish→储备见底熄火）。",
       "id": "combat.warren_hatchery_solo",
       "party": { "members": [{ "defId": "enemy.warren_queen" }] },
       "showIntro": false,
-      "introText": "[待过稿] 死角里只剩她——巢卫都碎在了外面的通道上。她逃不掉了。"
+      "introText": "死角里只剩她——巢卫都碎在了外面的通道上。她逃不掉了。"
     },
     {
       "_comment": "封口墙①（Spawn 墙·SPEC §5·到达路由 buildWarrenArrival 构造·作者 2026-07-08）：她那间门口第一道墙（roomsCleared=0）。纯 Spawn（到达时按密度热度 warrenSpawnDensity 追加）。warrenWall:true ⇒ 打穿→finalizeVictory 置 warrenHunt.wallDown（下次到达她那间＝女王阶段遭遇）。数值/文案占位·defer。",
@@ -393,7 +393,7 @@
         ]
       },
       "showIntro": true,
-      "introText": "[待过稿] 一堵活物堵死了通往里间的甬道——半透明的小东西层层叠叠，先凿穿它们，才够得着她。"
+      "introText": "一堵活物堵死了通往里间的甬道——半透明的小东西层层叠叠，先凿穿它们，才够得着她。"
     },
     {
       "_comment": "封口墙②（Guards 墙·SPEC §5）：她第二次被撤后门口的墙（roomsCleared>=1）＝结了硬壳的活盾。warrenWall:true。数值/文案占位·defer。",
@@ -407,7 +407,7 @@
         ]
       },
       "showIntro": true,
-      "introText": "[待过稿] 这一次堵路的是结了硬壳的活盾，迟缓地把整个身体压过来封住通道。"
+      "introText": "这一次堵路的是结了硬壳的活盾，迟缓地把整个身体压过来封住通道。"
     },
     {
       "_comment": "空卵室（brood chamber·SPEC §8·到达路由 buildWarrenArrival 构造）：非女王那间。基础少量巢役 + 到达时按密度热度追加 Spawn + 该间存卵（warrenHunt.eggs·metamorphosisStage='cocoon' 注入·趁 cocoonMaxTurns 内凿破 breakDestroys 销毁不复活）。提前凿卵 ⇒ 她撤过去时库存更少（§15.1）。清空后 eggs=0 ⇒ 重访安静水域（不重播·finalizeVictory 清零）。数值/文案占位·defer。",
@@ -418,7 +418,7 @@
         ]
       },
       "showIntro": true,
-      "introText": "[待过稿] 一间温热的卵室，四壁嵌满搏动的卵——她不在这儿，但卵已经在动了。"
+      "introText": "一间温热的卵室，四壁嵌满搏动的卵——她不在这儿，但卵已经在动了。"
     }
   ]
 }

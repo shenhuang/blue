@@ -26,7 +26,7 @@
         "hpThresholdRatio": 0.2,
         "healByVictimHp": true,
         "stealAffixes": true,
-        "feedText": "[待过稿] 离它最近的那只刚一露怯，它便侧身卷了上去——腕足收拢、一声闷响，身上的斑纹又多缝了一块。"
+        "feedText": "离它最近的那只刚一露怯，它便侧身卷了上去——腕足收拢、一声闷响，身上的斑纹又多缝了一块。"
       },
       "attacks": [
         {
@@ -77,7 +77,7 @@
       "id": "combat.scarlet_wave1",
       "party": { "members": [{ "defId": "enemy.scarlet_kineater" }] },
       "showIntro": true,
-      "introText": "[待过稿] 一只暗红的身体从水里分出来，斑纹比别的都杂乱，径直冲了过来。"
+      "introText": "一只暗红的身体从水里分出来，斑纹比别的都杂乱，径直冲了过来。"
     },
     {
       "_comment": "波次 2（§4·深入一节·3 只·互吃预演开始）：波级分发注入 3 个互不相同词条（§3.2）。任一只被打到 ≤20% 生命未收尾 → 同伴在自己回合吞它（combat-scarlet.ts::maybeScarletAct·回其剩余血 + 夺其词条·§2）。",
@@ -90,7 +90,7 @@
         ]
       },
       "showIntro": true,
-      "introText": "[待过稿] 又深入一节。这次是三只，一边逼近一边互相试探——它们也在挑谁更弱。"
+      "introText": "又深入一节。这次是三只，一边逼近一边互相试探——它们也在挑谁更弱。"
     },
     {
       "_comment": "波次 3（§4·密度升·4 只）：波级分发注入 4 个互不相同词条。",
@@ -104,7 +104,7 @@
         ]
       },
       "showIntro": true,
-      "introText": "[待过稿] 四只。水里的暗红影子几乎连成一片，斑纹各不相同，贴得更紧了。"
+      "introText": "四只。水里的暗红影子几乎连成一片，斑纹各不相同，贴得更紧了。"
     }
   ]
 }

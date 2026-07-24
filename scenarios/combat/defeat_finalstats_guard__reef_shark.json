@@ -1,0 +1,24 @@
+{
+  "_comment": "败北路径 finalStats 守门（harness 修·engine/combatScenario.ts summary）：玩家只调息（action.breathe 不伤敌）→暗礁鲨咬不死也甩不脱，逐回合 chip 磨血到 hp≤0 走 funeral。死亡时 executeDeath 清掉 state.run（funeral 无活 run），旧实现 summary.finalStats 回退 startStats、把 finalHp/finalOxygen 误报成**起手初始值**（本例会报 finalHp=24 / finalOxygen=60）；修后回退到最后一回合 playerStatsAfter 末态（finalHp=3 / finalOxygen=48）。**本场景是全套唯一 outcome=defeat 的 baseline**——finalHp/finalOxygen 两条断言直接钉住修复（改回旧实现即报初始值→红）。注意 diffStats 不追 hp，故 hp 只能靠 finalHp 断言、不靠 statsDelta。机械字段由 --bless 生成（PER_SCENARIO_SEED=文件名派生·不扰其它场景）。",
+  "enemyDefIds": ["enemy.reef_shark.tutorial"],
+  "seed": 1,
+  "stats": { "hp": 24, "oxygen": 60, "stamina": 60 },
+  "actions": [
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" },
+    { "actionId": "action.breathe" }
+  ],
+  "expect": { "outcome": "defeat", "survived": false, "finalPhase": "funeral", "finalHp": 3, "finalOxygen": 48 }
+}

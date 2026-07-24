@@ -622,12 +622,17 @@ export function runCombatScenario(input: CombatScenarioInput): CombatScenarioRes
   });
 
   // ----- summary -----
-  const finalStats: Stats = state.run?.stats ?? startStats;
+  // 败北路径 executeDeath 会清掉 state.run（funeral 无活 run）⇒ `state.run?.stats` 落空。
+  // 旧实现回退到 startStats，于是 outcome=defeat 却把 finalHp/finalOxygen 报成**起手初始值**
+  // （statsDelta 也随之恒为 0）。改回退到最后一回合的 playerStatsAfter（末态快照）：victory/flee/
+  // 未终结时 run 仍在 ⇒ 取 state.run.stats（逐字节不变·无 defeat 的 48 baseline 不受影响）；
+  // 仅 defeat 分支落到 lastTurn 兜底，报出真实的末态（而非初始态）。
+  const lastTurn = turns[turns.length - 1];
+  const finalStats: Stats = state.run?.stats ?? lastTurn?.playerStatsAfter ?? startStats;
   const finalInventory: InventoryItem[] = state.run?.inventory ?? startInventory;
   const lootGained = diffInventory(startInventory, finalInventory);
 
   // 终局态的 enemies：state.phase 可能不是 combat 了，需要拿"最后一回合的快照"
-  const lastTurn = turns[turns.length - 1];
   const enemiesFinal: EnemySnapshot[] = lastTurn ? lastTurn.enemiesAfter : snapshotEnemies(state);
   const enemiesAlive = enemiesFinal.filter((e) => e.hp > 0);
 

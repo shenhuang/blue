@@ -3,7 +3,7 @@
   "enemies": [
     {
       "id": "enemy.scarlet_tyrant",
-      "name": "[待过稿] 猩红暴君",
+      "name": "猩红暴君",
       "tier": "uncanny",
       "bands": ["band.scarlet_tyrant_boss"],
       "biomes": ["midwater"],
@@ -20,30 +20,30 @@
         "hpThresholdRatio": 0.5,
         "healByVictimHp": true,
         "stealAffixes": true,
-        "feedText": "[待过稿] 它转向队伍里最弱的那只，腕足一卷送进口中——被吞过的地方，它身上又叠出一层不属于自己的斑纹。"
+        "feedText": "它转向队伍里最弱的那只，腕足一卷送进口中——被吞过的地方，它身上又叠出一层不属于自己的斑纹。"
       },
       "phases": [
         {
           "hpThreshold": 0.3,
-          "transitionText": "[待过稿] 它身上缝着的每一层皮都在收紧——它不再挑拣，逢近就咬。",
+          "transitionText": "它身上缝着的每一层皮都在收紧——它不再挑拣，逢近就咬。",
           "stanceForce": "enraged"
         }
       ],
       "attacks": [
         {
           "id": "tyrant.arm_sweep",
-          "name": "[待过稿] 巨腕横扫",
+          "name": "巨腕横扫",
           "damageType": "physical",
           "damage": [9, 15],
-          "description": "[待过稿] 一整圈腕足同时张开，比半个人还宽的吸盘带着硬齿刮过来。",
+          "description": "一整圈腕足同时张开，比半个人还宽的吸盘带着硬齿刮过来。",
           "weight": 3
         },
         {
           "id": "tyrant.beak_crush",
-          "name": "[待过稿] 巨喙咬碎",
+          "name": "巨喙咬碎",
           "damageType": "physical",
           "damage": [13, 20],
-          "description": "[待过稿] 腕足正中那张喙咬合下来——它吃过太多同类，这一口没有半分犹豫。",
+          "description": "腕足正中那张喙咬合下来——它吃过太多同类，这一口没有半分犹豫。",
           "weight": 1
         }
       ],
@@ -55,10 +55,10 @@
       },
       "victoryConditions": ["kill"],
       "codex": {
-        "habitat": "[待过稿] 岩礁下部的开阔水域，海床之上一片没有遮挡的水。它不藏——它是这片水里最不需要藏的东西。",
-        "behavior": "[待过稿] 它靠吃同类长大。每吞下一只带着某项优势的同伴，那项优势就成了它自己的。把小的打成半死却不收尾，喂给它的就越多。",
-        "appearance": "[待过稿] 远比其余同类更大，通体暗红，体表层层叠叠缝满了不属于自己的斑纹与伤疤——每一处都对应一只被它吞下的同类。",
-        "firstSeenHint": "[待过稿] 瞄准的那只还没被碰到，水就先从更深处被挤开了——有个更大的东西，抢在了前面。"
+        "habitat": "岩礁下部的开阔水域，海床之上一片没有遮挡的水。它不藏——它是这片水里最不需要藏的东西。",
+        "behavior": "它靠吃同类长大。每吞下一只带着某项优势的同伴，那项优势就成了它自己的。把小的打成半死却不收尾，喂给它的就越多。",
+        "appearance": "远比其余同类更大，通体暗红，体表层层叠叠缝满了不属于自己的斑纹与伤疤——每一处都对应一只被它吞下的同类。",
+        "firstSeenHint": "瞄准的那只还没被碰到，水就先从更深处被挤开了——有个更大的东西，抢在了前面。"
       }
     }
   ],
@@ -76,14 +76,14 @@
         ]
       },
       "showIntro": true,
-      "introText": "[待过稿] 五只暗红的影子从不同方向围拢过来，斑纹杂乱地叠在一起，逼近时排成一个收口的阵形。"
+      "introText": "五只暗红的影子从不同方向围拢过来，斑纹杂乱地叠在一起，逼近时排成一个收口的阵形。"
     },
     {
       "_comment": "暴君 solo baseline 载体（照 warren_hatchery_solo / cave_grouper_boss_solo 的 _solo 约定）：只放暴君·供车道⑤验暴君常规攻击 / phases（HP≤30% enrage）/ 满足 check-enemy-refs（b）遭遇引用完整。scarletFeed（吃活夺词条）留在波次场景验（solo 无可吃同伴 ⇒ maybeScarletAct 自然 no-op）。数值/文案占位·defer。",
       "id": "combat.scarlet_tyrant_solo",
       "party": { "members": [{ "defId": "enemy.scarlet_tyrant" }] },
       "showIntro": false,
-      "introText": "[待过稿] 只剩那一只最大的——它身上缝满了同类的斑纹。"
+      "introText": "只剩那一只最大的——它身上缝满了同类的斑纹。"
     }
   ]
 }

@@ -70,7 +70,7 @@
     {
       "id": "zone.warren",
       "name": "巢窟",
-      "description": "[待过稿] 一处被世代啃凿、掏空、住进去的洞。隧道被磨得溜光，壁上尽是新旧卵室，越深越密。（占位·蜂群 boss The Warren·三卵室三角 mapgen）",
+      "description": "一处被世代啃凿、掏空、住进去的洞。隧道被磨得溜光，壁上尽是新旧卵室，越深越密。（占位·蜂群 boss The Warren·三卵室三角 mapgen）",
       "depthRange": [120, 160],
       "layerCount": 8,
       "nodesPerLayer": [2, 3],
@@ -86,8 +86,8 @@
     },
     {
       "id": "zone.scarlet_tyrant_grounds",
-      "name": "[待过稿] 猩红礁滩",
-      "description": "[待过稿] 疏落大礁石间的一片开阔水域——礁缝背光处，暗红的影子逐波逼近。",
+      "name": "猩红礁滩",
+      "description": "疏落大礁石间的一片开阔水域——礁缝背光处，暗红的影子逐波逼近。",
       "depthRange": [70, 100],
       "layerCount": 6,
       "nodesPerLayer": [2, 3],

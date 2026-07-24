@@ -79,6 +79,8 @@ interface ScenarioFile extends CombatScenarioInput {
     turnsElapsed?: number;
     survived?: boolean;
     finalPhase?: string;
+    finalHp?: number;
+    finalOxygen?: number;
     enemiesAlive?: number;
     lootGained?: Record<string, number>;
     statsDelta?: Record<string, number>;
@@ -130,6 +132,17 @@ function assertScenario(name: string, result: CombatScenarioResult, expect: Scen
 
   if (expect.finalPhase !== undefined && s.finalPhase !== expect.finalPhase) {
     fail(name, `finalPhase 不符：期望 ${expect.finalPhase}，实际 ${s.finalPhase}`);
+  }
+
+  // finalHp / finalOxygen：末态玩家 stats 绝对值（严格相等）。败北路径尤重——executeDeath 清 run 后
+  // summary.finalStats 须回退到最后一回合 playerStatsAfter（末态）而非 startStats（初始态）；这两条断言
+  // 直接钉住那个回退取对了值（改回旧实现 → 报初始值 → 红）。
+  if (expect.finalHp !== undefined && s.finalHp !== expect.finalHp) {
+    fail(name, `finalHp 不符：期望 ${expect.finalHp}，实际 ${s.finalHp}`);
+  }
+
+  if (expect.finalOxygen !== undefined && s.finalOxygen !== expect.finalOxygen) {
+    fail(name, `finalOxygen 不符：期望 ${expect.finalOxygen}，实际 ${s.finalOxygen}`);
   }
 
   if (expect.enemiesAlive !== undefined && s.enemiesAlive.length !== expect.enemiesAlive) {
@@ -193,7 +206,7 @@ function assertScenario(name: string, result: CombatScenarioResult, expect: Scen
 // 机械字段＝可从一次确定性跑派生。意图字段＝人写的阈值/叙事（*DeltaAtMost / logIncludes / notes / _comment）·bless 绝不动。
 // 只刷新 expect 里**已存在**的机械字段（不新增·不改断言粒度），取代「手抄 --out json」的易错（Agent 审计 #3）。
 const MECHANICAL_FIELDS = [
-  'outcome', 'turnsElapsed', 'survived', 'finalPhase', 'enemiesAlive', 'lootGained', 'statsDelta',
+  'outcome', 'turnsElapsed', 'survived', 'finalPhase', 'finalHp', 'finalOxygen', 'enemiesAlive', 'lootGained', 'statsDelta',
 ] as const;
 
 function mechanicalValue(field: (typeof MECHANICAL_FIELDS)[number], s: CombatScenarioResult['summary']): unknown {
@@ -202,6 +215,8 @@ function mechanicalValue(field: (typeof MECHANICAL_FIELDS)[number], s: CombatSce
     case 'turnsElapsed': return s.turnsElapsed;
     case 'survived': return s.survived;
     case 'finalPhase': return s.finalPhase;
+    case 'finalHp': return s.finalHp;
+    case 'finalOxygen': return s.finalOxygen;
     case 'enemiesAlive': return s.enemiesAlive.length;
     case 'lootGained': return Object.fromEntries(s.lootGained.map((l) => [l.itemId, l.qty]));
     case 'statsDelta': return s.statsDelta;
