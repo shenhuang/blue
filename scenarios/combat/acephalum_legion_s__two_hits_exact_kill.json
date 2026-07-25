@@ -1,0 +1,19 @@
+{
+  "_comment": "菌势 §3 次数血条·迷你菌团（hitsToKill=2·作者 2026-07-25 改设计 A 由 1 上调）：刀伤 8–14 远超其 hp=2，若走普通伤害管线第一下就该清场——这里恰好两下才清（turnsElapsed=2），即「一击一格」。**这条断言在 hp=1 时是验不出来的**：一格时「一击一格」与「一击即死」在数据上无法区分，任何绕过 combat-mechanics.ts::capHitDamage 的改动都隐形；两格起它当场变红 ⇒ 2/5/10 顺带把整套次数血条的最小反例补上了。同时是「敌方零输出」的最短证据（finalHp 满·全场无敌方行动）。seed 1。",
+  "combatId": "combat.acephalum_legion_s_solo",
+  "seed": 1,
+  "actions": [
+    { "actionId": "action.knife_slash", "targetIndex": 0 },
+    { "actionId": "action.knife_slash", "targetIndex": 0 }
+  ],
+  "expect": {
+    "outcome": "victory",
+    "turnsElapsed": 2,
+    "survived": true,
+    "finalPhase": "dive",
+    "enemiesAlive": 0,
+    "finalHp": 100,
+    "lootGained": { "item.manganese_nodule": 1 },
+    "notes": "finalHp=100（未设 hpMaxBonus·默认上限）＝菌团全程零伤害输出。"
+  }
+}

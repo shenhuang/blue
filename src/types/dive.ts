@@ -118,9 +118,13 @@ export interface ZoneDef {
    *    room1→wall1→room2→wall2→hatchery 死角·女王恒在深处）+ 挂在脊柱上的迷路式分支（死路/汇聚/
    *    资源袋）。脊柱硬保证 §8「外层进近 + 三内层巢室 + 最深 Hatchery 死角」；分支给探索质感。
    *    → mapgen-warren.ts。仍 canFreeAscend=false（唯 entrance 上浮）。
+   *  - 'acephalum'（菌势 boss·SPEC 深海回响_菌势boss_SPEC §7.1）：**割点洞**——15–25 节点、双向连通、
+   *    入口唯一（portalKind:'entrance'），拓扑硬保证「存在多个割点 + 支线整片挂在少数瓶颈上 + 最深节点
+   *    到入口必经割点」。割点＝抑菌装置该装的地方（SPEC §7 的谜题动词是「切连通」而非平推）。
+   *    → mapgen-acephalum.ts。配 canFreeAscend=false（SPEC §9：离洞必须走回入口门户）。
    * 注：mapShape 只决定拓扑；上浮语义仍由 canFreeAscend 单独控制（解耦，便于未来组合）。
    */
-  mapShape?: 'layered' | 'maze' | 'warren';
+  mapShape?: 'layered' | 'maze' | 'warren' | 'acephalum';
   /**
    * 地图朝向（仅 mapShape='maze' 生效）：
    *  - 'vertical'（默认）：深度随树距递增，危险轴 = 「太深了」（现有行为）。
@@ -339,6 +343,59 @@ export interface PersistentDiveMap {
   explored: Set<string>;
   /** 生成时落定的入口/出口门户清单。绑定/渲染/守门读它，不必扫全图。 */
   portals: CavePortal[];
+  /**
+   * **感染态**（菌势 boss·SPEC 深海回响_菌势boss_SPEC §4/§11.2·车道③）：nodeId → 当前菌团数 + 该节点上限。
+   * 这是 `map` 档头写的「运行时突变机制〔未来〕在此就地改写」的**第一个真用例**——但**刻意另开兄弟字段
+   * 而不是改写 `map` 本身**（SPEC §14.3⑤）：`map` 是首次生成即冻结的拓扑，感染态是每潜次都在变的场，
+   * 混进去会与 `explored`/`portals` 的既有语义纠缠、也会让「图是冻结的」这条不再成立。
+   * 结算全部走 `engine/acephalum.ts`（纯函数·regrow/refillBetweenDives）；读点走
+   * `readAcephalumField(pmap)` 单点 `?? 默认` 兜底（缺席＝这洞你还没进过 ⇒ 现算 `initialInfestation`）。
+   * **纯加可选字段 ⇒ 不 bump `SAVE_VERSION`**（quirk #99）；纯 Record（**不是** Map/Set）⇒ 不碰
+   * `saveReplacer/saveReviver`、JSON 原生 round-trip。非菌势洞恒缺席 ⇒ 逐字节等价旧行为。
+   */
+  infestation?: Record<string, InfestationCell>;
+  /**
+   * **隔离态**（菌势 boss·SPEC §6「抑菌装置＝真血条」·§11.2）：已装抑菌装置 ⇒ **永久干净**的节点 id 列表。
+   * 语义（结算侧口径见 `engine/acephalum.ts::effectiveCleanSet`）：这些节点**永不再生**，且**不作为邻居来源**
+   * 参与任何节点的再生计算 ⇒ 装在割点上就一次废掉整片再生源（SPEC §7 的谜题内核）。**跨潜次棘轮**：
+   * `refillBetweenDives` 把其余节点全部回满上限，只有它们保持 0（SPEC §6.2·玩家的投资不蒸发）。
+   * **唯一写门＝`engine/acephalum.ts::sealNode`**（车道⑤ 安装 action 调它·别在别处 push，会绕开「同时清零」半条语义）。
+   *
+   * ⚠ **入口节点恒在这张表里**（2026-07-25 改设计 B·作者拍）：洞口立着**科技派之前留下的一台抑菌装置**，
+   * 它是叙事物件、不消耗玩家的任何一台 ⇒ 入口**永久恒干净**，玩家出得去的底线保证不再有任何条件。
+   * 预置由读点 `engine/acephalum.ts::readAcephalumField` **强制并入**（不是「首次写入的默认值」——
+   * 那样一份被写坏的存档就能把门口弄丢），`ensureAcephalumField` 顺手落盘。
+   *
+   * 排序后存（确定性·便于对拍）。additive·optional·`string[]` JSON 安全·不 bump `SAVE_VERSION`（#99）。
+   */
+  sealed?: string[];
+  /**
+   * **银矿节点已被采走的量**（菌势 boss·SPEC §12.1·车道⑤·2026-07-25 改设计 B 从 `entryNoduleTaken` 改名）。
+   * 缺省 0 ＝一块没动过。矿点**不在入口**，而在**入口的相邻节点**（`engine/acephalum.ts::silverNodeId`）。
+   *
+   * 「是否已采空」**派生自本字段**（`remaining <= 0`·见 `silverNoduleRemaining` / `isSilverDepleted`），
+   * 不另存布尔 ⇒ 结构上不可能漂成「还有余量却已采空」。**唯一写门＝`engine/acephalum.ts::harvestSilverNodule`**
+   * （别在别处 `pmap.silverNoduleTaken = ...`）。
+   *
+   * 语义（SPEC §12.1 的反馈回路·改设计 B 后挂在这个节点而非入口上）：未采空 ⇒ 该节点恒干净；
+   * 采空 ⇒ 它**退回普通节点**（可被感染、可作再生来源、也可以花掉一台装置被真正 `sealed`）
+   * ⇒ **整个洞会因为你的开采而变难**，但**出口不受影响**（入口那台装置一直在运转）。
+   * 为什么存量而不是只存布尔：一次性全给就没有「这趟多采一份、还是留住那块干净地皮」的决策，
+   * 无限矿则整只 boss 没有闸门。
+   * additive·optional·number JSON 安全·不 bump `SAVE_VERSION`（quirk #99）。
+   */
+  silverNoduleTaken?: number;
+}
+
+/**
+ * 一个节点的感染态（菌势 boss·SPEC §4）：当前菌团数 `count` + 该节点上限 `cap`（越深越高·曲线 defer）。
+ * 上限随感染态一起存而不是每次现算——`cap` 是「这个节点最多长多少」的**已落定事实**，存下来让
+ * 存档里的场自洽（改曲线常量不会让旧档的账突然对不上；真要重算走 `initialInfestation`）。
+ * 结算见 `engine/acephalum.ts`；纯对象 ⇒ JSON 原生 round-trip。
+ */
+export interface InfestationCell {
+  count: number;
+  cap: number;
 }
 
 /**

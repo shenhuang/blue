@@ -4,6 +4,9 @@ flowchart LR
   classDef bad fill:#fdd,stroke:#c00,stroke-width:2px,color:#900;
   classDef warn fill:#fff3d6,stroke:#c90,stroke-width:1px,color:#850;
   classDef mat fill:#eef,stroke:#88a,color:#225;
+  subgraph __["港口"]
+    items_item_acephalum_inhibitor_assembleCost["组装 抑菌装置"]
+  end
   subgraph reef["reef"]
     item_barracuda_jaw(["barracuda_jaw T2"]):::mat
     item_shark_tooth(["shark_tooth T1"]):::mat
@@ -14,8 +17,10 @@ flowchart LR
     item_crab_chitin(["crab_chitin T2"]):::mat
     item_eel_skin(["eel_skin T3"]):::mat
     item_grouper_maw(["grouper_maw T2"]):::mat
+    item_manganese_nodule(["manganese_nodule T2"]):::mat
+    item_silver_nodule(["silver_nodule T4"]):::mat
   end
-  subgraph __["其他"]
+  subgraph __2["其他"]
     item_brass_fitting(["brass_fitting T2"]):::mat
     item_canned_food(["canned_food T1"]):::mat
     item_collapse_fitting(["collapse_fitting T1"]):::mat
@@ -23,7 +28,6 @@ flowchart LR
     item_gallery_crust(["gallery_crust T2"]):::mat
     item_iron_concretion(["iron_concretion T2"]):::mat
     item_lobster(["lobster T1"]):::mat
-    item_manganese_nodule(["manganese_nodule T2"]):::mat
     item_old_fishing_net(["old_fishing_net T1"]):::mat
     item_oyster_shell(["oyster_shell T1"]):::mat
     item_quartz_crystal(["quartz_crystal T1"]):::mat
@@ -32,3 +36,5 @@ flowchart LR
   subgraph slope["slope"]
     item_lantern_gland(["lantern_gland T4"]):::mat
   end
+  items_item_acephalum_inhibitor_assembleCost --> item_silver_nodule
+  items_item_acephalum_inhibitor_assembleCost --> item_manganese_nodule

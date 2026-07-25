@@ -169,6 +169,39 @@ L('  0 caves.json 登记表加载 + getCave 解析 ✓');
   assert(frozen2.explored.size >= visited.length, '10: 换口再进 explored 应保留（续上次）');
   assert(s2.run!.map!.nodes[s2.run!.currentNodeId!]?.portalKind === 'entrance', '10: 换口再进起手仍在入口门户');
   L(`  10 下潜集成：首次冻结(${nodeCountFirst}节点)·回港写回 explored(${exploredAfter.size})·换口再进同图+续存(explored ${frozen2.explored.size}) ✓`);
+
+  // —— 10b. 行前装包在**持久轨**上真的生效（#108·2026-07-25 修的静默 bug）——
+  // 此前 `startDiveFromPoi` 在 `getPersistentTarget` 命中时**直接 return 进 startDiveIntoPersistent**，
+  // 整段 `opts.carryItems` 被丢掉：勾了的消耗品静默留在仓库、玩家背着空包进洞。普通 zone 路径一直是对的，
+  // 只有洞穴 / 开阔持久海域这条漏 —— 没有门 ⇒ 漏了一个版本都没人知道。这一节就是那条缺的门（**非菌势**：
+  // 它守的是所有 caveEntry/seaEntry 持久洞的行前装包，菌势只是发现它的那条车道）。
+  {
+    const PICK = 'item.med_kit'; // consumable（`applyCarryItems` 按 category 过滤）·轻·不会撞承载上限
+    let gs2 = createInitialGameState();
+    gs2 = {
+      ...gs2,
+      profile: {
+        ...gs2.profile,
+        flags: new Set(['flag.tutorial_complete']),
+        inventory: [{ itemId: PICK, qty: 3 }],
+      },
+    };
+    // 非空对照①：不勾 ⇒ 背包里没有（也证明它不是被别处塞进去的）。
+    const bare = startDiveFromPoi(gs2, poiA);
+    assert(bare.run != null, '10b: 前置——不带装包也应能起潜');
+    assert(
+      (bare.run!.inventory ?? []).every((i) => i.itemId !== PICK),
+      '10b: 非空对照——没勾行前装包时 run 背包里不该有它',
+    );
+    // 真轨：勾 2 件 ⇒ run 背包真有 2 件、仓库相应少 2 件（不是凭空复制）。
+    const packed = startDiveFromPoi(gs2, poiA, { carryItems: [{ itemId: PICK, qty: 2 }] });
+    assert(packed.run != null, '10b: 带装包也应能起潜');
+    const inRun = (packed.run!.inventory ?? []).find((i) => i.itemId === PICK)?.qty ?? 0;
+    const inStore = packed.profile.inventory.find((i) => i.itemId === PICK)?.qty ?? 0;
+    assert(inRun === 2, `10b: **持久洞的行前装包必须真的生效**（run 背包应有 2 件·实际 ${inRun}）`);
+    assert(inStore === 1, `10b: 带走的应从仓库扣掉（应剩 1 件·实际 ${inStore}）`);
+    L('  10b 行前装包（持久轨）：勾 2 件 → run 背包 2 件 / 仓库剩 1 件·不勾则背包为空（非空对照）✓');
+  }
 }
 
 // —— 11. 渲染契约助手（§6·纯函数·给声呐图预亮 + T3b 海图分组）——

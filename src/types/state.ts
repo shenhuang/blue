@@ -488,6 +488,26 @@ export interface RunState {
     eggs?: Record<string, number>;
   };
   /**
+   * 菌势 boss 的**移动时钟**（The Host·SPEC 深海回响_菌势boss_SPEC §4/§11.2·车道③）：本 run 已走过的
+   * **移动回合**数。每 `REGROW_EVERY_STEPS`(=3) 步触发一次全图再生结算（`engine/acephalum.ts::advanceClock`
+   * → `regrow`）。**战斗回合不推进**——因为只有移动才调 `advanceClock`（SPEC §4：这条约束不需要单独实现，
+   * 一场战斗打多久全图都不会长）。唯一写者＝通行层（车道④·`dive-move` 侧移动分支）；读点 `?? 0` 兜底。
+   * 真条件字段（quirk #106 同族·warrenHunt?/scarletWave?/decoy?）：`createNewRun` 不种、`hydrateGameState`
+   * 不补——缺席有语义（＝不在菌势洞里 / 一步没走），随 `run: null` 一并丢弃＝逃脱不 bank 步数。
+   * additive·不 bump `SAVE_VERSION`（#99·number 原生 round-trip）。
+   */
+  acephalumSteps?: number;
+  /**
+   * **来时的那个节点**（菌势 boss·SPEC §5.2.1 逃跑落点第 1 优先级）：玩家进入 `currentNodeId` 时所来自的节点。
+   * 逃跑落点＝候选集（当前节点的**已清理**相邻节点）内按序取「来时节点 → 离入口更近 → 随机」
+   * （决策纯函数＝`engine/acephalum.ts::fleeLandingNode`·回写归通行层）。它**可能已经不在候选集里**
+   * ——它在你打这一场之前的移动里长回来了——那时自动落到第 2 条，这正是「退路会长回来」在逃跑侧的样子。
+   * 唯一写者＝通行层（车道④·移动时写入上一节点）；字段名刻意**不带 acephalum 前缀**（SPEC §11.2 原名·
+   * 「上一个节点」本就是通用信息，将来别的机制要用不必再加一个）。
+   * 真条件字段（quirk #106）：不种不补·缺席＝这是本 run 第一个节点。additive·不 bump `SAVE_VERSION`（#99）。
+   */
+  prevNodeId?: string;
+  /**
    * dev 潜点测试面板专用开关（原试玩启动器·?editor=playtest·PlaytestPanel 经 App initialState+ephemeral 注入·2026-07-18）。
    * 真条件字段（quirk #106·absent＝正常游戏）：createNewRun 仅在 opts.devFlags 传入时落、hydrateGameState 不补。
    * **仅 ephemeral 预览注入·绝不落存档**（App ephemeral 跳过 saveGame ⇒ 不走 serialize/round-trip）⇒ 不 bump SAVE_VERSION（#99）。

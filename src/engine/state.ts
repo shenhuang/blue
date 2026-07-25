@@ -50,7 +50,12 @@ import lighthouseData from '@/data/lighthouse_upgrades.json';
 // PTS_PER_LEVEL 1.4→2.6 / JITTER 0.7→0.15 / 节点预算 ×1.5。**同 seed 出的图形状与节点数都变了**，旧档
 // run.map 与新 mapgen 不自洽（存的是旧形状的图、继续潜会走在与新规则不符的拓扑上）→ 按 #99 不写迁移、
 // 版本不符即删旧档从头开始。
-const SAVE_VERSION = 20;
+// 20→21（菌势 boss·2026-07-25·改设计 B）：`PersistentDiveMap` 上那组菌势场态字段**重命名 + 语义搬家**——
+// 旧 dev 档存的是 `entryNoduleTaken` / `entryDepleted`（银矿在**入口**、按次数记账），新形状是
+// `silverNoduleTaken`（银矿挪到**入口的相邻节点**·SPEC §12.1）。旧档不崩，但 `silverNoduleRemaining` 会走
+// `?? 0` 兜底 ⇒ **已采空的洞银存量重置成满 8 块**（白捡 8 台装置＝整只 boss 的唯一闸门当场失效）。
+// 按 quirk #99：改坏 / 重构形状想废旧档就 bump·**别写迁移代码**——版本不符即删旧档从头开始。
+const SAVE_VERSION = 21;
 
 /**
  * 生命值上限基线（战斗系统改版 2026-07-10）。createNewRun 种进 run.hpMax、stats.hp 起手＝hpMax。

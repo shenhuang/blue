@@ -55,12 +55,14 @@ import {
   maybeSwarmCollapse,
   pufferArmed,
   detonateSelfDestruct,
-  maybePufferMeleeDetonate,
+  maybePufferMeleeDetonate, capHitDamage,
 } from './combat-mechanics';
 // The Warren 女王身体库存主线（§15·#271·从 combat-mechanics 外移·守 file-budget）：六分支树 + 动态 screen 门 + 起盾 + 伤害计数。
 import { maybeWarrenQueenAct, queenScreened, recordQueenDamage, warrenInitScreen, finalizeSwarmRelocate, applyWarrenVictory } from './combat-warren';
 import { isWarrenLastStand } from './warren-hunt';
 import { applyScarletVictory } from './scarlet-hunt'; // 猩红暴君追猎波次编排（run 级·非机制层·见 scarlet-hunt.ts 头注）
+import { fleeBlockedReason, fleeEngagedSurcharge, finalizeFlee } from './combat-flee'; // 脱离一族（代价/能不能/落到哪·外移守 file-budget）
+import { applyAcephalumVictory } from './acephalum-run'; // 菌势胜利回写（节点归 0·SPEC §5.1）
 // 敌人词条系统试点·状态可变钩子（berserk 二次攻击 / regen 回合开头回血 / venom 命中挂毒·2026-07-12 #298
 // 从本文件外移·守 file-budget）：同 combat-mechanics.ts 的互为静态 import 约定，模块顶层互不调用。
 import { applyBerserkExtraAttacks, applyRegenAtTurnStart, applyVenomOnHit } from './combat-affixes';
@@ -251,18 +253,6 @@ export interface ActionAvailability {
 }
 
 /**
- * 屏息潜逃的「纠缠代价」体力加成（机制·playtest 报告①「对警戒鲨 0 体力直接脱逃·无风险脱战」）：
- * 每个**已警戒 / 进攻**的活敌 +FLEE_STAMINA_PER_ENGAGED 体力——逃离已咬住你的猎手要拼真体力、不再零成本白嫖；
- * unaware 敌不计（偷偷溜走本就便宜·守住 flee「对警戒度低的敌人代价低」轴）。系数占位·defer-number-tuning。
- */
-const FLEE_STAMINA_PER_ENGAGED = 3; // 占位·defer-number-tuning（作者最终统一调手感）
-function fleeEngagedSurcharge(enemies: readonly EnemyInstance[] | undefined): number {
-  if (!enemies) return 0;
-  const engaged = enemies.filter((e) => e.hp > 0 && (e.stance === 'alerted' || e.stance === 'attacking')).length;
-  return engaged * FLEE_STAMINA_PER_ENGAGED;
-}
-
-/**
  * 行动的实际资源消耗（负伤 SPEC §5：costStamina × staminaCostMult、costOxygenTurns × o2CostMult，
  * 向上取整）。无伤时乘数恒 1 → ceil(整数×1) 逐字节不变。availability 与扣费共用本函数＝面板诚实。
  * flee 额外叠加 fleeEngagedSurcharge（仅 effect.kind==='flee' 且传了 enemies 时生效·非 flee/无敌 ⇒ +0 逐字节不变）。
@@ -331,6 +321,11 @@ export function checkActionAvailability(
   // 负重过载：无战斗内检查——出发门（dive-start.ts::isOverloaded）已拦过载下潜，且 run.equipment 在
   // 整个下潜期冻结（无游戏内路径改写），故战斗中 isOverloaded(run.equipment) 恒假、不可能为真。
   // 曾有一份「防御性双保险」分支覆盖这条恒假路径，删（作者 2026-07-11：别放不可达代码，会误导）。
+
+  // 脱离门（combat-flee.ts）：菌势洞里「一个已清理的邻居都没有」＝逃跑真的不可用（SPEC §5.2「被堵住」）——
+  // 灰按钮 + 写明原因，别让玩家掷完骰子才发现哪儿也没去。其它水域恒 null ⇒ 逐字节不变。
+  const fleeBlocked = action.effect.kind === 'flee' ? fleeBlockedReason(state) : null;
+  if (fleeBlocked) return { available: false, reason: fleeBlocked };
 
   const costs = actionCosts(run, action, state.phase.kind === 'combat' ? state.phase.combat.enemies : undefined);
   if (run.stats.stamina < costs.stamina) {
@@ -630,7 +625,7 @@ function applyAttack(state: GameState, action: CombatAction, targetId?: string):
     if (eff.damageType === 'physical' && hasAffix(target.affixes, 'hardshell')) {
       effectiveDefense = Math.round(effectiveDefense * HARDSHELL_DEFENSE_MULT);
     }
-    dmg = dodged ? 0 : resolveDamage(dmg, effectiveDefense);
+    dmg = dodged ? 0 : capHitDamage(def, resolveDamage(dmg, effectiveDefense)); // 次数血条（hitsToKill·菌势 §3）：目标侧钉成 1 格·无该字段恒 identity
   }
   // 免疫
   if (def.immunity?.includes(eff.damageType)) {
@@ -994,6 +989,11 @@ export function enemyAttackPlayer(state: GameState, enemy: EnemyInstance): GameS
   const attacks = enemy.absorbedAttacks?.length
     ? [...baseAttacks, ...enemy.absorbedAttacks]
     : baseAttacks;
+  // 无攻击表的 passive 存在体（The Warren 女王 / 菌势菌团）：不出手。**护栏收进本函数**——runEnemyTurn 里
+  // 那道同款 `continue` 只挡得住敌人回合，而 applyFlee 掷骰失败的 failExposure 会**直接**点名调用这里
+  // （见 applyFlee），于是「对着一只不还手的东西逃跑失败」当场崩在 chosen.damage 上。零 RNG 消耗 ⇒
+  // 有攻击表的敌人逐字节不变（此前这条路径必崩·没有 baseline 依赖它）。
+  if (attacks.length === 0) return state;
   const weights = attacks.map((a) => a.weight ?? 1);
   const totalW = weights.reduce((a, b) => a + b, 0);
   let r = Math.random() * totalW;
@@ -1078,6 +1078,8 @@ function finalizeVictory(state: GameState): CombatTurnResult {
   s = applyWarrenVictory(s);
   // 猩红暴君追猎波次推进（run 级·非机制层·见 scarlet-hunt.ts 头注）：胜利的 encounterId 命中当前波次 → scarletWave+1。
   s = applyScarletVictory(s);
+  // 菌势胜利回写（SPEC §5.1）：这一格的菌团数归 0——「路径上每个节点都是他亲手清出来的」。回写落在持久感染态上。
+  s = applyAcephalumVictory(s);
 
   // 战利品（水鬼按 wornSkin 替换 loot·普通敌人 effectiveLoot 恒回 def.loot ⇒ 逐字节不变）
   const looted: InventoryItem[] = []; // 本次战斗所有掉落·收齐后批量一格弹「获得物品」（enqueuePickup·见 state.ts）
@@ -1101,29 +1103,16 @@ function finalizeVictory(state: GameState): CombatTurnResult {
 
   s = appendLog(s, { tone: 'realistic', text: `战斗结束。` });
 
-  // 跳转：水鬼玩家尸体战斗 → 回 corpse subPhase 让玩家仍可打捞；普通战斗 → 旧路由。
-  if (combat.sourceCorpseId) {
-    s = { ...s, phase: { kind: 'dive', subPhase: { kind: 'corpse', deathRecordId: combat.sourceCorpseId } } };
-  } else if (combat.victoryEventId) {
-    s = { ...s, phase: { kind: 'dive', subPhase: { kind: 'event', eventId: combat.victoryEventId } } };
+  const route = s.phase.kind === 'combat' ? s.phase.combat : combat; // 跳转：水鬼玩家尸体战斗 → 回 corpse subPhase 仍可打捞；否则 victoryEventId；再否则 rest。**读回写之后那份**（上面几条 apply*Victory 允许 boss 钩子改「这场打完去哪」——菌势清空最后一间 → 结局·见 acephalum-run.ts::acephalumEndingTrigger；既有内容无人改写它 ⇒ 取值相同、逐字节不变）
+  if (route.sourceCorpseId) {
+    s = { ...s, phase: { kind: 'dive', subPhase: { kind: 'corpse', deathRecordId: route.sourceCorpseId } } };
+  } else if (route.victoryEventId) {
+    s = { ...s, phase: { kind: 'dive', subPhase: { kind: 'event', eventId: route.victoryEventId } } };
   } else {
     s = { ...s, phase: { kind: 'dive', subPhase: { kind: 'rest' } } };
   }
 
   return { state: s, outcome: 'victory' };
-}
-
-function finalizeFlee(state: GameState): CombatTurnResult {
-  if (state.phase.kind !== 'combat') return { state, outcome: 'flee' };
-  const sourceCorpseId = state.phase.combat.sourceCorpseId;
-  let s = appendLog(state, { tone: 'realistic', text: `你脱离了战斗。` });
-  // 水鬼玩家尸体战斗：脱战后仍可回 corpse subPhase 打捞；普通脱战 → rest。
-  if (sourceCorpseId) {
-    s = { ...s, phase: { kind: 'dive', subPhase: { kind: 'corpse', deathRecordId: sourceCorpseId } } };
-  } else {
-    s = { ...s, phase: { kind: 'dive', subPhase: { kind: 'rest' } } };
-  }
-  return { state: s, outcome: 'flee' };
 }
 
 /**

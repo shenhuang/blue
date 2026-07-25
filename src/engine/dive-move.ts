@@ -23,6 +23,13 @@ import {
   horrorSapienChance,
   buildInhabitedCorpseEncounter,
 } from './horror-sapien';
+// 菌势 boss 的通行层接线（SPEC §4/§5.1·车道④）：推进门 / 移动时钟 / 到站遭遇。
+// 三者在非菌势 run 上恒短路成 no-op（见 acephalum-run.ts 档头）⇒ 其它 zone 的移动语义逐字节不变。
+import {
+  acephalumArrivalEncounter,
+  acephalumMoveBlockReason,
+  acephalumTransitPatch,
+} from './acephalum-run';
 
 /** 编译期穷尽性检查：将来新增 NodeKind 却忘了在 moveToNode 里处理时，这里会直接报类型错误。 */
 function assertNever(x: never): never {
@@ -51,12 +58,17 @@ function applyTransit(state: GameState, target: DiveNode): GameState {
 
   // 负伤系统整套下线（战斗系统改版 2026-07-10）：原移动 tick 氧耗 × o2CostMult / 洋流 × staminaCostMult 折算已删（恒 1）。
   let ticked = tickTurns(run, transitionTurns);
+  // 菌势移动时钟 + 来时节点（SPEC §4/§5.2.1）：与 currentNodeId 写在**同一点**——时钟单位就是「移动回合」，
+  // 位置换了一格、步数就走了一格，中间没有第二个写入者。非菌势 run ⇒ 恒 {} ⇒ 展开后逐字节不变。
+  // （该函数顺带把到期的再生结算写回持久感染态——场态不住 RunState·见 acephalum-run.ts。）
+  const acephalum = acephalumTransitPatch(state, target);
   // 声呐脉冲消散（感知重做 SPEC §2.2「ping 才扫、不 ping 不扫」）：移动＝新一回合＝上一站那记 ping 荡散归 off。
   // 想在新一站看＝到站后再 ping 一记（付电 + 暴露）。旧「持续开/关 + 到站自动扫」双态状态机已删。
   ticked = {
     ...ticked,
     currentDepth: target.depth,
     currentNodeId: target.id,
+    ...acephalum,
     visitedNodeIds: [...ticked.visitedNodeIds, target.id],
     sensors: { ...ticked.sensors, sonar: 'off' },
   };
@@ -99,6 +111,11 @@ export function moveToNode(state: GameState, nodeId: string): GameState {
   const target = run.map.nodes[nodeId];
   if (!target) return state;
 
+  // 菌势推进门（SPEC §5.1「当前节点必须清干净才能移动」）：拒绝**在过渡之前**——被堵住不该收氧气和回合的费；
+  // 给一条可读理由（不是静默失败·NodeSelectView 用同一个谓词把出口一并置灰）。非菌势 run ⇒ 恒 null ⇒ 逐字节不变。
+  const acephalumBlocked = acephalumMoveBlockReason(state);
+  if (acephalumBlocked) return appendLog(state, { tone: 'system', text: acephalumBlocked });
+
   // 迷路图：重访已到过的节点时事件不重播（用 append-only 的 visitedNodeIds 判定，首次到达尚不在表里）
   const isRevisit = run.visitedNodeIds.includes(target.id);
 
@@ -119,6 +136,12 @@ export function moveToNode(state: GameState, nodeId: string): GameState {
   ) {
     return executeDeath(s, MADNESS_ASCENT_CAUSE);
   }
+
+  // 菌势到站遭遇（SPEC §5.1「目标节点有菌 → 自动进入战斗」）：组合按该节点**此刻的菌团数 + 深度**现构
+  // （acephalum.ts::buildAcephalumEncounter·三体型 hitsToKill 1/3/10）。摆在猎手/伏击分发**之前**——
+  // 这洞里唯一的敌人就是菌团（SPEC §8），不该再叠一层追猎。目标已清空 / 非菌势 ⇒ null ⇒ fall through 旧路径。
+  const acephalumEnc = acephalumArrivalEncounter(s, target);
+  if (acephalumEnc) return startCombat(s, acephalumEnc);
 
   // 高警觉 + 该 zone 有潜伏捕食者 → 遭遇（先于节点 kind 分发；摸黑可避免）。四条路径：
   //   - 猩红暴君 boss（zone.scarlet_tyrant_grounds·engine/scarlet-hunt.ts·猩红暴君boss SPEC §4/§7/§8）→

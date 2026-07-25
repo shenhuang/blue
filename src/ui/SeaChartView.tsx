@@ -5,7 +5,7 @@
 
 import { useMemo, useState, useEffect, useRef } from 'react';
 import type { GameState, ChartPoi, InventoryItem, ChartConditions } from '@/types';
-import { generateChart, poiLockReason, poiBlockReason, isPoiDepartable, describeModifier, describeCaveShape } from '@/engine/chart';
+import { generateChart, poiLockReason, poiBlockReason, isPoiDepartable, describeModifier, describeCaveShape, devRevealPlaceholderAnchors } from '@/engine/chart';
 import { startDiveFromPoi, carryWeightLimitFor } from '@/engine/dive';
 import { poiHarvestMaterials } from '@/engine/poiMaterials';
 import { MaterialIcon } from './materialIcons';
@@ -478,6 +478,20 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
             }}
           >
             全部
+          </button>
+          {/* boss 占位锚点现身（dev·2026-07-25 菌势落点车道）：巢窟 / 猩红礁滩 / 黄壁洞口三条 anchor 的
+              发现 flag **当前没有任何事件会置位**（真实发现门随 #300 主线重建才接·quirk #258 明写别在空白板
+              上替作者铺）⇒ 正常游玩进不去，作者要试玩只能改存档。这颗按钮就是那条缺口的 dev 侧补丁。
+              数据驱动（扫 chart_pois 的 requiresFlags·零硬编码 flag 名 ⇒ 将来加第四个占位 boss 自动覆盖）；
+              全置齐时 devRevealPlaceholderAnchors 返回同一个 state ⇒ 按钮自灰。 */}
+          <button
+            type="button"
+            className="btn small chart-dev-unlock-btn"
+            disabled={devRevealPlaceholderAnchors(state) === state}
+            title="置位全部占位 anchor 的发现 flag（巢窟 / 猩红礁滩 / 黄壁洞口）——它们没有事件置位源，只能从这儿开"
+            onClick={() => onStateChange(devRevealPlaceholderAnchors(state))}
+          >
+            占位锚点现身
           </button>
         </div>
       )}

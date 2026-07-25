@@ -114,10 +114,21 @@ stats.zones.forEach((zone, zi) => {
   const zoneEmpties = stats.zoneTotals.filter((c) => c === 0).length;
   assert(zoneEmpties === 0, `不应有 zone 完全空（0 事件），实空=${zoneEmpties}（当前实测 0·无余量·任何 zone 归零即红）`);
 
-  const bucketEmpties = stats.bucketTotals.filter((c) => c === 0).length;
+  // 数的是**内部空桶**＝最浅与最深的非空桶**之间**那些空桶（＝内容出现断层），而不是「全部空桶」。
+  // 为什么改（2026-07-25·菌势落点车道）：桶是从 0 铺到「全库最深事件的下界」的，所以「全部空桶数」
+  // 同时是**内容有多深**的函数——库里加一条 180–280m 的深水事件，0–180m 之间那些桶就结构性全空，
+  // 旧口径当场从 1 跳到 7 并报红，而内容分布其实一点没退化。这是 #300 白板的后遗症（全库只剩个位数
+  // authored 事件，旧阈值是按上百条标定的），不是内容偏斜。**「中间出现断层」才是本门 stated intent**
+  // （见上方注释「某深度桶被 churn 清空」），内部口径正好只量它，且不再随「最深内容有多深」漂。
+  const nonEmpty = stats.bucketTotals.map((c, i) => (c > 0 ? i : -1)).filter((i) => i >= 0);
+  const interiorEmpties = nonEmpty.length
+    ? stats.bucketTotals.slice(nonEmpty[0], nonEmpty[nonEmpty.length - 1] + 1).filter((c) => c === 0).length
+    : 0;
+  // 阈值 4 ＝实测 3 + **1 桶**余量（2026-07-25 复审收紧）：换内部口径时基数从 1 抬到了 3，若余量还照旧
+  // 给 +2，这门的实际拦截线就从「断层多 2 桶就红」松到了「多 5 桶才红」——口径重构不该顺手放宽门。
   assert(
-    bucketEmpties <= 3,
-    `空深度桶数(${bucketEmpties}) 应 <= 3（当前实测 1·210–240m 因桶边界天然稀·margin +2 桶）`,
+    interiorEmpties <= 4,
+    `内容深度断层：内部空桶数(${interiorEmpties}) 应 <= 4（当前实测 3·margin +1 桶·阈值占位·待内容重铺后收紧）`,
   );
 
   const maxZoneShare = Math.max(...stats.zoneTotals.map((c) => c / stats.total));

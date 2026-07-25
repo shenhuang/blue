@@ -9,7 +9,8 @@
 //   dive-sensors  灯 / 声呐（setLight / pingSonar 一记诚实 ping·感知重做 SPEC §2.2 / refreshSelection）
 //   dive-move     过渡与移动（currentMoveCost / applyTransit / moveToNode）
 //   dive-stalker  猎手与伏击 wiring（stalkerStep / maybeApproachEncounter / standAndFight / deployDecoy）
-//   dive-actions  节点动作（exploreFeature / restAtNode / breatheAtAirPocket / campAtNode）
+//   dive-actions  节点动作（exploreFeature / restAtNode / breatheAtAirPocket / campAtNode
+//                 + 菌势 installInhibitor / mineSilverNodule / inspectAcephalumDevice·SPEC §6/§12.1）
 // 子模块依赖单向（start→select；sensors→select；move→sensors/stalker/select；actions→select），
 // 别从本 barrel 回 import（自引用环）。
 
@@ -18,5 +19,13 @@ export { enterNodeSelection } from './dive-select';
 export { setLight, pingSonar } from './dive-sensors';
 export { currentMoveCost, moveToNode } from './dive-move';
 export { standAndFight, deployDecoy, beginAscentFromDive } from './dive-stalker';
-export { exploreFeature, restAtNode, breatheAtAirPocket, campAtNode } from './dive-actions';
+export {
+  exploreFeature,
+  restAtNode,
+  breatheAtAirPocket,
+  campAtNode,
+  installInhibitor,
+  mineSilverNodule,
+  inspectAcephalumDevice,
+} from './dive-actions';
 export type { DiveNode, DiveMap } from '@/types';

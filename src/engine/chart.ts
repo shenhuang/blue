@@ -83,6 +83,35 @@ function flattenChartPois(file: ChartPoiFile): { anchors: ChartPoi[]; roamingTem
 /** 全地图 flatten 后的 POI 池（generateChart 消费·owner 分流）。 */
 const POIS = flattenChartPois(FILE);
 
+/**
+ * 全部静态 anchor 的**只读**清单（**未** resolve owner 坐标——`generateChart` 自己那条路径才做 resolve）。
+ *
+ * 存在的理由：`chart_pois.json` 是 anchor 的单一真相，但它按 mapId 分段、还夹着 `_doc` 字段，任何消费方
+ * 自己 `import` 再 flatten 一遍都会漂（现成的反例：`flattenChartPois` 这段逻辑本身）。当前两个消费方都是
+ * dev / 落点侧：`?dev` 海图的「占位锚点现身」按钮（收集所有还没被满足的 `requiresFlags`）与 dev 潜点面板
+ * （按 zoneId 找出这个 zone 有没有绑定持久 dive-target 的 anchor）。纯读·不派生·不写存档。
+ */
+export function listChartAnchors(): readonly ChartPoi[] {
+  return POIS.anchors;
+}
+
+/**
+ * **dev 专用**：把全部 anchor 的 `requiresFlags` 一次性置进 `profile.flags`（`?dev` 海图上的
+ * 「占位锚点现身」按钮·同 `devRevealOutpost` / `devUnlockChapterRegion` 的既有 dev 通路一族）。
+ *
+ * 为什么需要它：boss 落点按约定一律是**占位 anchor**——`flag.warren_discovered` /
+ * `flag.scarlet_tyrant_discovered` / `flag.acephalum_discovered` 当前**没有任何事件会置位**（真实发现门
+ * 随 #300 主线重建才接·quirk #258 明写别在空白板上替作者铺）。于是这几个 boss 在正常游玩里进不去，
+ * 作者要试玩就只能改存档。这颗按钮＝那条缺口的 dev 侧补丁：**数据驱动**（扫 anchors 的 requiresFlags·
+ * 零硬编码 flag 名 ⇒ 将来加第四个 boss 占位 anchor 自动被它覆盖），只写 flag、不碰灯塔/坐标/金币。
+ * 纯加法：`?dev` 之外无入口；已置位的 flag 幂等；一个都不缺时返回**同一个** state（按钮自灰）。
+ */
+export function devRevealPlaceholderAnchors<T extends { profile: PlayerProfile }>(state: T): T {
+  const missing = POIS.anchors.flatMap((a) => a.requiresFlags ?? []).filter((f) => !state.profile.flags.has(f));
+  if (missing.length === 0) return state;
+  return { ...state, profile: { ...state.profile, flags: new Set([...state.profile.flags, ...missing]) } };
+}
+
 /** 每次出海海图上展示的 roaming 机会点数量 */
 const ROAMING_COUNT = 2;
 

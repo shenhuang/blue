@@ -2,7 +2,7 @@
 // 敌人库 SPEC（docs/spec/深海回响_敌人库_SPEC.md §6/§7）的机制门——把"约定"变成会在
 // `npm run regress` 里失败的检查。纯读 JSON·无 TS 依赖。任一不过 → exit 1。
 //
-// 五条门：
+// 七条门：
 //   (a) registry 不过期    —— registry.generated.ts 与 src/data/enemies/*.json 一致（调 gen --check）。
 //   (b) 引用完整           —— 每个 combatEncounter 引用的敌人 defId（含增援池）都已注册。
 //   (c) 无孤儿敌人         —— 每只敌人 ≥1 bands 且 ≥1 biomes（否则 pickEnemy 永选不中＝死库存）。
@@ -10,6 +10,10 @@
 //   (d) 有 baseline        —— 每只敌人被 ≥1 个 scenarios/combat/*.json 实跑覆盖。
 //   (e) flee/scare 零掉落  —— #244 裁决：材料只走 kill——任何 loot 表（def.loot 与 skinLoot 皮囊变体）
 //       的 victoryModifier.flee / .scare 一旦写成非 0 → 红（逃跑/吓退仍是有效脱离结局·只是不掉料）。
+//   (f) hitsToKill === hp  —— 次数血条（菌势boss SPEC §3）的**载重不变量**：capHitDamage 每击固定削 1 点
+//       ⇒ 真实击杀次数恒 ≡ hp，而 CombatView 的格数取 def.hitsToKill。二者不等＝血条与真实次数脱节。
+//   (g) scenario 必带 seed  —— 每份 scenarios/combat/*.json 须有数字 seed，否则该场景会消耗 runner 的单一
+//       全局连续 RNG 流 ⇒ 其**后面所有** scenario 的 baseline 集体静默漂移。
 //
 // 这是 §5 两条自动化入库工作流（描述→实装 / 定时生成）的"绿门"：绿才算"完成"。
 
@@ -81,6 +85,9 @@ for (const f of enemyFiles) {
       role: typeof e.role === 'string' ? e.role : undefined,
       threat: typeof e.threat === 'number' ? e.threat : 0,
       threatTier: typeof e.threatTier === 'string' ? e.threatTier : undefined,
+      // 次数血条（门 f）：**原样收**，不做 typeof 过滤——写成字符串 "3" 也该红，过滤掉就静默放行了。
+      hp: e.hp,
+      hitsToKill: e.hitsToKill,
       phases: Array.isArray(e.phases) ? e.phases : undefined,
       hasSkinLoot: Object.prototype.hasOwnProperty.call(e, 'skinLoot'),
       skinLoot: e.skinLoot,
@@ -274,6 +281,24 @@ for (const f of scenFiles) {
     errors.push(`[json] scenarios/combat/${f} 解析失败：${e.message}`);
     continue;
   }
+  // —— (g) 每份 scenario 必带数字 seed（见文件头「七条门」·顺带在 (d) 这趟已解析的 JSON 上判） ——
+  // 为什么这条必须由门守：`scripts/playthrough-combat-scenarios.ts` 默认走**单一全局连续 RNG 流**
+  // （开头 `Math.random = makeLcg(COMBAT_SCN_SEED)`·PT_PER_SCENARIO_SEED 默认关）。今天新增一条 scenario
+  // 之所以**没有**打乱既有 baseline，唯一的原因是库里每一条都带 seed ⇒ runCombatScenario 走
+  // `withSeededRandom(input.seed, …)`：临时把 Math.random 换成自己那条 LCG、finally 还原，**一次都不消耗**
+  // 那条全局流。而 withSeededRandom 对 `seed === undefined` 是直接执行（scenarioShared.ts）——于是一条漏写
+  // seed 的 scenario 会就地从全局流里抽走**不确定条数**的随机数，把流的游标往前推 ⇒ 排在它后面的每一条
+  // scenario 拿到的都是错位的随机序列，命中/分裂/掉落全变 ⇒ 一次提交里几十条无关 baseline 齐刷刷变红，
+  // 而红的原因（"我只是加了一条场景"）几乎无从查起，最省事的"修法"又恰恰是把 expect 改成现状＝静默祝福回归。
+  // 所以：漏 seed 不是风格问题，是会静默腐蚀整套 baseline 的隔离性破口，在数据侧当场拦掉。
+  if (typeof s.seed !== 'number' || !Number.isFinite(s.seed)) {
+    errors.push(
+      `[scenarioSeed] scenarios/combat/${f} 缺 seed（实际 ${JSON.stringify(s.seed)}）——须为数字。` +
+        `无 seed 的场景不走 withSeededRandom，会消耗 runner 的单一全局连续 RNG 流 ⇒ ` +
+        `排在它之后的所有 combat baseline 随机序列错位、集体静默漂移（且极难归因）。` +
+        `随便挑一个数（现有场景多为 1），再在 Mac 上 \`--bless\` 生成本场景的 expect 即可`,
+    );
+  }
   if (s.combatId && encRefById.has(s.combatId)) {
     for (const d of encRefById.get(s.combatId)) covered.add(d);
   }
@@ -320,6 +345,28 @@ for (const e of enemyDefs) {
   }
 }
 
+// —— (f) 次数血条：hitsToKill === hp（菌势boss SPEC §3 的载重不变量·2026-07-25）——
+// 为什么必须由门守：`combat-mechanics.ts::capHitDamage` 把**任何**落地攻击固定削成 1 点 ⇒ 打死一只带
+// hitsToKill 的敌人所需的真实次数恒 ≡ 它的 hp；而 `ui/CombatView.tsx` 的分格血条格数取的是 def.hitsToKill。
+// 两者一旦不等，玩家看到的「还剩几下」就不是真的还剩几下——而这只 boss 的全部设计（SPEC §0「把 boss 从
+// 掷骰子变成算术」）就建立在这个读数可信上。此前只靠「写歪由该敌的 combat baseline 当场变红」，那**只对
+// 已配 baseline 的那几只成立**（门 d 保证每只都有 baseline，但 baseline 只在有人重录时才比对具体伤害序列，
+// 且新敌人配 baseline 与写 hitsToKill 是两次独立的动作）⇒ 漂移可以是静默的。这里补成数据侧的死判据。
+// 缺省 hitsToKill（绝大多数敌人）＝不走次数血条，零成本跳过。
+for (const e of enemyDefs) {
+  if (e.hitsToKill === undefined || e.hitsToKill === null) continue;
+  if (typeof e.hitsToKill !== 'number' || !Number.isInteger(e.hitsToKill) || e.hitsToKill <= 0) {
+    errors.push(`[hitsToKill] ${e.id}（${e.file}）hitsToKill=${JSON.stringify(e.hitsToKill)} 须为正整数`);
+    continue;
+  }
+  if (e.hitsToKill !== e.hp) {
+    errors.push(
+      `[hitsToKill] ${e.id}（${e.file}）hitsToKill=${e.hitsToKill} ≠ hp=${JSON.stringify(e.hp)}` +
+        `——每击固定削 1 点 ⇒ 真实击杀次数恒＝hp，二者不等则 CombatView 的格数与真实次数脱节（SPEC §3）`,
+    );
+  }
+}
+
 // —— 汇报 ——
 if (errors.length) {
   console.error(`✗ check-enemy-refs：${errors.length} 处问题`);
@@ -327,5 +374,7 @@ if (errors.length) {
   process.exit(1);
 }
 console.log(
-  `✓ check-enemy-refs：${enemyDefs.length} 敌人 / ${encounters.length} encounter · 引用完整 · 无孤儿 · boss 阶段降序 · 水鬼 skinLoot 合规 · 链鳗按序节序合规 · 全有 baseline · flee/scare 零掉落 · registry 最新`,
+  `✓ check-enemy-refs：${enemyDefs.length} 敌人 / ${encounters.length} encounter · 引用完整 · 无孤儿 · boss 阶段降序 · 水鬼 skinLoot 合规 · 链鳗按序节序合规 · 全有 baseline · flee/scare 零掉落 · 次数血条 hitsToKill≡hp（${
+    enemyDefs.filter((e) => e.hitsToKill !== undefined && e.hitsToKill !== null).length
+  } 只）· ${scenFiles.length} 份 combat scenario 全带 seed（RNG 流隔离）· registry 最新`,
 );

@@ -52,6 +52,18 @@
           }
         },
         {
+          "id": "acephalum_blueprint",
+          "label": "（把那张图纸摊在他台子上）",
+          "next": "otto.acephalum_device",
+          "visibleIf": {
+            "kind": "all",
+            "of": [
+              { "kind": "hasFlag", "flag": "flag.acephalum_blueprint" },
+              { "kind": "notHasFlag", "flag": "flag.otto.acephalum_device" }
+            ]
+          }
+        },
+        {
           "id": "leave",
           "label": "没事，先这样。",
           "next": "end"
@@ -60,6 +72,16 @@
     }
   },
   "dialogs": {
+    "otto.acephalum_device": {
+      "id": "otto.acephalum_device",
+      "text": "Otto 放下扳手，把纸转过来对着自己，看了很久。\n\n「画这个的人手稳。」他用指节敲了敲剖面那一块，「配重压在尾巴上，倒刺三片不是四片——四片吃不住石头，会崩。」\n\n他顺着背面那行配比往下读，眉毛动了一下。\n\n「银。得是银，别的金属渗不出那个东西来。」他把纸推回给你，「银你自己弄，另一样也是。剩下的归我，工钱另算。」\n\n扳手又转起来。「料放改装台上，我来组。」",
+      "onEnter": [
+        { "kind": "setFlag", "flag": "flag.otto.acephalum_device" }
+      ],
+      "choices": [
+        { "id": "noted", "label": "（把图纸折好收起来）", "next": "end" }
+      ]
+    },
     "otto.voss_tank": {
       "id": "otto.voss_tank",
       "text": "Otto 停下扳手。\n\n「那个人。」他哼了一声，「找我定过一口缸——大，要夹层，要上锁，还要架一圈盯着看的机关。说是养章鱼。」\n\n他摇头。「养章鱼。这片海连章鱼影子都没有；真有，一只软东西，值当这阵仗？我说过他，没用。」\n\n扳手转了半圈。「不过钱给得痛快。我照做了。」",

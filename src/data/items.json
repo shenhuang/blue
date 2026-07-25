@@ -652,6 +652,22 @@
       }
     },
     {
+      "_comment": "抑菌装置图纸（菌势 boss·2026-07-25 改设计 A·SPEC §6.1/§12.1）——**解锁链的信物**：洞口那台还在运转的装置上取下的图 → 回港找 Otto 谈一次 → 组装台上才出现「抑菌装置」这一条。① **拾取动作在洞内侧**（调查入口那台装置的事件·另一条车道），本条只负责「道具 + flag 语义 + 港口侧消费」：洞内侧发 `item.acephalum_blueprint` 即可，flag 由引擎在入袋时自动置（下条）。② `story.setsFlag` 走**物品即里程碑**单点 engine/state.ts::acquireIntoProfile ⇒ 不论从哪条路拿到（洞里捡 / 回港 loot 并入 / devGrantItem 作弊发物）都置位·sticky·幂等（扣掉道具不撤 flag）。③ flag 是**普通 flag 不是 story.\\***（#300 空主线白板期·quirk #258：story.* 会被 check-mainline-reachable 当主线 beat 要整套契约）——同 flag.acephalum_cleared / flag.acephalum_discovered 的占位口径。④ 它只开「Otto 愿意谈这件事」这一步；**能不能造由 assembleCost.unlockFlag 那个谈完才置的 flag 管**（两个 flag 刻意分开＝解锁链有两段·见 item.acephalum_inhibitor 的 _comment）。⑤ **文案守揭示锁**：图是**之前下来的人**留下的工程图，写它的纸、它的墨、它的编号章都可以；**绝不点破那台装置与古文明的关系**，也不替留下它的人断言任何想法（check-no-human-assertion 的精神·本门只扫 events/，这里靠人守）。⑥ 刻意**不给** story.showsCraftCostOf：那条 UI 路径（LockerView）只认 equipment.craftCost，抑菌装置走的是 assembleCost ⇒ 点开会渲染成「无账单」。要让图纸在物品栏里展示组装账单，得先把 LockerView 那支扩到 assembleCost（另一摊·非必需）。",
+      "id": "item.acephalum_blueprint",
+      "name": "抑菌装置图纸",
+      "category": "other",
+      "rarity": "rare",
+      "description": "对折过很多次的描图纸，折痕已经透光。正面是那台机器的剖面——管径、配重、倒刺的角度，尺寸标到小数点后一位。背面另一支笔写着配比：一份银，一份从那些黄东西身上取的料。右下角一个编号章，油墨发灰。",
+      "weight": 0.1,
+      "sellPrice": 0,
+      "decay": "eternal",
+      "story": {
+        "setsFlag": [
+          "flag.acephalum_blueprint"
+        ]
+      }
+    },
+    {
       "id": "item.rusty_compass",
       "name": "锈蚀的指南针",
       "category": "story",
@@ -761,6 +777,31 @@
         "effectOnUse": {
           "text": "冷光在水里炸开一小片惨白。"
         }
+      }
+    },
+    {
+      "_comment": "抑菌装置（菌势 boss·SPEC §6/§6.1·2026-07-25 改设计 A 起显示名改过一次·**id 不改**·改名的来龙去脉与退役旧称见 SPEC §6.1「命名」小节——**别在本文件复述旧称**，`check-terminology` 扫 src/ 全文，写在这儿要么变红要么逼出一条整文件豁免）。① category='consumable' 是**机制选择、不是语义分类**：只有 consumable 才进「行前装包」（engine/dive-start.ts::applyCarryItems 按 category 过滤）——背不下水的装置等于没有。刻意**不给** consumable 元数据 ⇒ 战斗「使用道具」不会列它（那些行动按 requiresItemId 在 actions.json 逐条 authored·见 engine/combat.ts::applyUseItem 的 !consumable 早退）。② weight=4 **仍是物流门槛**（SPEC §6）：RUN_CARRY_WEIGHT=15kg ⇒ floor(15/4)=3 台上限；带 3 台剩 3kg（几乎装不回战利品）、带 2 台剩 7kg ⇒ 「这趟带几台」是真决策。改这个数＝改整只 boss 的节奏，别顺手调。③ **配方＝银质结核 ×1 ＋ 菌团掉落料 ×1 ＋ 金币**（作者 2026-07-25 拍·改设计 A 第 4 条）。两件料的分工是设计不是凑数：item.manganese_nodule＝**洞内料**（菌团掉落·随洞再生·要多少有多少 ⇒ **不是闸门**），item.silver_nodule＝**银矿料**（只在洞里那处银矿节点产·存量有限·SPEC §12.1）。**1 台 = 1 块银 ⇒ 银存量 ≡ 装置总数**，配方侧再无第二个隐性闸门。⚠ 两者若写成同一个 id，闸门当场塌掉（v0 一度如此）——单一来源 engine/acephalum.ts::LEGION_DROP_ITEM_ID（洞内料）/ SILVER_NODULE_ITEM_ID（银·2026-07-25 已从占位 item.vent_sulfide 换成真建的 item.silver_nodule·**旧名 ENTRY_NODULE_ITEM_ID 已不存在**），由 playthrough-acephalum-device §6 守。④ **gold 是新的**（作者 2026-07-25 推翻了原来「门槛用重量不用钱」那条）：30 是**占位·待作者统一调**（[[defer-number-tuning]]）。它把装置接进真经济（Mira 卖料换钱 → 造装置），故 assembleCost 这次真的登记进了 scripts/lib/economy-dag.mjs 的建造账单扫描（kind='assemble'）。注意银是 T4 ⇒ **Mira 买不到**（isBuyableFromMira 只放 T1/T2），钱只是附加成本、买不穿闸门。⑤ **unlockFlag ＝解锁链的第二段**：图纸（item.acephalum_blueprint → flag.acephalum_blueprint）只让 Otto 愿意谈；谈完置 flag.otto.acephalum_device，组装台上这一条才出现、engine/port.ts::assembleItem 才肯造。两个 flag 刻意分开——「拿到图」与「找人问明白」是两件事。数值全部占位·待作者统一调（SPEC §14.2）。",
+      "id": "item.acephalum_inhibitor",
+      "name": "抑菌装置",
+      "category": "consumable",
+      "rarity": "rare",
+      "description": "一截齐腕粗的合金管，尾端是配重，前端三片倒刺。管身灌着缓释的银盐膏，砸进岩壁后会一直往外渗。渗到的那圈石头，黏菌就不再往上爬——不是杀，是它不肯长过来。沉得很，背两台下去，包里就没剩多少地方了。",
+      "weight": 4,
+      "sellPrice": 0,
+      "decay": "durable",
+      "assembleCost": {
+        "materials": [
+          {
+            "itemId": "item.silver_nodule",
+            "qty": 1
+          },
+          {
+            "itemId": "item.manganese_nodule",
+            "qty": 1
+          }
+        ],
+        "gold": 30,
+        "unlockFlag": "flag.otto.acephalum_device"
       }
     },
     {
@@ -965,6 +1006,19 @@
       "sellPrice": 18,
       "decay": "durable",
       "tier": 3
+    },
+    {
+      "_comment": "银质结核（2026-07-25·菌势 boss 改设计 A·港口侧车道）。**这就是 SPEC §6.1b 材料经济重做（#297）那套「铜质 / 铝质 / 银质 / 金质结核」里的银**——作者拍了菌势洞真产银之后，把那一格提前单独建了一条（原方案 A 的 item.vent_sulfide 占位就此退役）。⚠ **那摊落地时别另起一个平行的银材料**：直接复用本条 id，只把「区域产出」接上去即可（§6.1b 原文：热液 z4 少量金银）。命名跟 铁质结核 item.iron_concretion 的「X质结核」构词，id 用家族里多数派的 nodule 拼法（**别再造第三种拼法**·flint_nodule / manganese_nodule 同族）。tier=4 的理由：§6.1b 的金属深度梯是「铜(浅) → 铁 → 铝 → **银·金(深)**」，银在最深一档；而菌势洞按同节的硬约束落在热液 t4 / 海沟 t4（结局事件窗 180–280m ⇒ economy-dag 的 tierBand 也判 T4）。另有一条机制后果：Mira 只回收 T1/T2 材料（port.ts::isBuyableFromMira）⇒ **T4 使银买不到**，而「银存量 ≡ 抑菌装置总数」是这只 boss 的总闸门（SPEC §12.1），能用钱买到就当场塌掉。与已在册的 T4 铁锰结壳 item.abyssal_crust 不冲突——tier 是深度档不是名额，海沟剥下来的片状结壳与深处凿出的球状结核是两种料。materialStats 口径：本条走**显式 category='material'** 那一支（不是「decay eternal + sellPrice 0」的隐性材料兜底），与结核家族其余三条一致：durable 永不衰减、sellPrice>0 可卖。数值全部占位·待作者统一调（[[defer-number-tuning]]）。",
+      "id": "item.silver_nodule",
+      "role": "structural",
+      "name": "银质结核",
+      "category": "material",
+      "rarity": "rare",
+      "description": "凿开外面那层黑壳，断面是灰白的，用袖子擦一下会亮起来一小块。比同样大的铁沉，边缘割手。Mira 掂了掂，说这东西她这儿收不了——得往更大的城里送。",
+      "weight": 0.7,
+      "sellPrice": 26,
+      "decay": "durable",
+      "tier": 4
     },
     {
       "id": "item.abyssal_crust",

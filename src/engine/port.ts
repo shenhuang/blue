@@ -5,7 +5,7 @@
 //
 // 把这些从 App.tsx / UI 里拎出来的好处：playthrough 脚本能直接调，行为与 UI 一致。
 
-import type { GameState, InventoryItem, MaterialTier, PlayerProfile } from '@/types';
+import type { GameState, InventoryItem, ItemDef, MaterialTier, PlayerProfile } from '@/types';
 import type { LunarPhase } from '@/types';
 import { pickReturnTrigger } from './portEvents';
 import { acquireIntoProfile, addToPoiSetMap, appendLog, removeFromInventory } from './state';
@@ -407,4 +407,85 @@ export function devGrantItem(state: GameState, itemId: string, qty = 1): GameSta
   if (qty <= 0 || !getItemDef(itemId)) return state;
   // 走物品入袋统一入口 ⇒ 作弊发物也兑现 story.setsFlag（鲸落手记 → 解锁鲸落区·作者 2026-06-19）。
   return { ...state, profile: acquireIntoProfile(state.profile, [{ itemId, qty }]) };
+}
+
+// ── 港口组装（`ItemDef.assembleCost`·菌势 boss SPEC §6.1「洞内材料 + 港口组装」·2026-07-25）────────
+//
+// 与 Otto 打造（`engine/equipment.ts::craftEquipment`）是**同一门手艺的两个落点**，故口径逐条对齐
+// （料先于金 / 不足即整体拒绝 / 只改 profile 不碰 run / 失败原样 no-op），只差产出去哪：
+// 打造进**装备槽**（一槽一件）vs 组装成**一件进仓库**（可重复、可堆叠、能背下水）。
+// 刻意**不新开经济路径**：料从 `profile.inventory` 扣、件走 `acquireIntoProfile` 入袋（顺带兑现
+// `story.setsFlag`），不刷钱、不碰 shopStock ⇒ `playthrough-economy` 零影响。
+// （2026-07-25 改设计 A：账单开始要金币、且引入了新料银质结核 ⇒ `assembleCost` 已登记进
+//  `scripts/lib/economy-dag.mjs` 的建造扫描·`check-economy-reachability` 从此真的覆盖这条账单。）
+//
+// **解锁门**（`assembleCost.unlockFlag`·2026-07-25）：某些账单要先解锁才存在。单一判据在本文件——
+// `assembleItem` 是唯一写口、逐件复查；`listAssemblableItems(flags)` 与 `canAssembleItem(..., flags)`
+// 是同一判据的只读投影，供 UI 决定「列不列 / 灰不灰」。**别在 UI 里另写一份硬编码 flag id 的判断。**
+
+export type AssembleAvailability =
+  | { ok: true }
+  | { ok: false; reason: 'notAssemblable' | 'locked' | 'notEnoughMaterials' | 'notEnoughGold'; shortfall?: { itemId: string; qty: number }[]; goldShort?: number };
+
+/**
+ * 能不能在港口组装一件 `itemId`（纯读·与 `canCraftEquipment` 同口径：料先于金·缺料给差额清单）。
+ * `flags` 缺省＝**跳过解锁门**（纯「料/金够不够」查询·给不关心解锁的调用点）；传了就一并判
+ * `assembleCost.unlockFlag`（UI 应当传 `profile.flags`，与 `assembleItem` 的真拒绝同源）。
+ */
+export function canAssembleItem(
+  inventory: InventoryItem[],
+  bankedGold: number,
+  itemId: string,
+  flags?: ReadonlySet<string>,
+): AssembleAvailability {
+  const cost = getItemDef(itemId)?.assembleCost;
+  if (!cost) return { ok: false, reason: 'notAssemblable' };
+  if (cost.unlockFlag && flags && !flags.has(cost.unlockFlag)) return { ok: false, reason: 'locked' };
+  const shortfall: { itemId: string; qty: number }[] = [];
+  for (const m of cost.materials) {
+    const owned = inventory.find((i) => i.itemId === m.itemId)?.qty ?? 0;
+    if (owned < m.qty) shortfall.push({ itemId: m.itemId, qty: m.qty - owned });
+  }
+  if (shortfall.length > 0) return { ok: false, reason: 'notEnoughMaterials', shortfall };
+  if (bankedGold < cost.gold) return { ok: false, reason: 'notEnoughGold', goldShort: cost.gold - bankedGold };
+  return { ok: true };
+}
+
+/**
+ * 所有**登记了组装账单**的道具（数据驱动·扫注册表·零硬编码 id·UI 列表与门共用）。
+ * 传 `flags`（＝`profile.flags`）⇒ 过滤掉未解锁的账单（组装台据此决定列哪几条）；
+ * 缺省＝**不过滤**（注册表全景·给 dev 面板 / 静态门用·它们要看得见全部登记项）。
+ */
+export function listAssemblableItems(
+  flags?: ReadonlySet<string>,
+): { itemId: string; cost: NonNullable<ItemDef['assembleCost']> }[] {
+  return allItems()
+    .filter((it): it is ItemDef & { assembleCost: NonNullable<ItemDef['assembleCost']> } => !!it.assembleCost)
+    .filter((it) => !flags || !it.assembleCost.unlockFlag || flags.has(it.assembleCost.unlockFlag))
+    .map((it) => ({ itemId: it.id, cost: it.assembleCost }));
+}
+
+/**
+ * 港口组装一件：扣料 + 扣金 → 一件进仓库。料不足 / 未解锁 / 不可组装 → **原样 no-op**
+ * （同 `craftEquipment` 容错口径）。`qty` 可 >1（连造几台·逐件校验、有几件的料就造几件，不足即停）。
+ * 仅改 `profile`，不碰 `run`。解锁门在这里**恒判**（拿的是 `state.profile.flags`·不给旁路）。
+ */
+export function assembleItem(state: GameState, itemId: string, qty = 1): GameState {
+  const cost = getItemDef(itemId)?.assembleCost;
+  if (!cost || qty <= 0) return state;
+  let profile = state.profile;
+  let made = 0;
+  for (let i = 0; i < qty; i++) {
+    if (!canAssembleItem(profile.inventory, profile.bankedGold, itemId, profile.flags).ok) break;
+    let inventory = profile.inventory;
+    for (const m of cost.materials) inventory = removeFromInventory(inventory, m.itemId, m.qty);
+    profile = acquireIntoProfile({ ...profile, inventory, bankedGold: profile.bankedGold - cost.gold }, [
+      { itemId, qty: 1 },
+    ]);
+    made++;
+  }
+  if (made === 0) return state;
+  const name = getItemDef(itemId)?.name ?? itemId;
+  const bill = cost.materials.map((m) => `${getItemDef(m.itemId)?.name ?? m.itemId}×${m.qty * made}`).join('、');
+  return appendLog({ ...state, profile }, { tone: 'system', text: `港口组装：${name}×${made}（${bill}）。` });
 }

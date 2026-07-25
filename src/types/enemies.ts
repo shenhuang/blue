@@ -148,6 +148,22 @@ export interface EnemyDef {
   speed: number;
 
   /**
+   * 次数血条（菌势 / The Host boss SPEC §3·2026-07-25）：**以「打几下」记血的敌人**——血条不再是
+   * 伤害池而是**格数**，任何落到它身上的玩家攻击**固定削 1 格**（与攻击力 / 武器 / 防御力全无关·
+   * 必中·无浮动）。声明本字段 ⇒ combat.ts 的玩家攻击伤害管线末端经 combat-mechanics.ts::capHitDamage
+   * 把这一击的入伤钉成 1（**目标侧变换·不新开第二条伤害路径**·守 combat_hp_revamp「单点 resolveDamage
+   * 对称」）。缺省 ⇒ capHitDamage 原样返回入伤 ⇒ 既有敌人逐字节不变（守 #99 + 47 条 combat baseline）。
+   *
+   * **不变量：`hitsToKill === hp`**（每击恰好 1 点 ⇒ 剩余 hp 即剩余格数·UI 直接读 enemy.hp 当格数）。
+   * 二者写歪由 **`scripts/check-enemy-refs.mjs` 门 (f)** 当场变红（数据侧死判据·每只带本字段的敌人都覆盖）。
+   * ⚠ 别退回「靠该敌的 combat baseline 兜」：baseline 只覆盖已配 scenario 的那几只，第四只写歪会静默。
+   *
+   * ⚠ 只管**玩家攻击**这条路径：DoT（中毒 / 撕裂 dmgPerTurn）绕防御直落 HP、不经本变换 ⇒ 想让
+   * 「一击一格」在该敌身上闭合，请同时用 `statusImmunity` 关掉 DoT（菌团即如此·见 acephalum.json）。
+   */
+  hitsToKill?: number;
+
+  /**
    * 词条（affix·敌人词条系统试点 2026-07-12）：id 数组，∈ src/data/affixes.json（check-boundaries
    * 规则九守·非法/重复 id 直接拦）。效果单一源 engine/affixes.ts + engine/combat.ts 的接线点
    * （berserk 二次攻击 / nimble 经 resolveDodge / hardshell 防御力乘数 / regen 回合开头回血 /

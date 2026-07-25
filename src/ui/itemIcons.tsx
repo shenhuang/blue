@@ -52,8 +52,14 @@ const GLYPH: Record<string, ReactNode> = {
   // 剧情
   'item.old_chart': (<><path d="M4 6 9 4l6 2 5-2v14l-5 2-6-2-5 2z"/><path d="M9 4v14M15 6v14"/></>),
   'item.rusty_compass': (<><circle cx="12" cy="12" r="8"/><path d="M12 12 15 9l-2 6-4 1z"/></>),
+  // 抑菌装置（菌势 boss SPEC §6）：一截带配重尾、三片倒刺的合金管——竖着的管身 + 顶端配重环 +
+  // 下端外撇的倒刺 + 管身两道缓释槽。占位线稿·同其余 glyph 一套语言（stroke=currentColor）。
+  'item.acephalum_inhibitor': (<><path d="M12 4v13"/><rect x="9" y="2" width="6" height="2.5" rx="0.6"/><path d="M12 17l-3.5 4M12 17l3.5 4M12 17v4"/><path d="M9.5 8h5M9.5 12h5"/></>),
   // 其它
   'item.note.sonar_checklist': (<><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h7M9 12h7M9 16h4"/><path d="M6.4 8l.6.6 1-1"/></>),
+  // 抑菌装置图纸（菌势 boss·改设计 A）：一张摊开的图纸——纸面 + 左上折角 + 中间那台装置的剖面立柱
+  // 与两道尺寸线。与「声呐材料单」（横线清单）刻意区分：那是清单，这是图。
+  'item.acephalum_blueprint': (<><path d="M4 5h16v14H4z"/><path d="M4 5l3 3H4"/><path d="M13 9v7M11.5 9h3"/><path d="M8 11h2M8 15h2"/></>),
   // 材料
   'item.shark_tooth': (<path d="M5 5c3.2 8.4 4.2 12 7 14 2.8-2 3.8-5.6 7-14-4.8 2-9.2 2-14 0Z"/>),
   'item.coral_shard': (<><path d="M12 21v-7M12 14c0-2.6-2.7-2.9-2.7-5.6M12 14c0-2.6 2.7-2.9 2.7-5.6"/><circle cx="9.3" cy="7.4" r="1.4"/><circle cx="14.7" cy="7.4" r="1.4"/><circle cx="12" cy="6.2" r="1.4"/></>),
@@ -73,6 +79,9 @@ const GLYPH: Record<string, ReactNode> = {
   'item.manganese_nodule': (<><circle cx="12" cy="12" r="7"/><path d="M9 9a4 4 0 0 1 5 1M9 14a4 4 0 0 0 6 0"/></>),
   'item.iron_concretion': (<><circle cx="12" cy="12" r="7"/><path d="M8 11h2M13 9h2M11 15h3"/></>),
   'item.vent_sulfide': (<><path d="M9 21V9l3-4 3 4v12"/><path d="M9 13h6"/><path d="M12 5V3"/></>),
+  // 银质结核：同结核家族的圆球轮廓（锰/铁质结核同族），差别在**凿开的断面**——一道缺口把外壳剖开，
+  // 露出里面两道亮面斜线（银的反光）。同族可辨、彼此不撞。
+  'item.silver_nodule': (<><path d="M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14z"/><path d="M12 5v14"/><path d="M14 9l3 2M14 14l3-2"/></>),
   'item.abyssal_crust': (<><path d="M4 12c3-2 6-2 8 0s5 2 8 0"/><path d="M4 16c3-2 6-2 8 0s5 2 8 0"/></>),
   'item.bluecave_geode': (<><path d="M6 10l6-5 6 5-6 9z"/><path d="M9 9l3 3 3-3M12 12v5"/></>),
   'item.gallery_crust': (<><path d="M4 14c2-3 5-1 8-2s5 1 8-1"/><path d="M5 17h14"/></>),

@@ -1,0 +1,56 @@
+{
+  "_doc": "菌势 / The Host 的两条事件。\n\n① **acephalum.entry_device ＝洞口那台装置**（2026-07-25 改设计 B·解锁链第一段）。触发＝站在入口、点「凑近看那台机器」（engine/dive-actions.ts::inspectAcephalumDevice·可用性谓词 acephalum-run.ts::acephalumNodeActions.deviceInspectable 双源判「已经有图了」＝ profile flag ∪ 本潜背包 ⇒ **只拿得到一次**）。**唯一产出＝ item.acephalum_blueprint**（走 outcome.loot·flag 由 engine/state.ts::acquireIntoProfile 在入袋时自动置·**事件里绝不手写 setProfileFlags**，那会开第二个写口）。拿到图 → 回港找 Otto 谈 → flag.otto.acephalum_device → 组装台上才出现「抑菌装置」⇒ **第一潜必然是纯侦察**（作者要的节奏）。这台装置同时是**入口永久恒干净的叙事出处**：它一直在渗，周围一圈石头不长东西，所以门口那一格永远开着（engine/acephalum.ts::readAcephalumField 把入口强制并进 sealed）。**它不消耗玩家的任何一台装置。** 文案硬约束同下（②）的三条，另加一条：**绝不替留下它的人断言想法 / 处境 / 结局**（『他撑了很久』『他知道自己回不去』都破 check-no-human-assertion 的精神）。\n\n② 菌势 / The Host 的**结局**（Ch1 第三个 boss·SPEC docs/spec/深海回响_菌势boss_SPEC.md §10·作者 2026-07-25 已拍『要做』·2026-07-25 车道⑥ 落地）。触发＝**全图隔离 / 清空完成**（sealed ∪ 已清空覆盖每一个节点），由 engine/acephalum-run.ts::acephalumEndingTrigger 判定；两条到达路径（打空最后一间 → combat.victoryEventId 路由；在最后一间钉下最后一台装置 → installInhibitor 直接改 phase），一次性由 profile.flags 的 flag.acephalum_cleared.<diveMapId> 守（engine/acephalum.ts::acephalumClearedFlag·**每张持久图各一个**·全局单 flag 会让将来第二个 mapShape:'acephalum' 的洞开局即已通关态·**非 story.***·#300 空主线框架下不给主线 beat·同 warren / scarlet 的占位口径）。\n\n**内容内核（作者定·别改掉）**：一路清到最后一间时它被压缩成一团，**第一次表现出「个体性」——因为只剩一团了，它被迫成为一个『它』**。与 The Warren 互为镜像：女王＝一个自我被压成纯功能；菌势＝一堆功能被逼出一个自我。**不需要它长出攻击力**——本文件零 triggerCombatId、零伤害、零 loot、零 flag（flag 由引擎给）。\n\n**三条文案硬约束**（改这段前先读）：① check-no-human-assertion —— 写「你看见的」而不是「它感到的」，全篇不得断言它有意图 / 情感 / 人格（『它没有别的地方可去』是对处境的观察·不是心理描写；一旦写成『它不甘心 / 它在等 / 它认出了你』就破了）；② [[protagonist-voice]] —— 主角＝玩家投影，只写身体与环境，不定义性格 / 情绪 / 性别；③ **绝不点破它与古文明的关系**（揭示锁·SPEC §0 主题段落是给 Ch2+ 的情绪伏笔，游戏内一个字都不交底）。\n\n**文案是占位质量·待作者过稿**（按 check-draft-leak 的约定，草稿状态记在本 _doc，别把 [待过稿] 写进玩家可见字段）。weight=0 ⇒ 不进随机池，只由 getEventById 直解（故 depthRange/zoneTags 只作自描述、不作门控·填的是 zone.acephalum 的窗）。**必须注册进 engine/zones.ts::EVENT_DB**（quirk #260·check-event-registered 守）。",
+  "events": [
+    {
+      "id": "acephalum.entry_device",
+      "depthRange": [180, 280],
+      "zoneTags": ["cave"],
+      "weight": 0,
+      "title": "洞口那截管子",
+      "body": "壁上钉着一截合金管，齐腕粗，尾端坠着配重，前端三片倒刺全部吃进石头里。管身接缝处结着一层白，白里还在往外渗，一滴一滴挂到下面的岩面上。\n\n你把手伸过去。渗出来的东西是稠的，抹开一层，指腹发涩。\n\n管子周围两三步的石头是干净的。再往外，那层湿的、说不上是什么的东西就贴着壁铺开了，一直铺进黑里去。交界的地方看得很清楚——不是被啃掉的，是那边根本没长过来。\n\n配重的背面卡着一个扁盒。盒盖锈死了一半，撬开时里面卷着一张对折过很多次的描图纸。",
+      "tone": "uncanny",
+      "options": [
+        {
+          "id": "take_blueprint",
+          "label": "把图纸收起来",
+          "outcome": {
+            "text": "纸比看上去结实，折痕透光但没断。展开是那台机器的剖面：管径、配重、倒刺的角度，尺寸标到小数点后一位。背面另一支笔写着配比——一份银，一份从那些黄东西身上取的料。右下角一个编号章，油墨发灰。\n\n你把它折回原样，塞进防水袋。管子还在渗。",
+            "loot": [{ "itemId": "item.acephalum_blueprint", "qty": [1, 1] }]
+          }
+        },
+        {
+          "id": "leave_it",
+          "label": "合上盒盖，先不动它",
+          "outcome": {
+            "text": "你把盒盖按回去，锈边合不严，留了一道缝。灯移开的时候，管口那一滴刚好落下来，砸在岩面上，散成一小片白。"
+          }
+        }
+      ]
+    },
+    {
+      "id": "acephalum.only_one_left",
+      "depthRange": [180, 280],
+      "zoneTags": ["cave"],
+      "weight": 0,
+      "title": "只剩一块",
+      "body": "最后一块塌下去的时候，它没有摊开。\n\n之前每一块都摊——凿开，断面就慢慢往两边合，合成更薄的一层，铺回壁上去。这一块合的方向是反的。它往里收，一圈一圈叠到自己身上，收成一团，停在灯圈正中。\n\n你把灯举近。表面那些细脉还在动，全都朝着同一个地方去。这一路上，它们从来没有过方向。\n\n整条洞你走了那么多趟。砍开的每一块跟壁上任何一处都没有分别——你分不出这一片在哪儿结束、那一片从哪儿开始，因为本来就不分。现在分得出了。现在那里有一个东西，你说得出它的边在哪里。\n\n它没有变大，也没有靠过来。它只是没有别处可去了。",
+      "tone": "uncanny",
+      "options": [
+        {
+          "id": "look_closer",
+          "label": "把灯凑到跟前，看清楚",
+          "outcome": {
+            "text": "灯几乎贴上去。那一层层叠上来的边缘薄得透光，底下的脉一根一根数得清。它没有躲开灯，也没有朝灯来。你看了很久，久到手腕开始发酸。它一直是那么一团，边缘一直是那么清楚。"
+          }
+        },
+        {
+          "id": "turn_back",
+          "label": "把灯移开，原路游回去",
+          "outcome": {
+            "text": "光扫过去，壁面一路白到洞口。你顺着来路往回游。到岔口时回头看了一眼——灯够不到那么远，那一小块黄已经在黑里了，但你知道它还在原地，还是那么大，还是那么一团。"
+          }
+        }
+      ]
+    }
+  ]
+}

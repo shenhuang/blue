@@ -38,6 +38,7 @@ const BANNED = [
   { bad: '穿尸', good: '水鬼', roots: ['src', 'scenarios'], note: '与代码/敌人库 horror_sapien 对齐的单一术语（#224·目标词随 #271 改名同步更新）' },
   { bad: '尸衣者', good: '水鬼（默认显示名·code id: horror_sapien）', roots: ['src', 'scenarios', 'scripts'], note: '#271 尸衣者→水鬼 rename·稳定 code id horror_sapien' },
   { bad: 'silas', good: 'Sela（id: sela）', roots: ['src', 'scripts'], ci: true, note: '#246 改名连 id 全改·藏宝贸易 SPEC §12.8 验收门「无残留 silas」' },
+  { bad: '抑菌桩', good: '抑菌装置（量词「台」不是「根」）', roots: ['src', 'scripts', 'scenarios'], note: '2026-07-25 菌势改设计 A/B 改名：洞口那台科技派留下的同类物件是叙事支点，玩家手里那件必须是同一个东西的可搬运版 ⇒ 全库统一「抑菌装置」。id 不改（item.acephalum_inhibitor）' },
 ];
 
 // 例外放行（破例逐条登记·别动 BANNED）。
@@ -46,6 +47,10 @@ const ALLOW = new Set([
   // 引用改名事件本身的 meta 引用（同 docs/spec 解释改名的豁免逻辑），非残留。
   'scripts/check-weekend-base.mjs::silas',
 ]);
+// ⚠ **别再往 ALLOW 里加「文件::词」豁免来放行 meta 说明**（2026-07-25 复审）：判定粒度是**整个文件**
+//（下方 `ALLOW.has(`${rel}::${bad}`)`）——一条豁免会连该文件里将来真写进 `name` / `description` 的旧称
+// 一起放过，而守玩家可见文案正是这门的全部价值。解释改名本身的散文写进 `docs/spec/`（不在扫描面）。
+// 上面 check-weekend-base 那条留着是因为它是**门自己的报错文案**在举 rename 的例子，没有玩家可见字段。
 
 const EXT = /\.(ts|tsx|json|mjs)$/;
 const SKIP_DIR = new Set(['node_modules', 'dist', '.worktrees', '.git']);

@@ -7,6 +7,7 @@ import { executeDeath, ageAndDecayDeaths, getPreservationBonus } from './death';
 import { miraOfferFor } from './port';
 import { getZone } from './zones';
 import { getCave } from './caves';
+import { acephalumAscentBlockReason } from './acephalum-run'; // 菌势出洞门（SPEC §9/§12.1·非菌势 run 恒 null）
 import { N2 } from './nitrogen';
 
 // 氮气分档阈值 N2（SAFE/ONE_STOP/TWO_STOP）迁居 engine/nitrogen.ts（与饱和曲线同住·单点可调）。
@@ -70,6 +71,22 @@ export function isZoneAscentBlocked(run: RunState): boolean {
 export function isAscentBlocked(run: RunState): boolean {
   if (run.ascentLocked) return true; // 教学首潜：强制下行·整潜锁自愿上浮（先于区域判·#221+·教学关 node 化）
   return isZoneAscentBlocked(run);
+}
+
+/**
+ * **战斗里那颗「弃战上浮」该不该出现**（`CombatView` 的单点判据·收在引擎侧·守 engine↛ui quirk #95）。
+ *
+ * ＝ `isAscentBlocked`（教学锁 + 区域物理封口·run 级）**或**菌势的出洞门（脚下这一格没清干净·需要读
+ * 持久感染态 ⇒ 只能收 `GameState`）。为什么必须挡在**按钮**这一层而不是只挡 `executeAscent`：`beginAscent`
+ * 会先把 phase 换成 `ascent`、战斗态当场丢掉，等 `executeAscent` 再把人放回水里时那一场已经白打完了
+ * ——「挡下上浮」反而成了免费脱战。⇒ 按钮不渲染是主门，`executeAscent` 里那条是**纵深防御**（脚本/dev
+ * 直呼时兜底），两处走同一个 `acephalumAscentBlockReason`，口径不会漂。
+ *
+ * 非菌势 run ⇒ 与旧的 `isAscentBlocked(state.run)` 逐字节等价（**别的 zone 的弃战上浮照常可用**·由门守）。
+ */
+export function isCombatAscentBlocked(state: GameState): boolean {
+  if (!state.run) return true;
+  return isAscentBlocked(state.run) || acephalumAscentBlockReason(state) !== null;
 }
 
 /**
@@ -182,6 +199,37 @@ export function executeAscent(state: GameState, mode: AscentMode): AscentResult 
   if (!s.run) return { state: s, bendsType: 0, narrative: [] };
 
   const run = s.run;
+
+  // 菌势洞的出洞门（菌势boss SPEC §9/§12.1·作者 2026-07-25 拍「离洞必须走回入口门户」）。**两条**：
+  //  ① **没有第二个出口**：现行封闭水域（蓝洞/巢窟）在 AscentView 留了一手「失保凿顶 emergency」——
+  //     `res.kind==='blocked' && !returnTo` 时给一颗应急按钮，防被强制塞进上浮屏后无按钮卡死。那颗按钮会
+  //     **整条绕开 §9**：付一次重度减压病就能从洞底任意一格上岸，而「回程是一段要花氧的真实路程」正是这只
+  //     boss 的主柱（§9「唯一死法＝深入之后付不起回程的氧」）。⇒ 本 zone 关掉它。
+  //  ② **门口那一场必须打**：①（＝`isZoneAscentBlocked`）在**入口**上恒 false（入口 kind 是 `ascent_point`），
+  //     于是入口一旦失守（§12.1 采空后入口也长菌），「回到入口→自动开战→立刻弃战上浮」就能零成本跳过它。
+  //     `acephalumAscentBlockReason` 补的就是这一格：脚下没清干净 ⇒ 浮不上去。**不会锁死**的论证见该函数档头。
+  // 两条都不上浮、不结算，把玩家放回水里（不是死按钮——那才是真卡死）。非菌势 zone 逐字节不变。
+  const acephalumBlock =
+    acephalumAscentBlockReason(s) ??
+    (isZoneAscentBlocked(run) && getZone(run.zoneId)?.mapShape === 'acephalum'
+      ? '头顶是实心的岩。这洞只有一个口，你得原路游回去。'
+      : null);
+  if (acephalumBlock) {
+    // ⚠ **战斗态下被直呼时原样返回**（2026-07-25 复审）：下面那句会把 phase 换成 `dive/rest`，若入参 phase
+    // 是 `combat`，整个战斗态当场被丢掉——不扣氧、不扣体力、存活菌团数不回写（`applyAcephalumFlee` 根本没跑）
+    // ⇒ 「挡下上浮」反而成了**零成本脱战**，正是本条纵深防御要堵的那个洞（见 `isCombatAscentBlocked` 档头
+    // 「beginAscent 会先把 phase 换成 ascent、战斗态当场丢掉」那段的同一类失败）。UI 侧不可达
+    // （按钮由 `isCombatAscentBlocked` 挡），但这条本来就是给脚本 / dev 直呼兜底的——它自己不能是后门。
+    // 不写日志（战斗屏没有那条日志的落点），什么都不改：调用方拿回来的是同一个 state。
+    // 门：`playthrough-acephalum-endgame` §5e 直呼 `executeAscent` 后断言 `phase.kind` 仍是 `combat`。
+    if (state.phase.kind === 'combat') return { state, bendsType: 0, narrative: [] };
+    s = appendLog(
+      { ...s, phase: { kind: 'dive', subPhase: { kind: 'rest' } } },
+      { tone: 'realistic', text: acephalumBlock },
+    );
+    return { state: s, bendsType: 0, narrative: [] };
+  }
+
   const plan = planAscent(run);
   const narrative: string[] = [];
 

@@ -1,0 +1,135 @@
+{
+  "_comment": "菌势 / The Host（Ch1 第三个 boss·科技派·分布主义·SPEC docs/spec/深海回响_菌势boss_SPEC.md·2026-07-25·车道① 战斗层）：黏菌 *Physarum acephalum*，聚成的可战斗单位＝菌团（aethalium）。**非人类·非头足·非古文明**（文案只写形态与观察到的行为·不写意图/情感/人格）。两条新规则里的第一条在本文件落地——**次数血条**（SPEC §3）：三体型 hitsToKill=2/5/10（作者 2026-07-25 改设计 A 从 1/3/10 上调——迷你不再是一击即清，`hp=2` 起才验得出「一次判定只削一格」，`hp=1` 时任何绕过 capHitDamage 的改动都是隐形的），任何落地的攻击固定削 1 格，与攻击力/武器/防御力无关 ⇒ 大伤害武器废掉、强度＝每回合能落几次判定。实装＝EnemyDef.hitsToKill + combat-mechanics.ts::capHitDamage（目标侧变换·接在 combat.ts::applyAttack 的 resolveDamage 之后·不新开伤害路径）。**不变量 hitsToKill===hp**（每击恰 1 点 ⇒ 剩余 hp 即剩余格数·UI 直接读）——写歪由本文件的 combat baseline 当场变红。**它全程不攻击玩家，一次也没有**（SPEC §1.2）：attacks=[] ⇒ 走 combat.ts 既有「无攻击表 passive 守栏」（女王同款·全库通用·不为它加引擎分支），敌方回合静默跳过、零输出、零 RNG 消耗；hostility=passive + victoryConditions 只留 kill ⇒ 也不进低血撤退分支。statusImmunity 关掉 DoT（中毒/撕裂 dmgPerTurn 绕防御直落 HP·会绕过「一击一格」）——**数据侧闭合·非设计增益**（SPEC §14.1 已砍毒轴）。bands=band.acephalum＝专属占位 band·无 zone 引用 ⇒ 永不被随机 pickEnemy 选中（照 band.scarlet_tyrant_boss 先例·同时满足孤儿门 c），真实落点随 SPEC §12.2 深度柱归属待作者拍。role：**只有超大菌团标 boss**，其余两档 gatekeeper（挡路不主动攻击·别抬成 miniboss·quirk #236 boss 收窄）。**不用 phases**（无阶段演出·§14.3③）。**数值一律占位·待作者统一调**（defer-number-tuning）：defense=0 / speed=3 / threat 1·3·6 / 掉落＝item.manganese_nodule（**洞内料**·占位·SPEC §6.1「清掉的菌团身上取料」）。⚠ **别把它改成银矿那件料**（item.silver_nodule·2026-07-25 改设计 A 起银结核已真建，取代原占位 item.vent_sulfide）：抑菌装置的配方是「菌团料 ×1 ＋ 银质结核 ×1」两件不同的料——菌团随洞再生、要多少有多少，银矿存量有限、采一次少一次；两者同 id 会让「银存量 ≡ 装置总数的唯一闸门」当场塌掉（SPEC §12.1 的经济学内核·2026-07-25 车道⑥ 已修此松弛）。单一来源＝engine/acephalum.ts::LEGION_DROP_ITEM_ID（洞内料）/ SILVER_NODULE_ITEM_ID（银·**旧名 ENTRY_NODULE_ITEM_ID 已不存在**），由 playthrough-acephalum-device §6 守。**注册表**：改本文件须跑 `npm run gen:enemies` 重生 registry.generated.ts。",
+  "enemies": [
+    {
+      "id": "enemy.acephalum_legion_s",
+      "name": "迷你菌团",
+      "tier": "uncanny",
+      "bands": ["band.acephalum"],
+      "biomes": ["cave_anchialine"],
+      "role": "gatekeeper",
+      "threatTier": "low",
+      "hp": 2,
+      "hitsToKill": 2,
+      "defense": 0,
+      "speed": 3,
+      "threat": 1,
+      "hostility": "passive",
+      "initialStance": "unaware",
+      "aiPattern": "observer",
+      "statusImmunity": ["poisoned", "bleeding"],
+      "attacks": [],
+      "loot": {
+        "guaranteed": [{ "itemId": "item.manganese_nodule", "qty": [1, 1], "weight": 1 }],
+        "rolls": [],
+        "rollCount": 0,
+        "victoryModifier": { "kill": 1.0 }
+      },
+      "victoryConditions": ["kill"],
+      "codex": {
+        "habitat": "贴在洞壁与通道口的浅黄色薄层，越靠近水流交汇处铺得越厚。",
+        "behavior": "不追、不躲、不还手。你从它上面走过去，它照样铺在原地——只是过几步再回头，那块地方又黄了一片。",
+        "appearance": "巴掌大的一摊，边缘是无数细得看不清的脉，随水轻轻摆。挑开一块，断面还在缓慢地往回合拢。"
+      }
+    },
+    {
+      "id": "enemy.acephalum_legion_m",
+      "name": "菌团",
+      "tier": "uncanny",
+      "bands": ["band.acephalum"],
+      "biomes": ["cave_anchialine"],
+      "role": "gatekeeper",
+      "threatTier": "mid",
+      "hp": 5,
+      "hitsToKill": 5,
+      "defense": 0,
+      "speed": 3,
+      "threat": 3,
+      "hostility": "passive",
+      "initialStance": "unaware",
+      "aiPattern": "observer",
+      "statusImmunity": ["poisoned", "bleeding"],
+      "attacks": [],
+      "loot": {
+        "guaranteed": [{ "itemId": "item.manganese_nodule", "qty": [1, 2], "weight": 1 }],
+        "rolls": [],
+        "rollCount": 0,
+        "victoryModifier": { "kill": 1.0 }
+      },
+      "victoryConditions": ["kill"],
+      "codex": {
+        "habitat": "堵在窄口和岔路的整块，把通道的横截面占去大半。",
+        "behavior": "刀砍进去和斧劈进去没有区别——一下就是一块，多一分力气也不多带走一分。它自始至终没有反应。",
+        "appearance": "半人高的一坨，表面缓慢起伏，像有什么在皮下换位置。被割开的地方不流血，只是慢慢瘪下去。"
+      }
+    },
+    {
+      "id": "enemy.acephalum_legion_l",
+      "name": "超大菌团",
+      "tier": "uncanny",
+      "bands": ["band.acephalum"],
+      "biomes": ["cave_anchialine"],
+      "role": "boss",
+      "threatTier": "high",
+      "hp": 10,
+      "hitsToKill": 10,
+      "defense": 0,
+      "speed": 3,
+      "threat": 6,
+      "hostility": "passive",
+      "initialStance": "unaware",
+      "aiPattern": "observer",
+      "statusImmunity": ["poisoned", "bleeding"],
+      "attacks": [],
+      "loot": {
+        "guaranteed": [{ "itemId": "item.manganese_nodule", "qty": [2, 4], "weight": 1 }],
+        "rolls": [],
+        "rollCount": 0,
+        "victoryModifier": { "kill": 1.0 }
+      },
+      "victoryConditions": ["kill"],
+      "codex": {
+        "habitat": "整间洞室都是它。地面、壁、顶，接缝处看不出哪里是它的边。",
+        "behavior": "它不还手。你要花掉的不是血，是十下的氧——这笔账在你动手之前就能算清楚。",
+        "appearance": "一大片连续的黄，厚到看不见底下的岩。凿下去一块，缺口的边缘就开始往中间合。"
+      }
+    }
+  ],
+  "combatEncounters": [
+    {
+      "_comment": "单只迷你菌团（2 格）：次数血条的最小载体。**两格是有意的**——一格时「一击一格」与「一击即死」在数据上无法区分，两格起才验得出削的是格不是血。",
+      "id": "combat.acephalum_legion_s_solo",
+      "party": { "members": [{ "defId": "enemy.acephalum_legion_s" }] },
+      "showIntro": false,
+      "introText": "口子上贴着一小摊黄。"
+    },
+    {
+      "_comment": "单只菌团（5 格）：验「五下，不多不少」+ 敌方全程零输出。",
+      "id": "combat.acephalum_legion_m_solo",
+      "party": { "members": [{ "defId": "enemy.acephalum_legion_m" }] },
+      "showIntro": false,
+      "introText": "半人高的一坨堵在窄口，表面缓慢起伏。"
+    },
+    {
+      "_comment": "单只超大菌团（10 格·role:boss）：本 boss 的算术核心——十次判定，与你手里拿的是什么无关。",
+      "id": "combat.acephalum_legion_l_solo",
+      "party": { "members": [{ "defId": "enemy.acephalum_legion_l" }] },
+      "showIntro": false,
+      "introText": "整间洞室都是它。你看不出它的边在哪里。"
+    },
+    {
+      "_comment": "混合节点（占位·1 大 + 1 中 + 2 小＝19 格）：一个「不便宜的节点」长什么样。真实分布随 SPEC §14.2 待作者调。",
+      "id": "combat.acephalum_choke",
+      "party": {
+        "members": [
+          { "defId": "enemy.acephalum_legion_l" },
+          { "defId": "enemy.acephalum_legion_m" },
+          { "defId": "enemy.acephalum_legion_s" },
+          { "defId": "enemy.acephalum_legion_s" }
+        ]
+      },
+      "showIntro": true,
+      "introText": "这一间被填满了：一大片连着壁，边上还堆着几摊小的。都不动。"
+    }
+  ]
+}

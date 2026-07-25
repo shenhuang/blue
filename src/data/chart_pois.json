@@ -29,6 +29,20 @@
         "persistent": true,
         "requiresFlags": ["flag.scarlet_tyrant_discovered"],
         "modifier": { "depthRange": [70, 100] }
+      },
+      {
+        "_doc": "占位 anchor（菌势 / The Host·Ch1 第三个 boss·2026-07-25 Cowork·SPEC docs/spec/深海回响_菌势boss_SPEC.md §9/§12·车道⑥）：仿 poi.anchor.warren / poi.anchor.scarlet_tyrant 形状——owner 暂挂 home（恒在的坐标基准·真实归属待作者定）、requiresFlags 挂 flag.acephalum_discovered（**当前无任何事件置位 ⇒ 正常游玩不出现·纯占位**）、**不带 story 块**（quirk #258：带 story ＝ check-mainline-reachable 认的主线 beat，要求 beatFlag/marksPois/chainTail 整套契约，在 #300 空主线框架下必红——同 scarlet 的路线 P）。**唯一与前两条不同、且是硬要求的一点：seaEntry**。它把本 POI 送进 dive-start.ts::getPersistentTarget → startDiveIntoPersistent 的持久轨（load-or-generate profile.diveMaps['sea.acephalum'] + 冻结图 + 兄弟字段），而菌势的感染态 / 隔离态（抑菌装置棘轮·含洞口那台预置的）/ 银矿存量全部住在那张 PersistentDiveMap 上——**没有它这只 boss 就是一个空洞**（见 engine/acephalum-run.ts 档头 ⚠）。走 seaEntry 而不是 caveEntry 是刻意的：caveEntry 会改用 generatePersistentCaveMap（另一套门户生成器·不看 mapShape），会把 mapShape='acephalum' 的割点拓扑整个绕开；seaEntry 这条轨复用 generateDiveMap ⇒ 正常分流到 generateAcephalumMap。命名空间 sea.* 是该轨的既有约定（不新造第三种）。**dev 怎么进**：?dev 下海图上有一颗『占位锚点现身（dev）』按钮（SeaChartView·数据驱动置位全部占位 anchor 的 requiresFlags），点完这条就出现在图上、可出海。mapX/mapY/distance 占位（defer-number-tuning·与 warren 0.19,0.17 / scarlet 0.3,-0.05 错开，守 check-chart-poi-coords）。**以下随 #300 主线重建一并接入**：发现门 flag.acephalum_discovered 的真实置位源、深度柱归属（热液 t4 / 海沟 t4·SPEC §6.1b 硬约束「银是深区料」）、打赢标记、章尾归属。",
+        "id": "poi.anchor.acephalum",
+        "zoneId": "zone.acephalum",
+        "name": "黄壁洞口",
+        "blurb": "一处旧标记，旁边只写了一行：别把灯关掉，壁是活的。",
+        "distance": 6,
+        "owner": "lighthouse.home",
+        "mapX": 0.11,
+        "mapY": 0.31,
+        "persistent": true,
+        "requiresFlags": ["flag.acephalum_discovered"],
+        "seaEntry": { "seaId": "sea.acephalum" }
       }
     ],
     "roamingTemplates": []

@@ -1,0 +1,27 @@
+{
+  "_comment": "菌势 §3 次数血条·负向对照：与 acephalum_legion_l__ten_hits_exact_kill 同布局同武器，只打 **9** 下 → 超大菌团仍活（enemiesAlive=1·行动用完＝noActionProvided）。这条把「第 10 下才是那一下」钉死——若哪天 capHitDamage 被绕过（伤害重新按数值算），本条会先红。**2026-07-25 改设计 A（1/3/10 → 2/5/10）之后本条语义原样成立**：改的是 s/m 两档，超大仍是 10 ⇒ 9 下依旧恰好差一格，仍是「差一格就是没打完」的最强对照。改设计顺带把「小体型也验得出一击一格」补进了 s 那条（hp=1 时该断言不可验·见 acephalum_legion_s__two_hits_exact_kill），两条一大一小夹住整条变换。seed 1。",
+  "combatId": "combat.acephalum_legion_l_solo",
+  "seed": 1,
+  "bonuses": { "staminaMaxBonus": 300, "oxygenMaxBonus": 100 },
+  "equipment": { "ranged": { "itemId": "item.weapon.harpoon_rifle", "slot": "ranged", "level": 1 } },
+  "inventory": [{ "itemId": "item.ammo.harpoon", "qty": 12 }],
+  "actions": [
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 }
+  ],
+  "expect": {
+    "outcome": "noActionProvided",
+    "turnsElapsed": 9,
+    "survived": true,
+    "enemiesAlive": 1,
+    "finalHp": 100,
+    "notes": "9 下不够＝次数血条按格记而非按伤害。finalHp=100 ＝九个回合里它一次都没还手。"
+  }
+}

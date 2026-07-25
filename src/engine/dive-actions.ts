@@ -1,14 +1,31 @@
-// 节点动作（#106 拆分自 dive.ts）：exploreFeature（房内连探付氧）/ restAtNode / breatheAtAirPocket / campAtNode。
+// 节点动作（#106 拆分自 dive.ts）：exploreFeature（房内连探付氧）/ restAtNode / breatheAtAirPocket / campAtNode
+// + 菌势 boss 的三个动词 installInhibitor / mineSilverNodule / inspectAcephalumDevice
+//   （SPEC §6/§12.1·车道⑤·见文件末尾分节）。
 // 连探标记 featureDoneFlag 与 dive-select 共用。
 // 作者 06-10：rest/camp 改走 passTurnsWithStalker（猎手同拍推进·接触＝伏击中断不发收益）；
 // exploreFeature **保持**裸 tickTurns——「连探的代价延迟到下次移动兑现」是成文设计（见其注释），动它需作者另拍。
 
 import type { GameState } from '@/types';
 import { tickTurns } from './events';
-import { appendLog } from './state';
+import {
+  addToInventory,
+  appendLog,
+  enqueuePickup,
+  removeFromInventory,
+  totalRunInventoryWeight,
+} from './state';
 import { executeDeath } from './death';
-import { featureDoneFlag } from './dive-select';
+import { featureDoneFlag, enterNodeSelection } from './dive-select';
 import { passTurnsWithStalker } from './dive-stalker';
+import { weightForItem } from './items';
+import {
+  ACEPHALUM_DEVICE_EVENT_ID,
+  ACEPHALUM_INHIBITOR_ITEM_ID,
+  SILVER_NODULE_ITEM_ID,
+  harvestSilverNodule,
+  sealNode,
+} from './acephalum';
+import { acephalumContext, acephalumEndingTrigger, acephalumNodeActions } from './acephalum-run';
 
 /**
  * 多事件房间里「凑近探一处 feature」的回合开销（声呐与房间 SPEC §6/§8「连探付氧」）。
@@ -120,4 +137,139 @@ export function campAtNode(state: GameState, mode: 'short' | 'long'): GameState 
         : `你卡住自己，听着呼吸。${turns} 回合后再起身，膝盖松了些。（体力 +${staGain}）`,
   });
   return s;
+}
+
+// ════════════════════════════════════════════════════════════════════════════
+// 菌势 boss · 节点上的三个动词（SPEC docs/spec/深海回响_菌势boss_SPEC.md §6/§12.1·车道⑤）
+//
+// 三个 action 同一形状，也同一条零回归纪律：**第一句先问 `acephalumNodeActions`**——
+// 它在非菌势 run 上恒返回 null，于是别的 zone 里这三个函数是「进来、原样出去」（UI 也压根不渲染入口）。
+// 可用性判定不在这儿重写一遍：UI 灰按钮读的是同一个谓词，这里只做程序化触发的兜底（同 NodeSelectView
+// 对 locked/moveBlocked 的双层拦截口径）。
+// ════════════════════════════════════════════════════════════════════════════
+
+/** 装一台装置要花几个下潜回合的氧（用力动作）。**占位·待作者统一调**（[[defer-number-tuning]]）。 */
+const INHIBITOR_INSTALL_TURNS = 2;
+/** 装装置的体力开销。**占位·待作者统一调**。 */
+const INHIBITOR_INSTALL_STAMINA = 10;
+/** 凿一次矿要花几个下潜回合的氧。**占位·待作者统一调**。 */
+const NODULE_MINE_TURNS = 2;
+/** 凿矿的体力开销。**占位·待作者统一调**。 */
+const NODULE_MINE_STAMINA = 12;
+/** 凑近细看洞口那台装置要花几个回合（同 `FEATURE_EXPLORE_TURNS` 的口径：房内挪近、细看）。**占位**。 */
+const DEVICE_INSPECT_TURNS = 1;
+
+/**
+ * **安装抑菌装置**（SPEC §6「抑菌装置＝真血条」/ §7「装置装在割点上，一次废掉整片再生源」）。
+ *
+ * 清空的节点上装一台 ⇒ 该节点**永久干净**（跨潜次棘轮·`refillBetweenDives` 只放过它们），且**不再作为
+ * 邻居的再生来源** ⇒ 把它装在图论割点上，被切出去那一片跨潜次恒 0。**这是整只 boss 唯一不蒸发的进度。**
+ *
+ * 写世界状态的那一半收口在 `acephalum.ts::sealNode`（幂等·同时把该格清零·别在别处 push `sealed`）；
+ * 这里只负责「扣掉背包里那一台 + 付氧付力 + 回选点屏」。
+ */
+export function installInhibitor(state: GameState): GameState {
+  const ctx = acephalumContext(state);
+  const acts = acephalumNodeActions(state);
+  if (!ctx || !acts || acts.installBlockedReason !== null) return state;
+  const nodeId = ctx.run.currentNodeId;
+  if (!nodeId || !sealNode(ctx.pmap, nodeId)) return state;
+
+  // 付氧付力（凿岩是用力动作）：与 exploreFeature 同口径的裸 tickTurns——不走 passTurnsWithStalker，
+  // 因为这洞里唯一的敌人就是菌团（SPEC §8），没有猎手可同拍。
+  const ticked = tickTurns(ctx.run, INHIBITOR_INSTALL_TURNS);
+  let s: GameState = {
+    ...state,
+    run: {
+      ...ticked,
+      inventory: removeFromInventory(ticked.inventory, ACEPHALUM_INHIBITOR_ITEM_ID, 1),
+      stats: { ...ticked.stats, stamina: Math.max(0, ticked.stats.stamina - INHIBITOR_INSTALL_STAMINA) },
+    },
+  };
+  s = appendLog(s, {
+    tone: 'realistic',
+    text: `你把管口抵住岩壁，一下一下砸进去，直到三片倒刺吃住石头。银盐膏顺着管身渗开，在石面上洇出一圈白。这一格，往后不会再长了。（还剩 ${acts.inhibitorsCarried - 1} 台）`,
+  });
+  // 氧气死亡判定（与 exploreFeature / moveToNode 同口径——凿桩也会把氧耗到见底）。
+  if (s.run!.stats.oxygen <= 0) return executeDeath(s, '氧气耗尽，溺亡');
+  // 结局（SPEC §10）：这一根若正好把最后一格补上（`sealed ∪ 已清空` 覆盖全图）⇒ 进结局事件，不回选点屏。
+  // 战斗那条路径走 `applyAcephalumVictory` 的同一个触发器（一次性由 profile flag 守·见 acephalumEndingTrigger）。
+  const ending = acephalumEndingTrigger(s, 'node');
+  if (ending !== s) return ending;
+  return enterNodeSelection(s);
+}
+
+/**
+ * **凿银矿**（SPEC §12.1·**整只 boss 的经济学**·2026-07-25 改设计 B：矿点在**入口的相邻节点**，不在入口）。
+ *
+ * 那处矿是装置的唯一闸门料（1 块银 ＝ 1 台装置），**存量有限、可被采空**，采空跨潜次持久
+ * （`harvestSilverNodule` 单写门）。采空之后那一格**退回普通节点**：可被感染、可作再生来源
+ * ⇒ **整个洞会因为你的开采而变难**；此后想保住它，只能花掉一台装置把它真正钉死。
+ * **出口不受影响**——洞口那台科技派留下的装置一直在运转（改设计 B）。
+ *
+ * ⇒ 「这趟多凿一次多造一台，还是留住门口旁边那块不长东西的地皮」是一个**不需要任何数值就成立**的玩家决策。
+ *
+ * 承载先于开采：装不下就**一块都不凿**（而不是凿完再丢），否则持久存量会被背包容量白白吃掉。
+ */
+export function mineSilverNodule(state: GameState): GameState {
+  const ctx = acephalumContext(state);
+  const acts = acephalumNodeActions(state);
+  if (!ctx || !acts?.nodule || acts.nodule.blockedReason !== null) return state;
+
+  // 承载门（重量制·先查后凿）：dev unlimitedSupplies 照既有口径不计负重。
+  const yieldQty = acts.nodule.nextYield;
+  const run0 = ctx.run;
+  if (
+    !run0.devFlags?.unlimitedSupplies &&
+    totalRunInventoryWeight(run0.inventory) + weightForItem(SILVER_NODULE_ITEM_ID, yieldQty) > run0.carryWeightLimit
+  ) {
+    return appendLog(state, { tone: 'system', text: '背包已经装不下了——先腾出地方，这些矿才带得走。' });
+  }
+
+  const took = harvestSilverNodule(ctx.pmap);
+  if (took <= 0) return state; // 竞态兜底：谓词说还有、写门说没了 ⇒ 什么都不做（绝不发空物品）
+  const depletedNow = acts.nodule.remaining - took <= 0;
+  const ticked = tickTurns(run0, NODULE_MINE_TURNS);
+  let s: GameState = {
+    ...state,
+    run: {
+      ...ticked,
+      inventory: addToInventory(ticked.inventory, SILVER_NODULE_ITEM_ID, took),
+      stats: { ...ticked.stats, stamina: Math.max(0, ticked.stats.stamina - NODULE_MINE_STAMINA) },
+    },
+  };
+  s = enqueuePickup(s, [{ itemId: SILVER_NODULE_ITEM_ID, qty: took }], '开采');
+  s = appendLog(s, {
+    tone: 'realistic',
+    text: depletedNow
+      ? '最后几块凿下来，凿头碰到的只剩素净的岩。这条脉到头了——这一格，从现在起和洞里其它地方没有分别。'
+      : `凿头咬进矿脉，敲下几块沉甸甸的料，断面灰白。剩下的还嵌在岩里，下次再来。（余 ${acts.nodule.remaining - took} 块）`,
+  });
+  if (s.run!.stats.oxygen <= 0) return executeDeath(s, '氧气耗尽，溺亡');
+  return enterNodeSelection(s);
+}
+
+/**
+ * **调查洞口那台还在运转的抑菌装置**（2026-07-25 改设计 B·**解锁链第一段**）。
+ *
+ * 付一个回合的氧凑近细看 → 进 `acephalum.entry_device` 事件 → 事件的 `outcome.loot` 发**抑菌装置图纸**
+ * （`item.acephalum_blueprint`）。**引擎不写 flag**：`items.json` 的 `story.setsFlag` 已挂
+ * `flag.acephalum_blueprint`，由 `state.ts::acquireIntoProfile` 单点兑现（洞里捡 / 回港并包 / dev 发物
+ * 都置位·sticky·幂等）。回港找 Otto 谈过（`flag.otto.acephalum_device`）才造得出装置。
+ *
+ * ⇒ **第一潜必然是纯侦察**：没图纸就没有 Otto 那段对话，没那段对话组装台上根本没有「抑菌装置」这一条。
+ * 这是作者要的节奏——先让玩家空手走一遍这个洞，把「退路会长回来」学会，再给他唯一的对策。
+ *
+ * 只拿得到一次：可用性谓词 `deviceInspectable` 双源判「已经有图了」（profile flag ∪ 本潜背包）。
+ * 走 `exploreFeature` 同款的裸 `tickTurns`（这洞里没有猎手可同拍·SPEC §8）。
+ */
+export function inspectAcephalumDevice(state: GameState): GameState {
+  const ctx = acephalumContext(state);
+  const acts = acephalumNodeActions(state);
+  if (!ctx || !acts?.deviceInspectable) return state;
+
+  const ticked = tickTurns(ctx.run, DEVICE_INSPECT_TURNS);
+  const s: GameState = { ...state, run: ticked };
+  if (s.run!.stats.oxygen <= 0) return executeDeath(s, '氧气耗尽，溺亡');
+  return { ...s, phase: { kind: 'dive', subPhase: { kind: 'event', eventId: ACEPHALUM_DEVICE_EVENT_ID } } };
 }

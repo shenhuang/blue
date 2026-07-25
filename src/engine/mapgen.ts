@@ -7,6 +7,9 @@
 //   - 'maze'：洞穴"迷路"图——双向边的连通图，有环（绕回原点）、死路（dead-end）、
 //     多个"最深点"（局部深度极大）。入口与"洞另一头的出口"都是 ascent_point。蓝洞群用它。
 //     → mapgen-maze.ts
+//   - 'acephalum'（菌势 boss·SPEC 深海回响_菌势boss_SPEC §7.1）：割点洞——借同一套撒点脊柱产坐标，
+//     再按「生成树 + 只删非树跨界弦」切出多个瓶颈（割点），支线整片挂在少数瓶颈后面。入口唯一。
+//     → mapgen-acephalum.ts
 // 另有持久多口洞专用入口 generatePersistentCaveMap（→ mapgen-cave.ts·仅 caveEntry 下潜走）。
 //
 // 不论哪种拓扑：depthOffset（海图 POI 修正）都先平移 depthRange 再生成；corpse pass 仍按
@@ -19,6 +22,7 @@ import { type GenOpts, makeSeededRng, applyHarvestDepletion, resolveLayoutStyle,
 import { generateLayeredMap } from './mapgen-layered';
 import { generateMazeMap } from './mapgen-maze';
 import { generateWarrenMap } from './mapgen-warren';
+import { generateAcephalumMap } from './mapgen-acephalum';
 
 export {
   caveSeededRng,
@@ -91,9 +95,11 @@ export function generateDiveMap(opts: GenOpts): DiveMap {
   const map =
     zone.mapShape === 'warren'
       ? generateWarrenMap(genOpts, baseD0, baseD1)
-      : zone.mapShape === 'maze'
-        ? generateMazeMap(genOpts, baseD0, baseD1)
-        : generateLayeredMap(genOpts, baseD0, baseD1);
+      : zone.mapShape === 'acephalum'
+        ? generateAcephalumMap(genOpts, baseD0, baseD1)
+        : zone.mapShape === 'maze'
+          ? generateMazeMap(genOpts, baseD0, baseD1)
+          : generateLayeredMap(genOpts, baseD0, baseD1);
   // 渲染自描述盖章（纯渲染·不入存档·不影响拓扑/rng）：让 deriveMapLayout 与所有消费者无需拿 zone 即知形状。
   // 层状开阔水域天然走 vertical（resolveLayoutStyle 兜底）；只有声明了 layoutStyle/orientation 的 zone 变形。
   map.layoutStyle = resolveLayoutStyle(zone);

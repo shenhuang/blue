@@ -1,0 +1,22 @@
+{
+  "_comment": "菌势 §3 次数血条·菌团（hitsToKill=5·作者 2026-07-25 改设计 A 由 3 上调）：刀伤 8–14 远超其 hp=5，若走普通伤害管线一下就没——这里恰好五下才清，即「一击一格」。第 5 回合之前它仍活着由 turnsElapsed=5 钉住。敌方零输出＝finalHp 满。seed 1。",
+  "combatId": "combat.acephalum_legion_m_solo",
+  "seed": 1,
+  "actions": [
+    { "actionId": "action.knife_slash", "targetIndex": 0 },
+    { "actionId": "action.knife_slash", "targetIndex": 0 },
+    { "actionId": "action.knife_slash", "targetIndex": 0 },
+    { "actionId": "action.knife_slash", "targetIndex": 0 },
+    { "actionId": "action.knife_slash", "targetIndex": 0 }
+  ],
+  "expect": {
+    "outcome": "victory",
+    "turnsElapsed": 5,
+    "survived": true,
+    "finalPhase": "dive",
+    "enemiesAlive": 0,
+    "finalHp": 100,
+    "lootGained": { "item.manganese_nodule": 1 },
+    "notes": "finalHp=100 ＝菌团全程零伤害输出（attacks=[] 走 combat.ts 无攻击表 passive 守栏·静默跳过）。"
+  }
+}

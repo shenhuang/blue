@@ -17,6 +17,9 @@ import type {
 } from '@/types';
 import { generateDiveMap, generatePersistentCaveMap, applyCaveOverlays, cavePortalsOf, caveSeededRng, caveHash } from './mapgen';
 import { ensureQueenPlaced } from './warren-hunt';
+import { acephalumArrivalEncounter, applyAcephalumBetweenDives } from './acephalum-run';
+import { acephalumClearedFlag } from './acephalum';
+import { startCombat } from './combat'; // 菌势起手遭遇（顶层互不调用 ⇒ 不入环·同 dive-move 的用法）
 import { getZone, getEventById } from './zones';
 import { getCave } from './caves';
 import {
@@ -254,8 +257,23 @@ export function startDive(
     };
   }
 
+  // 菌势起手遭遇（菌势boss SPEC §5.1·车道④ 的另一半）：**下潜落点也是一次「到站」**。
+  // 到站分发只挂在 `moveToNode` 上，而起手没有「移动」这件事 —— 起手落点脚下若有菌，那一团就永远开不了战，
+  // 而推进门（脚下须为 0）又不让走 ⇒ 整个洞变砖，每一潜只剩「进去、什么都做不了、出来」。
+  //
+  // ⚠ **改设计 B（2026-07-25）之后，现行地图的起手落点不会再脏**：洞口那台科技派留下的抑菌装置让入口
+  // 永久恒干净（`acephalum.ts::readAcephalumField` 把入口强制并进 sealed）。这一句**照留**——它对任何
+  // 别的起手落点（将来多入口 / dev 传送起手）仍然正确，且「洞变砖」是一类静默 bug，纵深防御不该因为
+  // 当前地图刚好碰不到就拆掉。门里对应的断言已改成在**银矿节点**上验（那才是现在会失守的那一格）。
+  //
+  // 摆在 `enterNodeSelection` 之前（上面两条早退分支是 linearScripted / 事件起点，菌势 mapgen 的入口恒
+  // `ascent_point` ⇒ 走不到那儿）。非菌势 run ⇒ 恒 null ⇒ fall through 到原路径、逐字节不变。
+  const s0: GameState = { ...state, run };
+  const acephalumStart = acephalumArrivalEncounter(s0, startNode);
+  if (acephalumStart) return startCombat(s0, acephalumStart);
+
   // 否则直接显示下一节点选择
-  return enterNodeSelection({ ...state, run });
+  return enterNodeSelection(s0);
 }
 
 // ── 持久 dive-target 下潜（开阔水域持久化 SPEC §2·泛化自多口持久洞 §4·方案 B）──────────────
@@ -323,7 +341,13 @@ export function getPersistentTarget(poi: ChartPoi): PersistentTarget | undefined
  *   4-5. createNewRun(diveMapId=id) → startDive(prebuiltMap) 统一收尾（跳过每潜重生·thermal 门在 startDive 内统一过）。
  * 首次进生成并冻结进 profile.diveMaps（写存档）；再进（含换口进）加载续上次（料/尸/已探）。
  */
-function startDiveIntoPersistent(state: GameState, poi: ChartPoi, target: PersistentTarget): GameState {
+function startDiveIntoPersistent(
+  state: GameState,
+  poi: ChartPoi,
+  target: PersistentTarget,
+  /** 行前装包勾选的消耗品（与普通 zone 路径同一份·见函数末尾的 applyCarryItems 注释）。 */
+  carryItems?: InventoryItem[],
+): GameState {
   // zone 来源（§2.3）：洞穴取登记参数的 zoneId；开阔海域用 poi.zoneId（复用其内容池·MVP 不建 seas.json）。
   // caveParams 非空 ⟺ target.kind==='cave'（getPersistentTarget 已保证 getCave 登记存在·故 ! 安全）。
   const caveParams = target.kind === 'cave' ? getCave(target.id)! : undefined;
@@ -352,6 +376,17 @@ function startDiveIntoPersistent(state: GameState, poi: ChartPoi, target: Persis
     profile = { ...profile, diveMaps };
   }
 
+  // 1b. 菌势跨潜次结转（菌势boss SPEC §6.2·车道⑤）：**已装抑菌装置的节点保持干净（棘轮）；其余全部回满上限**
+  //     （作者原话「都隔了一天，早超过 3 回合了」）——不补这一条，「反复短潜、每次白嫖三步就上来」就能磨掉整个洞。
+  //     挂在这里是因为它是**所有**持久 dive-target 下潜的单一汇流点，也是本 run 第一次拿到 PersistentDiveMap
+  //     的地方（`acephalumContext` 那条短路要 state.run 已成型·此时还没有）。就地改写冻结记录的兄弟字段
+  //     （不碰 `map`）。非菌势 zone ⇒ 一次 mapShape 查表后原样返回，逐字节不变。
+  //     **通关之后不再回满**（改设计 B·作者 2026-07-25）：`flag.acephalum_cleared.<diveMapId>` 之后洞里
+  //     不再长菌，这个洞变成一张安全的资源图。flag 由这里读 profile 传进去——本函数跑在 `state.run` 成型
+  //     之前，`acephalumContext` 那条短路此刻还拿不到。**flag 按图分**（`acephalumClearedFlag`）：
+  //     全局单 flag 会让第二个菌势洞开局即已通关态（静默·见该函数档头）。
+  applyAcephalumBetweenDives(persistent, zoneId, profile.flags.has(acephalumClearedFlag(target.id)));
+
   // 2. 解析起手节点（cave 多口确定性挑 / openwater 单入口＝图起点）。
   const startNodeId =
     target.kind === 'cave'
@@ -371,7 +406,15 @@ function startDiveIntoPersistent(state: GameState, poi: ChartPoi, target: Persis
   // 4-5. createNewRun(diveMapId) → startDive(prebuiltMap) 统一收尾（写回按 diveMapId 落回同一图·见 port.ts）。
   let run = createNewRun({ zoneId, bonuses: getRunBonuses(profile), equipment: profile.equipment, poiId: poi.id, diveMapId: target.id });
   run = { ...run, diveModifier: poi.modifier };
-  const s: GameState = { ...state, profile, run };
+
+  // 出发前选带（#108）：**持久轨此前漏掉了这一步**（2026-07-25 修·菌势车道⑤ 发现）——`startDiveFromPoi`
+  // 在 `getPersistentTarget` 命中时**直接 return** 到本函数，于是 `opts.carryItems` 被整段丢掉：勾了的
+  // 消耗品静默留在仓库，玩家带着空背包进洞。普通 zone 路径一直是对的，只有洞穴/开阔持久海域这条漏。
+  // 对菌势是致命的（抑菌装置必须背下水才有意义·SPEC §6），对既有内容则是「行前装包在持久洞里不生效」的静默 bug。
+  // 修法＝把同一个 `applyCarryItems` 搬到这条轨上（同一函数、同一截断口径·不新写一份）。
+  // 零回归：不传 carryItems ⇒ `[]` ⇒ `applyCarryItems` 早退返回原对象 ⇒ 既有持久下潜逐字节不变。
+  const carry = applyCarryItems(profile, run, carryItems ?? []);
+  const s: GameState = { ...state, profile: carry.profile, run: carry.run };
   return startDive(s, zoneId, { prebuiltMap: workMap });
 }
 
@@ -470,7 +513,7 @@ export function startDiveFromPoi(
   // 普通 zone 路径（seedKey=poi.id 确定性重生）防白屏（check-cave-bindings 守门焊死悬空绑定为红）。
   const persistentTarget = getPersistentTarget(poi);
   if (persistentTarget) {
-    return startDiveIntoPersistent(state, poi, persistentTarget);
+    return startDiveIntoPersistent(state, poi, persistentTarget, opts?.carryItems);
   }
 
   // 随身加成 = 全局升级 ＋ 家灯塔「船坞」设施（dockyard 迁灯塔后由 getRunBonuses 并回，见 lighthouses.ts）

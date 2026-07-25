@@ -13,6 +13,7 @@
 //      与女王（warrenHunt.queenNodeId·**扫过后实时常显**·唯一实时敌显·boss 特权）。非相邻节点**不再画定位标记**
 //      （旧「位置点总可见/? m 全图」已删）；known（走过/本潜 ping 过/持久已探）→ 字形+深度；未知 → 「? m」。
 //      POI 标记偏心落房间内（poiOffset 按 kind）+ voidTrack 跟随扭曲后的洞。琥珀「威胁接触」与残图小地图已删（#316）。
+//      **菌势洞另加一层「感染 / 已钉住」**（菌势boss SPEC §8·取数与快照语义全在 `ui/sonarAcephalum`·非菌势 zone 零元素）。
 //
 // 纯渲染：canvas 在 useEffect 里画（SSR 不跑·只出空 canvas）；语义/可点标记走 SVG 覆盖层（SSR 可断言 + 可点 + 无障碍）。
 // 感知重做后声呐诚实（SPEC §2.2）：无欺骗表象——节点按真 kind 画。猎手 stalkerSonarBlip（扫描快照·会过时）。
@@ -51,6 +52,7 @@ import { buildOpenWaterGeometry, bakeOpenWaterRGBA, owFloorY } from './openWater
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 import { zoneAllowsBacktrack, getZone } from '@/engine/zones';
 import { persistentExploredForRun } from '@/engine/caves';
+import { acephalumMarkPoints, acephalumSonarMarks, sonarInfestedSnapshot, sonarScanKey } from './sonarAcephalum';
 
 /** 纵向取景窗（窄×高·#92 上浅下深）：只显当前节点周围一片（SPEC「默认放大、几乎看不到全貌」）。 */
 const VIEW_W = 220;
@@ -589,9 +591,8 @@ export function SonarScanPanel({ state, choices, onStateChange, pendingNodeId, o
   const fog: 'black' | 'dim' | 'bright' = !everScanned ? 'black' : fresh ? 'bright' : 'dim';
   // bake signature 用的迷雾指纹 → 新 ping / 移动变灰后重合成。
   const stateSig = `${lastScanTurn}|${fog}`;
-  // 扫描波班次 key（全局唯一到「这张图的这一班」）：generatedAt+startNode 区分图/潜次，lastScanTurn 区分班次——
-  // 供 sweepPlayedKey「一班只播一次」记账（跨挂载·跨 run 不误撞）。
-  const sweepKey = `${map?.generatedAt ?? 0}|${map?.startNodeId ?? ''}|${lastScanTurn}`;
+  // 扫描波班次 key（**单一来源在 ui/sonarAcephalum**）：sweepPlayedKey「一班只播一次」记账与感染红点快照共用。
+  const sweepKey = sonarScanKey(state);
   // 本次渲染 SVG「波到才亮」（威胁/猎手）播不播动画：这班没播过（本实例即将播）或本实例正拥有这班（播放中
   // re-render 不掉 class）→ 播；重挂载回来（别处已播）→ 静态直显不重弹。SSR 不跑 effect ⇒ 恒「未播」＝输出不变。
   const waveAnim = (lastScanTurn >= 0 && sweepPlayedKey !== sweepKey) || waveAnimKeyRef.current === sweepKey;
@@ -847,6 +848,16 @@ export function SonarScanPanel({ state, choices, onStateChange, pendingNodeId, o
       ? voidTrack(layout.pos[queenId].x, layout.pos[queenId].y)
       : null;
   if (queenPos && haveCaveGeom) queenPos = projectIntoWater(queenPos, cave);
+  // 菌势·感染层（SPEC §8「报感染不报规模」·取数/快照语义全在 ui/sonarAcephalum）：非菌势 zone 两集恒空
+  // ⇒ 下面两段一个元素都不出（标记层逐字节不变）。落点同女王取房间中心（可点标记在 poiOffset 偏心位·不重叠）。
+  const place = (id: string) => {
+    const p = layout.pos[id];
+    if (!p) return null;
+    const v = voidTrack(p.x, p.y);
+    return haveCaveGeom ? projectIntoWater(v, cave) : v;
+  };
+  const infestedMarks = acephalumMarkPoints(sonarInfestedSnapshot(state), place);
+  const sealedMarks = acephalumMarkPoints(everScanned ? acephalumSonarMarks(state)?.sealed ?? [] : [], place);
 
   // 低 san 伪接触（S2）：**感知重做已删**（声呐诚实·SPEC §2.2/§3）——不再画幻影 blip。
 
@@ -1063,6 +1074,15 @@ export function SonarScanPanel({ state, choices, onStateChange, pendingNodeId, o
             {/* 「波到才亮」组（#3·只剩**扫描驱动**的快照标记＝猎手；琥珀威胁已删 #316）：key=lastScanTurn＝
                 真扫描重挂载重播淡入；平移/缩放不重弹。 */}
             <g key={`wave-${lastScanTurn}`}>
+            {/* 菌势·感染红点（SPEC §8·样式 styles.css）：复用既有敌显红·每节点一颗且尺寸恒定＝不泄数量/体型；
+                不呼吸（场态不是猎手），随波前淡入＝与猎手同为扫描快照。 */}
+            {infestedMarks.map((m) => (
+              <g key={m.id} className={`sonar-infested ${waveAnim ? 'sonar-wave-in' : ''}`}
+                 style={waveAnim ? waveDelay(m.x, m.y) : undefined} data-infested-node={m.id} aria-label="有菌">
+                <circle className="sonar-infested-ring" cx={m.x} cy={m.y} r={7} />
+                <circle className="sonar-infested-core" cx={m.x} cy={m.y} r={2.6} />
+              </g>
+            ))}
             {/* 猎手（§5 观感·§8.7 会过时）：红呼吸点 + 外圈（不要 X）·mid-edge 插值·大型生物一大团。
                 wave-in 包外层（与 sonar-pulse 的 animation 互斥·同元素会互盖）。 */}
             {stalkerFix && stalkerPos && (
@@ -1086,6 +1106,11 @@ export function SonarScanPanel({ state, choices, onStateChange, pendingNodeId, o
                 <circle className="sonar-queen-core" cx={queenPos.x} cy={queenPos.y} r={5} />
               </g>
             )}
+            {/* 菌势·已钉住（SPEC §6/§7）：等大小方框·低调——同节点选择面的「▣ 已钉住」；不进 wave 组＝你自己的记账。 */}
+            {sealedMarks.map((m) => (
+              <rect key={m.id} className="sonar-sealed" data-sealed-node={m.id} aria-label="已钉住"
+                    x={m.x - 4.5} y={m.y - 4.5} width={9} height={9} />
+            ))}
             {/* 你（呼吸点 + 外圈·青·不要 X·§5 观感） */}
             <g className="sonar-you sonar-pulse">
               <circle className="sonar-you-ring" cx={youMark.x} cy={youMark.y} r={7} />

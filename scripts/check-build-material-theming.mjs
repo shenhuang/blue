@@ -4,7 +4,8 @@
 // 纯读 JSON·无 TS 依赖·进程隔离友好（同 check-economy-reachability）。
 //
 // 两条门（**纯结构·不查数值大小** → 兼容 defer-number-tuning）：
-//   Rule A〔结构件用对料〕：每个**非点亮**建造阶段（深度柱档 / 哨站结构阶 / 废墟 / 设施轨道）必须含
+//   Rule A〔结构件用对料〕：每个**非点亮**建造阶段（深度柱档 / 哨站结构阶 / 废墟 / 设施轨道 /
+//       **港口组装账单 `ItemDef.assembleCost`**·2026-07-25 补扫）必须含
 //       ≥1 个 role==='structural'（或 'special'，如科考站模块）的材料——禁「纯生物料(organic)/纯光件(optic) 当承重结构」。
 //       点亮阶段（label 含 点亮/通电）豁免：可纯 optic（冷光腺＝离水不灭的灯芯·F 组唯一讲得通的生物结构用法）。
 //   Rule B〔早期不压深矿〕：早期建造（柱 tier 1 / 哨站第一阶 / L1 设施轨道）禁用 tier≥3 材料
@@ -68,6 +69,22 @@ for (const tr of lh.tracks ?? []) {
       light: false,
     });
   }
+}
+// 港口组装账单（`ItemDef.assembleCost`·2026-07-25 复审补扫·首个用例＝菌势抑菌装置）。
+// 为什么现在就扩而不是「档头记一笔」：这是第四类建造 sink，账单形状与上面三类同构（`cost.materials`），
+// 扩门＝加四行；只写散文的话，第二条 assembleCost 落地时会**静默**绕过 Rule A/B（`grep assembleCost`
+// 在本文件零命中正是复审揪出它的方式）。CLAUDE.md 元准则：能变成会红的检查就那样做。
+// `early:false` —— 组装账单没有「早期/后期」维度（不像柱 tier / 哨站第一阶）；`unlockFlag` 才是它的进度门，
+// 而那属解锁链、不属材料主题。⇒ 只过 Rule A（结构件用对料），Rule B 天然不适用。
+for (const it of items) {
+  if (!it.assembleCost) continue;
+  stages.push({
+    where: `items ${it.id} assembleCost`,
+    label: it.name ?? '',
+    mats: it.assembleCost.materials ?? [],
+    early: false,
+    light: false,
+  });
 }
 
 const errA = [];

@@ -693,3 +693,23 @@ export function maybePufferMeleeDetonate(state: GameState, isRanged: boolean, ta
   }
   return state;
 }
+
+// ——— 次数血条（hitsToKill·菌势 / The Host boss SPEC §3）———
+
+/**
+ * capHitDamage（次数血条·**目标侧伤害变换**）：把玩家这一击的入伤钉成「1 格」——带 `hitsToKill` 的敌人
+ * 以**打几下**记血，任何落地的攻击固定削 1 格，与攻击力 / 武器 / 防御力全无关（必中·无浮动·SPEC §3）。
+ *
+ * - **不带 `hitsToKill` ⇒ 原样返回入伤**（纯 identity·零 RNG·零分支副作用）⇒ 既有 47+ 条 combat baseline
+ *   逐字节不变（守 #99 / SPEC §14.3④）。
+ * - 挂点＝ combat.ts::applyAttack 里 `dmg = dodged ? 0 : capHitDamage(def, resolveDamage(dmg, effectiveDefense))`
+ *   **这一处**（玩家打敌人）。**不新开第二条伤害路径**、**不改 resolveDamage 签名**（守 combat_hp_revamp
+ *   「单点 resolveDamage 对称」不变量）；敌人打玩家那一侧不接（本 boss 全程零输出，无对称需求）。
+ * - `dodged` 短路在调用点之外（闪开的攻击＝没落地＝不削格）；`hitsToKill` 为 0/undefined 皆走 identity。
+ *
+ * ⚠ 只管**玩家攻击**：DoT（statuses 的 dmgPerTurn）绕防御直落 HP、不经本函数——要闭合「一击一格」，
+ * 该敌须用 `statusImmunity` 关掉 DoT（数据侧解，别为它在引擎里加分支）。
+ */
+export function capHitDamage(def: EnemyDef, dmg: number): number {
+  return def.hitsToKill ? 1 : dmg;
+}

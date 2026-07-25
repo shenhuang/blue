@@ -1,0 +1,34 @@
+{
+  "_comment": "菌势 §3 次数血条·超大菌团（role:boss·hitsToKill=10）的算术核心：拿全库最重的武器（PR-40 鱼叉步枪·18–26 + 武器件加成）打，**恰好十下**才清——大伤害武器在这只 boss 身上完全无效，强度只剩「每回合能落几次判定」。对照 acephalum_legion_l__nine_hits_still_alive（同布局第 9 下仍活）。敌方零输出＝finalHp 满。seed 1·数值占位。",
+  "combatId": "combat.acephalum_legion_l_solo",
+  "seed": 1,
+  "bonuses": { "staminaMaxBonus": 300, "oxygenMaxBonus": 100 },
+  "equipment": {
+    "ranged": { "itemId": "item.weapon.harpoon_rifle", "slot": "ranged", "level": 1 }
+  },
+  "inventory": [
+    { "itemId": "item.ammo.harpoon", "qty": 12 }
+  ],
+  "actions": [
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 }
+  ],
+  "expect": {
+    "outcome": "victory",
+    "turnsElapsed": 10,
+    "survived": true,
+    "finalPhase": "dive",
+    "enemiesAlive": 0,
+    "finalHp": 100,
+    "lootGained": { "item.manganese_nodule": 2 },
+    "notes": "turnsElapsed=10 ＝十次判定不多不少（鱼叉单发 18–26 也只削 1 格）。finalHp=100 ＝敌方全程零输出。"
+  }
+}

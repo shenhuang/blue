@@ -85,6 +85,22 @@
       "_placeholder_doc": "占位 zone（蜂群 boss·The Warren·作者 2026-07-08 三卵室重设计·蜂群boss SPEC §8/§11）：mapShape=warren ⇒ mapgen.ts 分流到 generateWarrenMap（三卵室三角·女王随机起点·封口墙/密度/存卵全 run 态）。owner/门控/深度档/POI 归属 defer。requiresFlags 挂当前无事件设置的 flag.warren_discovered ⇒ 暂不可达（占位·待作者接发现门）。gates 省略（同 zone.horizontal_test·搜寻信号＝密度热度非声呐·quirk #239·不设感知门）。**2026-07-12 内容清空**：27 条真实洞穴 zone + zone.the_deep_gate 已删（仅留本 zone + 3 条 maze 朝向 QA 夹具 horizontal_test/vertical_test/serpentine_test）；flag.warren_discovered 仍无事件置位——本 zone 与全部下潜内容一样当前不可达，此为已知/接受状态，非待修 bug（见 QUIRKS）。"
     },
     {
+      "id": "zone.acephalum",
+      "name": "黄壁洞",
+      "description": "一条向下咬进岩体的洞。灯扫过去，壁面到处是浅黄的一层——薄，连片，从口子一直铺进看不见的里头。",
+      "depthRange": [180, 280],
+      "layerCount": 8,
+      "nodesPerLayer": [2, 3],
+      "zoneTagsByDepth": [
+        { "minDepth": 0, "tags": ["cave"] }
+      ],
+      "requiresFlags": ["flag.acephalum_discovered"],
+      "generation": "random",
+      "mapShape": "acephalum",
+      "canFreeAscend": false,
+      "_placeholder_doc": "占位 zone（菌势 / The Host·Ch1 第三个 boss·科技派·分布主义·2026-07-25 Cowork·SPEC docs/spec/深海回响_菌势boss_SPEC.md §7.1/§9/§12·车道⑥）。**三条不是占位、动它就塌的**：① mapShape='acephalum' ⇒ mapgen.ts 分流到 generateAcephalumMap（割点洞·15–25 节点·多瓶颈·最深点必经割点）——整只 boss 的谜题（「切连通」而非平推）来自这张图；② canFreeAscend=false ⇒ SPEC §9「离洞必须走回入口门户」（engine/ascent.ts 另对本 mapShape 关掉了『凿穿洞顶』失保出口·否则付一次减压病就能绕开整条回程账）；③ 本 zone **必须绑成持久 dive-target**（chart_pois.json 的 poi.anchor.acephalum 带 seaEntry:sea.acephalum）——没有 run.diveMapId 就没有 PersistentDiveMap 可挂感染态/隔离态/银矿存量，整只 boss 空转成一个空洞（见 engine/acephalum-run.ts 档头 ⚠）。**depthRange 两个数分别管两件事**：跨度 100m ＝ mapShape 的质量窗（车道② 实测：≤120m 跨度环秩最好；200m 以上图会偏竖井、割点谜题掉档），绝对深度 180–280m ＝纯占位，只贴着 SPEC §6.1b「银是深区料 ⇒ 洞该落在热液 t4 或更深」的方向——**深度柱归属（热液 t4 / 海沟 t4）未定·待作者与数值一起拍**（defer-number-tuning）。layerCount/nodesPerLayer 对本 mapShape **不生效**（generateAcephalumMap 走撒点脊柱、规模由其 SCATTER_TARGET_N 定），填在这里只为满足 ZoneDef 必填字段。**洞里刻意不配 ambushEncounters / hunts / gates**：这洞里唯一的敌人就是菌团（SPEC §8·别撒别的 ambient 敌人，会与车道④ 按 encounterId 前缀归属节点的回写判据打架）。requiresFlags 挂 flag.acephalum_discovered（**当前无任何事件置位 ⇒ 正常游玩不可达·纯占位**·同 zone.warren / zone.scarlet_tyrant_grounds 先例）；真实发现门 / 章尾归属 / 打赢 story flag 随 #300 主线重建接入，别在空白板上替作者铺。regionId 刻意不填 ⇒ 落 dev 潜点面板的『未分区 / 开发测试』桶。"
+    },
+    {
       "id": "zone.scarlet_tyrant_grounds",
       "name": "猩红礁滩",
       "description": "疏落大礁石间的一片开阔水域——礁缝背光处，暗红的影子逐波逼近。",

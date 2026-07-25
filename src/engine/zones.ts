@@ -4,6 +4,7 @@
 import type { DiveEvent, Outcome, ZoneDef, ZoneTag } from '@/types';
 import qaFixtureEvents from '@/data/events/qa_fixture.json';
 import scarletEvents from '@/data/events/scarlet.json';
+import acephalumEvents from '@/data/events/acephalum.json';
 import zonesData from '@/data/zones.json';
 
 // 白板（2026-07-12·开放水域 + tutorial/ch1 主线整删，续·洞穴内容整删）：tutorial/ch1 主线事件 + reef/
@@ -31,6 +32,9 @@ for (const e of (qaFixtureEvents.events as DiveEvent[])) EVENT_DB.set(e.id, e);
 // 猩红暴君 boss 开场事件（story.scarlet_tyrant_encounter·weight=0 不进随机池·仅供 getEventById 直接解析——
 // dive-move.ts 到海床节点触发·见 events/scarlet.json + engine/scarlet-hunt.ts::SCARLET_INTRO_EVENT_ID）。
 for (const e of (scarletEvents.events as DiveEvent[])) EVENT_DB.set(e.id, e);
+// 菌势 boss 结局事件（acephalum.only_one_left·weight=0 不进随机池·仅供 getEventById 直接解析——
+// 全图隔离/清空完成时由 engine/acephalum-run.ts::acephalumEndingTrigger 路由·见 events/acephalum.json + SPEC §10）。
+for (const e of (acephalumEvents.events as DiveEvent[])) EVENT_DB.set(e.id, e);
 
 export function getZone(id: string): ZoneDef | undefined {
   return ZONES.get(id);
@@ -46,8 +50,10 @@ export function zoneAllowsBacktrack(zoneId: string): boolean {
   // maze（迷路图·双向连通）与 warren（蜂群巢·三卵室三角·有环）都能节点级回头；
   // 层状开阔水域（缺省·connectsTo 只向下）＝单向下潜。warren 是 2026-07-08 新增的 mapShape，
   // 此前漏纳这里 ⇒ 巢窟被当开阔水域（无声呐图 + NodeSelectView 误标单向）·本次补正。
+  // acephalum（菌势 boss 割点洞）同样双向：SPEC 深海回响_菌势boss_SPEC §5.1「清空当前节点后可去任意
+  // 相邻节点，不限方向不限深浅」——回头是这只 boss 的**核心动词**（退路会长回来），必须归双向这侧。
   const shape = getZone(zoneId)?.mapShape;
-  return shape === 'maze' || shape === 'warren';
+  return shape === 'maze' || shape === 'warren' || shape === 'acephalum';
 }
 
 export function getEventById(id: string): DiveEvent | undefined {

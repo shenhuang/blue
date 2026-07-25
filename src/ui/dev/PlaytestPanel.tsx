@@ -11,6 +11,12 @@
 // offSpineBranchCount 这三个"网状 vs 一条线到底"判据（+ nodeCount），给肉眼验收用；
 // 对 previewMap 现算现扔（不进 state/存档），单一来源不变。
 //
+// **持久 dive-target 走 POI 轨（2026-07-25·菌势落点车道）**：若某 zone 有一条能解析成持久 target 的 anchor
+// （caveEntry/seaEntry），启动改走 `startDiveFromPoi` 而不是 `startDive(zoneId)`——否则 `run.diveMapId` 为空、
+// 挂在 `PersistentDiveMap` 上的整套世界状态（菌势的感染态/隔离态/银矿存量）静默失效，面板里会得到一个
+// 「看着能跑、实际什么都没有」的空洞。同批加一份**现场装置起手包**（组装台上有什么带什么·见 fieldKit）——
+// 面板没有港口，不给就试不到「在节点上装一台装置」。两者都只在 dev 面板里发生。
+//
 // **固定 seed（2026-07-19·作者拍）**：启动传 seedKey=`playtest::<zoneId>` → 同海域每次测试同图（与真游戏
 // 「同地点同图」#98 语义一致）。预览不是另烤一张——**直接展示启动要用的那个 state 的 run.map**（built memo
 // 单一来源）＝预览恒等于实跑图、零漂移。不做「换一张/保存 seed」：将来固定事件要钉节点时该存的是整张图
@@ -28,10 +34,13 @@
 
 import { lazy, Suspense, useMemo, useState } from 'react';
 import './playtest-panel.css';
-import type { GameState, ZoneDef } from '@/types';
+import type { GameState, InventoryItem, ZoneDef } from '@/types';
 import { EQUIPMENT_SLOTS } from '@/types/items';
 import { createInitialGameState, createNewRun } from '@/engine/state';
 import { startDive, enterNodeSelection } from '@/engine/dive';
+import { startDiveFromPoi, getPersistentTarget } from '@/engine/dive-start';
+import { listChartAnchors } from '@/engine/chart';
+import { listAssemblableItems } from '@/engine/port';
 import { analyzeMap } from '@/engine/mapgen';
 import { ZONES } from '@/engine/zones';
 import { getRunBonuses } from '@/engine/lighthouses';
@@ -55,6 +64,20 @@ const App = lazy(() => import('@/App'));
 
 /** 固定 seed（同海域同图·与真游戏 seedKey=poi.id 的「同地点同图」语义一致）。 */
 const playtestSeedKey = (zoneId: string) => `playtest::${zoneId}`;
+
+/** 现场装置起手包每样几件（3＝抑菌装置 4kg × 3 ＝ 12kg·刚好塞得进 15kg 背包·见 built 里的注释）。 */
+const FIELD_KIT_QTY = 3;
+/**
+ * 组装台上登记了什么就带什么（数据驱动·零硬编码 id）。
+ *
+ * ⚠ **刻意不传 `flags` ⇒ 绕过 `assembleCost.unlockFlag` 解锁门**（`listAssemblableItems` 的 flags 缺省
+ * ＝不筛解锁·见 `port.ts` 那段档头）。这在 dev 工作台里正是想要的：作者点「现场装置起手包」就是要**跳过
+ * 解锁链**（拿图纸 → 找 Otto 谈）直接试玩机制层，不必先把整条前置跑一遍。真游戏里那道门由
+ * `assembleItem` / `canAssembleItem` 恒判（`playthrough-acephalum-device` §6 的两条反向对照守），
+ * 本函数**只影响 dev 面板发的起手包**，不是解锁门上的洞。
+ */
+const fieldKit = (): InventoryItem[] =>
+  listAssemblableItems().map(({ itemId }) => ({ itemId, qty: FIELD_KIT_QTY }));
 
 export function PlaytestPanel() {
   // 每槽的全部基础装备候选（不含升级档）——loadoutPicker 单一来源（与战斗面板共用）。
@@ -99,13 +122,27 @@ export function PlaytestPanel() {
     const base = createInitialGameState();
     // profile 先落所选装备，再由 getRunBonuses 从装备派生随身加成（sonarUnlocked / 氧气·电量·声呐射程…）——
     // 否则装了声呐也不解锁、大气瓶也不加氧（＝装备只摆进槽不生效）。同真游戏 startDiveFromPoi 的 bonuses 链。
-    const profile = { ...base.profile, equipment: loadout };
+    // 现场装置起手包（2026-07-25）：把「组装台」上登记的可组装道具各带 `FIELD_KIT_QTY` 件下水。
+    // 数据驱动（`listAssemblableItems()` 扫 items.json 的 assembleCost·零硬编码 id·当前只有抑菌装置）。
+    // 为什么面板要给：这类道具的正常来源是**回港组装**，而试玩面板压根没有港口（run 一收束就回配置页）
+    // ⇒ 不给就永远试不到「在节点上装一台装置」这个动词。同 unlimitedSupplies 的性质——只在 dev 面板里发生。
+    const kit = fieldKit();
+    const profile = { ...base.profile, equipment: loadout, inventory: [...base.profile.inventory, ...kit] };
     let s: GameState = {
       ...base,
       profile,
       run: createNewRun({ zoneId, equipment: loadout, bonuses: getRunBonuses(profile), devFlags }),
     };
-    s = startDive(s, zoneId, { seedKey: playtestSeedKey(zoneId) });
+    // **持久 dive-target 的 zone 必须走 POI 那条轨**（2026-07-25 菌势落点车道）：`startDive(zoneId)` 只做
+    // 「每潜重生」，`run.diveMapId` 是空的 ⇒ 没有 `PersistentDiveMap`。对普通 zone 这只是「跨潜不续存」，
+    // 对**把世界状态挂在持久图上的地点**（菌势的感染态/隔离态/银矿存量·acephalum-run.ts 档头 ⚠）却是
+    // 整套机制静默失效——面板里选到它会是一个空洞，比进不去更坏（看着能跑、实际什么都没有）。
+    // 判据数据驱动：这个 zone 有没有一条 anchor 能被 `getPersistentTarget` 解析成持久轨（caveEntry/seaEntry）。
+    // 没有 ⇒ 照旧走 `startDive`，既有海域逐字节不变。dev 不查 requiresFlags（那是海图发现门·不是下潜门）。
+    const persistentPoi = listChartAnchors().find((p) => p.zoneId === zoneId && getPersistentTarget(p));
+    s = persistentPoi
+      ? startDiveFromPoi(s, persistentPoi, { carryItems: kit })
+      : startDive(s, zoneId, { seedKey: playtestSeedKey(zoneId) });
     if (s.run) s = enterNodeSelection(s);
     // 兜底再钉一次 devFlags 到最终 run（防 startDive 内部重建丢失·守 gameplay guard 生效）。
     // huntEnabled 不在此碰（#318）：它是图的属性（zone.hunts·startDive 已落）·启动器不覆写。

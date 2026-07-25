@@ -25,6 +25,54 @@ const ROOT = join(HERE, '..', '..');
 const DATA = join(ROOT, 'src', 'data');
 const readJson = (p) => JSON.parse(readFileSync(join(DATA, p), 'utf8'));
 
+// ── 引擎硬编码的采集源（2026-07-25·菌势）────────────────────────────
+// 绝大多数产出都在 data JSON 里（事件 loot / 敌人 loot / Mira 货架），本文件因此只读 src/data。
+// **例外**：有些地点的采集点是引擎写死的常量（不是 authored 事件）——菌势洞里那处银矿就是
+// （`engine/acephalum.ts` 的 `SILVER_NODULE_ITEM_ID`·由 `dive-actions` 的凿矿动词发放）。
+// 那种料在 data 里查不到任何源，而它又真的进了建造账单（抑菌装置的 `assembleCost`）⇒ 不登记
+// 就会被门 ② 误判成「无获取源」。
+//
+// 登记方式刻意**不抄一份 itemId**，而是**从引擎常量里读**：单一真相仍在 engine 那一侧，改那一行
+// 这张图自动跟着改。找不到那个常量 ⇒ 记一条硬违规（重命名/删除会**响**，不会静默丢掉一个源）。
+//
+// —— ⚠ 这条登记**能守什么、不能守什么**（2026-07-25 复审写明·别高估它）——
+//  ① **它绑的是常量声明，不是发放点**：只要 `export const SILVER_NODULE_ITEM_ID = 'item.…'` 那一行还在，
+//     这张图就继续声称银有源——**哪怕 `dive-actions.ts::mineSilverNodule` 早已不发这件料、或整个凿矿动词
+//     被删掉**。真正的「这件料还发不发得出来」由 `playthrough-acephalum-device` §5b（真跑一次采集、断言
+//     背包里有货 + 存量减少）守；本条只负责「别把它误判成无源」。两边缺一不可，别把它俩当同一件事。
+//  ② **只认字面量赋值**：正则要求 `= '…'` / `= "…"` 直接跟字符串。写成 `export const X: string = '…'`
+//     （带类型标注）、`= SOME_OTHER_CONST`、或改成 `export function` 都会**读不到** ⇒ 报成
+//     `reach/engine-source-missing`「改名了」。那是**误报方向**（会红、不会静默放过），可接受；
+//     真遇上就把常量写回字面量形式，或改这里的正则——别顺手把这条登记删掉。
+//  ③ `region` **必须过 `cleanRegion`**（下方单一来源）：直接写裸串会在 mermaid 里凭空多出一个只有它自己
+//     的筒仓，还会顺手把同区域的别的料一起搬进去（2026-07-25 一度如此：`'acephalum'` 造出一个筒仓，
+//     把 `item.manganese_nodule` 从「其他」整个搬过去）。
+const ENGINE_SOURCES = [
+  {
+    file: 'src/engine/acephalum.ts',
+    constName: 'SILVER_NODULE_ITEM_ID',
+    // 菌势洞＝ cave 区（zone.acephalum 的 zoneTagsByDepth 只有 `cave`）。过 cleanRegion 归一·别写裸串（见 ③）。
+    region: 'acephalum',
+    depth: 180, // 菌势洞的窗（events/acephalum.json depthRange[0]）·占位·[[defer-number-tuning]]
+    note: '菌势洞的银矿节点（引擎硬编码采集点·非 authored 事件 loot·2026-07-25 改设计 B 从入口挪到入口的相邻节点）',
+  },
+];
+
+/**
+ * 从引擎源码里读一个 `export const NAME = 'item.x'` 常量；读不到返回 null。
+ * **要求字面量形式**（见 ENGINE_SOURCES 档头 ②）：带类型标注 / 转引用 / 改成函数都读不到 ⇒ 调用方报硬违规。
+ */
+function readEngineItemConst(relFile, constName) {
+  let src;
+  try {
+    src = readFileSync(join(ROOT, relFile), 'utf8');
+  } catch {
+    return null;
+  }
+  const m = src.match(new RegExp(`export\\s+const\\s+${constName}\\s*=\\s*['"]([^'"]+)['"]`));
+  return m ? m[1] : null;
+}
+
 // ── 区域归一（单一来源）────────────────────────────────────────────
 // 事件文件名 stem → 区域（只列「区域清晰」的现存事件文件；ch1/tutorial 等跨切横贯件归 null＝区域无关）。
 const REGION_BY_EVENTFILE = {
@@ -50,6 +98,9 @@ export function cleanRegion(raw) {
     vent: 'vent',
     blue_caves: 'cave',
     deep_cave: 'cave',
+    // 菌势洞（`zone.acephalum` / 敌人 `band.acephalum` / 引擎硬编码银矿源）＝ cave 区：
+    // 那条 zone 的 `zoneTagsByDepth` 只有 `cave`，不归一就会在 economy 图里多出一个自己的筒仓。
+    acephalum: 'cave',
     trench: 'trench',
   };
   return map[r] ?? r;
@@ -162,6 +213,21 @@ export function buildEconomyDag() {
     }
   }
 
+  // 引擎硬编码采集点（见文件头 ENGINE_SOURCES）：常量读不到＝硬违规（重命名不静默）。
+  const engineSourceErrors = [];
+  for (const es of ENGINE_SOURCES) {
+    const itemId = readEngineItemConst(es.file, es.constName);
+    if (!itemId) {
+      engineSourceErrors.push({
+        code: 'reach/engine-source-missing',
+        msg: `${es.file} 里找不到 \`export const ${es.constName} = 'item.…'\`——引擎硬编码采集源的登记失效（${es.note}）。改名了就同步 scripts/lib/economy-dag.mjs 的 ENGINE_SOURCES`,
+      });
+      continue;
+    }
+    // region 过 cleanRegion 归一（见 ENGINE_SOURCES 档头 ③）——裸串会造出一个只有它自己的筒仓。
+    addSource(itemId, { kind: 'engine', region: cleanRegion(es.region), depth: es.depth, from: `${es.file}::${es.constName}` });
+  }
+
   // Mira 可买（material 且 tier∈{1,2}）：深度 0 恒在。
   const miraBuyable = new Set();
   for (const it of items) {
@@ -229,6 +295,19 @@ export function buildEconomyDag() {
       });
     }
   }
+  // 港口组装账单（`ItemDef.assembleCost`·菌势抑菌装置·无深度）。2026-07-25 登记：
+  // 改设计 A 让这条账单开始吃**新料（银质结核）+ 真金币** ⇒ 它产生了全局供需边，必须进这张图，
+  // 否则「配方引用了一件谁都产不出来的料」这类断裂在 regress 里查不出来（这正是门 ② 的活）。
+  for (const it of items) {
+    if (!it.assembleCost) continue;
+    pushBuild({
+      where: `items ${it.id} assembleCost`,
+      label: it.name ?? '',
+      region: '港口',
+      kind: 'assemble',
+      mats: it.assembleCost.materials ?? [],
+    });
+  }
   // 装备配方（升级步 + craftCost·无深度）。
   for (const it of items) {
     const eq = it.equipment;
@@ -292,6 +371,7 @@ export function buildEconomyDag() {
     universe,
     miraBuyable,
     sourcesByItem,
+    engineSourceErrors,
     builds,
     regions,
     regionOrder,
@@ -357,6 +437,9 @@ const F4_CROSSREGION_LIMIT = 2; // 每柱跨区门 ≤2（findings F4「稀疏�
 export function auditReachability(dag) {
   const violations = [];
   const warnings = [];
+
+  // ⓪ 引擎硬编码采集源的登记失效（常量改名/删除）——先报，否则会以「某某料无源」的形式二次表现。
+  violations.push(...(dag.engineSourceErrors ?? []));
 
   // ① 引用存在 + ② 有源（沿用 v1·宽源池）。
   const missingDef = new Map();
@@ -520,41 +603,67 @@ export function toMermaid(
   L.push('  classDef warn fill:#fff3d6,stroke:#c90,stroke-width:1px,color:#850;');
   L.push('  classDef mat fill:#eef,stroke:#88a,color:#225;');
 
-  // 区域子图（按 regionOrder）·每区域内列该区域产出的材料 + 该区域的柱建造。
+  // 区域子图（按 regionOrder）·每区域内列该区域产出的材料 + 画得出的建造节点。
+  // 画哪些 build：深度柱（历史·当前已删）+ **港口组装账单**（2026-07-25 起真的有供需边·见 buildEconomyDag）。
+  // 其余 sink（前哨/废墟/轨道/装备）刻意不画——它们没有区域-深度序，画进来只会把图糊成一团。
+  const GRAPHED_BUILD_KINDS = new Set(['column', 'assemble']);
+  const buildLabel = (b) => (b.kind === 'assemble' ? `组装 ${b.label}` : `${b.region} t${b.tier}`);
   const buildsByRegion = new Map();
   for (const b of dag.builds) {
-    if (b.kind !== 'column') continue;
+    if (!GRAPHED_BUILD_KINDS.has(b.kind)) continue;
     if (!buildsByRegion.has(b.region)) buildsByRegion.set(b.region, []);
     buildsByRegion.get(b.region).push(b);
   }
   const matRegion = (id) => [...dag.sourceRegions(id)].sort()[0] ?? '其他';
+  // 被画出来的建造账单引用到的材料（用来把「引用了但没有任何源」的料也画进图——那正是门 ② 的红，
+  // 只画有源的会让最该看见的那个节点消失）。
+  const graphedMats = new Set();
+  for (const b of dag.builds) {
+    if (!GRAPHED_BUILD_KINDS.has(b.kind)) continue;
+    for (const m of b.mats) graphedMats.add(m.itemId);
+  }
+  const NO_SOURCE_REGION = '未接源';
   const matsByRegion = new Map();
   for (const id of dag.universe) {
-    if (dag.categoryOf.get(id) !== 'material') continue;
-    if (!(dag.sourcesByItem.get(id)?.length)) continue;
-    const r = matRegion(id);
+    const hasSource = !!dag.sourcesByItem.get(id)?.length;
+    if (dag.categoryOf.get(id) !== 'material' && !(graphedMats.has(id) && !hasSource)) continue;
+    if (!hasSource && !graphedMats.has(id)) continue;
+    const r = hasSource ? matRegion(id) : NO_SOURCE_REGION;
     if (!matsByRegion.has(r)) matsByRegion.set(r, []);
     matsByRegion.get(r).push(id);
   }
 
   const allRegions = [...new Set([...dag.regionOrder, ...buildsByRegion.keys(), ...matsByRegion.keys()])];
+  // 子图 id 必须唯一：mmId 把非 ASCII 全抹成 `_` ⇒ 「其他」与「港口」会撞成同一个 id（撞了 Mermaid 渲染
+  // 直接坏掉）。这里按首次出现顺序去重编号；材料/建造节点 id 本身是 ASCII，不受影响。
+  const regionIds = new Map();
+  for (const r of allRegions) {
+    const base = mmId(r) || 'r';
+    let id = base;
+    let n = 2;
+    const taken = new Set(regionIds.values());
+    while (taken.has(id)) id = `${base}${n++}`;
+    regionIds.set(r, id);
+  }
   const cls = (id) => (badItems.has(id) ? ':::bad' : warnItems.has(id) ? ':::warn' : ':::mat');
   for (const region of allRegions) {
     const title = `${region}${badRegions.has(region) ? ' ✗F4' : warnRegions.has(region) ? ' ⚠F4' : ''}`;
-    L.push(`  subgraph ${mmId(region)}["${title}"]`);
+    L.push(`  subgraph ${regionIds.get(region)}["${title}"]`);
     for (const id of (matsByRegion.get(region) ?? []).sort()) {
       const t = dag.tierOf.get(id);
       L.push(`    ${mmId(id)}(["${id.replace('item.', '')}${t ? ` T${t}` : ''}"])${cls(id)}`);
     }
-    for (const b of (buildsByRegion.get(region) ?? []).sort((x, y) => (x.tier ?? 0) - (y.tier ?? 0))) {
-      L.push(`    ${mmId(b.where)}["${b.region} t${b.tier}"]${badBuilds.has(b.where) ? ':::bad' : ''}`);
+    for (const b of (buildsByRegion.get(region) ?? []).sort(
+      (x, y) => (x.tier ?? 0) - (y.tier ?? 0) || x.where.localeCompare(y.where),
+    )) {
+      L.push(`    ${mmId(b.where)}["${buildLabel(b)}"]${badBuilds.has(b.where) ? ':::bad' : ''}`);
     }
     L.push('  end');
   }
   // 边（去重·确定性）。
   const seen = new Set();
   for (const b of dag.builds) {
-    if (b.kind !== 'column') continue;
+    if (!GRAPHED_BUILD_KINDS.has(b.kind)) continue;
     for (const m of b.mats) {
       const key = `${b.where}->${m.itemId}`;
       if (seen.has(key)) continue;

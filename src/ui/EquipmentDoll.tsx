@@ -19,6 +19,7 @@ import {
   devInstallMod,
   type WeightTier,
 } from '@/engine/equipment';
+import { assembleItem, listAssemblableItems } from '@/engine/port';
 import { UpgradeCostView } from './UpgradeCost';
 import { UpgradeEffectDelta, emptyEffectSet, type EffectSet } from './UpgradeEffectDelta';
 import { PanelShell } from './PanelShell';
@@ -491,6 +492,60 @@ export function OttoUpgradeView({
         </div>
         <EquipmentUpgradeBox state={state} slot={sel} onStateChange={onStateChange} />
       </div>
+      <AssembleBench state={state} onStateChange={onStateChange} />
     </>
+  );
+}
+
+/**
+ * **港口组装台**（菌势 boss SPEC §6.1「洞内材料 + 港口组装」·2026-07-25 车道⑥）——「用料换一件进仓库」
+ * 的 UI 落点。与上面那张「改装」卡的关系＝同一门手艺的两个产物：改装/打造进**装备槽**（一槽一件），
+ * 组装出**一件进仓库**（可重复、可堆叠、能背下水）。挂在 Otto 名下是因为这本来就是他的活（气瓶师 = 港里
+ * 动金属的那个人），不为它新开一个港口入口。
+ *
+ * **数据驱动·零硬编码 id**：清单来自 `listAssemblableItems(profile.flags)`（扫 items.json 的
+ * `assembleCost`·并按 `assembleCost.unlockFlag` 过滤掉还没解锁的账单），一件都没有时整张卡不渲染
+ * ⇒ 加/删可组装道具、加解锁门都不必碰本文件。**解锁门的 flag id 只写在 items.json**（本文件不认识
+ * 任何具体 flag）：拿到图纸 → 找 Otto 谈过 → 那条 flag 置位 → 这一条才出现在台上（菌势 SPEC §6.1）。
+ * 账单长相复用 `UpgradeCostView`（与改装/灯塔/升级同一副面孔·守 [[ui-tidy-preference]]），能不能造
+ * 由它按同一口径自算；引擎侧 `assembleItem` 仍自校验（解锁门 + 料先于金·不足即整体 no-op），
+ * **UI 灰按钮与引擎真拒绝同源**。
+ */
+function AssembleBench({
+  state,
+  onStateChange,
+}: {
+  state: GameState;
+  onStateChange: (s: GameState) => void;
+}) {
+  const items = listAssemblableItems(state.profile.flags);
+  if (items.length === 0) return null;
+  return (
+    <div className="equip-doll-card">
+      <div className="equip-doll-card-head">
+        <span className="equip-doll-card-title">组装</span>
+        <span className="dim">用带回来的料换一件，进仓库</span>
+      </div>
+      {items.map(({ itemId, cost }) => {
+        const def = getItemDef(itemId);
+        const owned = state.profile.inventory.find((i) => i.itemId === itemId)?.qty ?? 0;
+        return (
+          <div className="equip-upgrade-box" key={itemId}>
+            <div className="equip-detail-head">
+              <span className="equip-detail-name">{def?.name ?? itemId}</span>
+              <span className="dim">仓库 {owned}</span>
+            </div>
+            {def?.description && <p className="dim">{def.description}</p>}
+            <UpgradeCostView
+              cost={cost}
+              inventory={state.profile.inventory}
+              bankedGold={state.profile.bankedGold}
+              actionLabel="组装"
+              onConfirm={() => onStateChange(assembleItem(state, itemId, 1))}
+            />
+          </div>
+        );
+      })}
+    </div>
   );
 }

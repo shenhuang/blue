@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import type { GameState, NodeChoice, FeatureChoice } from '@/types';
-import { moveToNode, exploreFeature, standAndFight, deployDecoy, beginAscentFromDive } from '@/engine/dive';
+import {
+  moveToNode,
+  exploreFeature,
+  standAndFight,
+  deployDecoy,
+  beginAscentFromDive,
+  inspectAcephalumDevice,
+  installInhibitor,
+  mineSilverNodule,
+} from '@/engine/dive';
 import { isAscentBlocked } from '@/engine/ascent';
 import { clarity, ALERT_WARN, ALERT_THRESHOLD, GATE_TAG_LABEL } from '@/engine/clarity';
 import { deriveGateNotice } from '@/engine/dive-select';
@@ -8,6 +17,7 @@ import { getUpgradeBonuses } from '@/engine/upgrades';
 import { activeDecoy } from '@/engine/stalker';
 import { getItemDef } from '@/engine/items';
 import { zoneAllowsBacktrack } from '@/engine/zones';
+import { acephalumMoveBlockReason, acephalumNodeActions } from '@/engine/acephalum-run';
 import { DiveHeader } from './DiveHeader';
 
 interface Props {
@@ -46,6 +56,17 @@ export function NodeSelectView({ state, choices, features, onStateChange }: Prop
     ? deriveGateNotice(curNode, run, getUpgradeBonuses(state.profile).revealCorpseHint)
     : null;
 
+  // 菌势推进门（菌势boss SPEC §5.1「当前节点必须清干净才能移动」）：脚下这一格还有菌 ⇒ **每一个**出口都走不动
+  // （不是某条路被锁，是你被按在原地）。判定是引擎单点谓词（moveToNode 用同一个它拒绝移动·守 engine↛ui quirk #95）；
+  // 这里只把它渲染成「一句理由 + 出口全灰」。非菌势 zone 恒 null ⇒ 旧界面逐字节不变。
+  const moveBlocked = acephalumMoveBlockReason(state);
+
+  // 菌势节点动词（SPEC §6 安装抑菌装置 / §12.1 凿银矿 / 改设计 B 调查洞口那台装置）：**可用性全由引擎单点谓词给**
+  // （acephalumNodeActions·与 dive-actions 的两个 action 兜底判定是同一个它 ⇒ 灰按钮与真拒绝永不脱节·
+  // 守 engine↛ui quirk #95）。非菌势 zone 恒 null ⇒ 这整段不渲染，旧界面逐字节不变。
+  const acts = acephalumNodeActions(state);
+  const sealedSet = new Set(acts?.sealedNodeIds ?? []);
+
   // 两段点击（#5）：选中态对不上当前 choices（移动后残留/欺骗变化）→ 视为无选中。
   const pending = pendingNodeId && choices.some((c) => c.nodeId === pendingNodeId) ? pendingNodeId : null;
 
@@ -68,6 +89,8 @@ export function NodeSelectView({ state, choices, features, onStateChange }: Prop
     // 按钮本身已 disabled（浏览器不派发点击）；这里再兜一层＝键盘/程序化触发也挡（渲染层是拦截单点·别让锁只是样式）。
     // 选中态（声呐图第一击）可以落在 locked 节点上（图是纯定位层），但出发路径只有这条列表点击——挡这里＝挡住唯一的 move。
     if (choices.find((c) => c.nodeId === nodeId)?.locked) return;
+    // 菌势推进门：按钮已 disabled，这里再兜一层（键盘/程序化触发也挡·同上面的 locked 拦截）。
+    if (moveBlocked) return;
     onStateChange(moveToNode(state, nodeId));
   }
   function handleExplore(featureId: string) {
@@ -195,6 +218,68 @@ export function NodeSelectView({ state, choices, features, onStateChange }: Prop
             ))}
           </div>
         )}
+        {/* 菌势推进门（SPEC §5.1）：理由由引擎给（含还剩几团）——玩家据此算得清「这一场要落几次判定」。 */}
+        {moveBlocked && <p className="warn move-blocked-notice">{moveBlocked}</p>}
+
+        {/* 菌势节点动词（SPEC §6 / §12.1）：一排**等大方格**按钮（守 [[ui-tidy-preference]]·无插画）——
+            ① 在这一格装一台抑菌装置（永久钉住·跨潜次不蒸发）／入口与已装过的格子改显「已钉住」标记；
+            ② 凿银矿（只在入口隔壁那一格·存量有限·采空后那一格会被占据）；
+            ③ 凑近看洞口那台还在运转的装置（一次性·拿到图纸才解得开港口的组装）。
+            不可用时按钮留在原地、灰着、下面写明理由（同「被堵住·无法逃跑」的处理：别让门只是消失）。 */}
+        {acts && (
+          <div className="acephalum-actions">
+            <div className="acephalum-act-row">
+              {acts.sealedHere ? (
+                <span className="acephalum-act-btn is-sealed" aria-label="这一格已装抑菌装置">
+                  <span className="acephalum-act-glyph" aria-hidden="true">▣</span>
+                  <span className="acephalum-act-label">已钉住</span>
+                  <span className="acephalum-act-sub">这一格不会再长</span>
+                </span>
+              ) : (
+                <button
+                  className="btn acephalum-act-btn"
+                  disabled={acts.installBlockedReason !== null}
+                  aria-disabled={acts.installBlockedReason !== null || undefined}
+                  title={acts.installBlockedReason ?? undefined}
+                  onClick={() => onStateChange(installInhibitor(state))}
+                >
+                  <span className="acephalum-act-glyph" aria-hidden="true">▣</span>
+                  <span className="acephalum-act-label">装一台抑菌装置</span>
+                  <span className="acephalum-act-sub">背包剩 {acts.inhibitorsCarried} 台</span>
+                </button>
+              )}
+              {acts.nodule && (
+                <button
+                  className="btn acephalum-act-btn"
+                  disabled={acts.nodule.blockedReason !== null}
+                  aria-disabled={acts.nodule.blockedReason !== null || undefined}
+                  title={acts.nodule.blockedReason ?? undefined}
+                  onClick={() => onStateChange(mineSilverNodule(state))}
+                >
+                  <span className="acephalum-act-glyph" aria-hidden="true">◇</span>
+                  <span className="acephalum-act-label">凿矿</span>
+                  <span className="acephalum-act-sub">
+                    余 {acts.nodule.remaining} 块 · 这一凿 {acts.nodule.nextYield}
+                  </span>
+                </button>
+              )}
+              {acts.deviceInspectable && (
+                <button
+                  className="btn acephalum-act-btn"
+                  onClick={() => onStateChange(inspectAcephalumDevice(state))}
+                >
+                  <span className="acephalum-act-glyph" aria-hidden="true">⌗</span>
+                  <span className="acephalum-act-label">凑近看那台机器</span>
+                  <span className="acephalum-act-sub">壁上钉着的那截管子</span>
+                </button>
+              )}
+            </div>
+            {acts.installBlockedReason && !acts.sealedHere && (
+              <p className="dim acephalum-act-reason">{acts.installBlockedReason}</p>
+            )}
+            {acts.nodule?.blockedReason && <p className="dim acephalum-act-reason">{acts.nodule.blockedReason}</p>}
+          </div>
+        )}
         <ul className="event-options">
           {choices.map((c) => {
             const isAscent = c.isAscentPoint;
@@ -212,21 +297,27 @@ export function NodeSelectView({ state, choices, features, onStateChange }: Prop
             // 门锁住（感知门 SPEC §2.3）：可见但不能选的非豁免节点＝照画、dim + 禁用、点不了、按 gateSense 标「需要灯/需要声呐」。
             // 地标（上浮口/气穴/扎营）与 Lv.1 尸体引擎已豁免（locked 不置）＝照常可选。满足对应感官（开灯/扫声呐）→ 引擎清 locked→解锁。
             const isLocked = c.locked === true;
+            // 菌势：整排出口一起灰（理由已在上方那句里说清·不必每颗按钮重复一遍）。与 locked 是两回事——
+            // locked 是「那边看不清」，这是「你还走不动」，故复用 .locked 的灰样式但不挂 gate 标签。
+            const isBlocked = isLocked || moveBlocked !== null;
             const gateLabel = GATE_TAG_LABEL[c.gateSense ?? 'lamp'];
             return (
               <li key={c.nodeId}>
                 <button
-                  className={`btn event-option ${c.hasCorpseHint ? 'corpse' : ''} ${isAir || isCamp ? 'landmark' : ''} ${c.visited ? 'visited' : ''} ${pending === c.nodeId ? 'is-pending' : ''} ${isLocked ? 'locked' : ''}`}
-                  onClick={isLocked ? undefined : () => handlePick(c.nodeId)}
-                  disabled={isLocked}
-                  aria-disabled={isLocked || undefined}
-                  title={isLocked ? c.preview : undefined}
+                  className={`btn event-option ${c.hasCorpseHint ? 'corpse' : ''} ${isAir || isCamp ? 'landmark' : ''} ${c.visited ? 'visited' : ''} ${pending === c.nodeId ? 'is-pending' : ''} ${isLocked ? 'locked' : ''} ${moveBlocked ? 'move-blocked' : ''}`}
+                  onClick={isBlocked ? undefined : () => handlePick(c.nodeId)}
+                  disabled={isBlocked}
+                  aria-disabled={isBlocked || undefined}
+                  title={isLocked ? c.preview : moveBlocked ?? undefined}
                 >
                   <div className="node-row">
                     <span className="node-depth">{label}</span>
                     {/* 预览已按 clarity 档烤好（灯下真相 / 盲）；clar-<档> 控制样式。locked 时预览＝门成因（gate.reason 或中性兜底·引擎烤） */}
                     <span className={`node-preview clar-${c.clarity ?? 'full'}`}>{c.preview}</span>
                     {isLocked && <span className="lock-tag" aria-hidden="true">{gateLabel}</span>}
+                    {/* 菌势：已钉住的邻居（SPEC §6/§7）——一台装置＝一扇永远开着的门，玩家一眼看得出
+                        哪几个出口是自己买下来的。稳定标记（不随步数变）·与 lock-tag 同一排版格。 */}
+                    {sealedSet.has(c.nodeId) && <span className="sealed-tag" title="已装抑菌装置 · 永久干净">▣ 已钉住</span>}
                   </div>
                   {c.hasCorpseHint && <div className="node-hint">这一带似乎有熟悉的东西…</div>}
                   {!isAscent && (

@@ -149,6 +149,27 @@ export interface ItemDef {
   /** 装备物品才有 */
   equipment?: EquipmentMeta;
 
+  /**
+   * **港口组装账单**（非装备件的「用料换一件」·菌势 boss SPEC §6.1「洞内材料 + 港口组装」·2026-07-25）。
+   * 与 `EquipmentMeta.craftCost` 是同一形状、不同落点，**刻意不合并**：
+   *   - `equipment.craftCost` 打进**装备槽**（一槽一件·`profile.equipment[slot]`·Otto 打造）；
+   *   - 本字段产出**一件进仓库**（`profile.inventory`·可重复组装·可堆叠·能背下水）。
+   * 装备件不该有它（槽是唯一份），故声明在顶层而非 `EquipmentMeta` 内。校验/扣料/入账的**单点**＝
+   * `engine/port.ts::assembleItem`（复用 `countInInventory`/`removeFromInventory`/`acquireIntoProfile`·
+   * 不新开一条经济路径）。缺省＝不可组装（绝大多数道具）。
+   * **已登记进 `scripts/lib/economy-dag.mjs`** 的建造账单扫描（`kind:'assemble'`·2026-07-25 菌势改设计 A：
+   * 引入了真的新料 `item.silver_nodule` + 真的金币成本 ⇒ 它开始产生全局供需边，必须进那张图）。
+   *
+   * `unlockFlag`（可选）＝**这条账单的解锁门**：`profile.flags` 里没有它 ⇒ 组装台不列、引擎也拒造
+   * （`reason:'locked'`）。UI 灰按钮与引擎真拒绝**同源**，别在 UI 里另写一份硬编码 id 的判断。
+   * 缺省＝无门（一直可组装）。当前唯一用例：抑菌装置要先拿图纸、再找 Otto 谈过（菌势 SPEC §6.1）。
+   */
+  assembleCost?: {
+    materials: { itemId: string; qty: number }[];
+    gold: number;
+    unlockFlag?: string;
+  };
+
   /** 消耗品才有 */
   consumable?: ConsumableMeta;
 
