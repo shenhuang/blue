@@ -69,7 +69,7 @@
     },
     {
       "id": "zone.warren",
-      "name": "巢窟",
+      "name": "玄青深宫",
       "description": "一处被世代啃凿、掏空、住进去的洞。隧道被磨得溜光，壁上尽是新旧卵室，越深越密。（占位·蜂群 boss The Warren·三卵室三角 mapgen）",
       "depthRange": [120, 160],
       "layerCount": 8,
