@@ -54,7 +54,7 @@
 
 - **生物原型**：黏菌。无神经、无器官、无个体边界；同一份原生质在整个洞里铺开。
 - **三体型命名已拍**（作者 2026-07-25）：**迷你菌团 / 菌团 / 超大菌团**（沿用口语限定词·不另起专名）。**已实装**＝`enemy.acephalum_legion_s / _m / _l`（`src/data/enemies/acephalum.json`·id 的单一来源在 `engine/acephalum.ts::ACEPHALUM_LEGION_IDS`，别各处再抄字面量）。
-- **命名空间已落地**：`acephalum`（唯一、可 grep、不与代码里泛用的 `host` 撞）——`zone.acephalum`（黄壁洞）/ `poi.anchor.acephalum`（黄壁洞口）/ `enemy.acephalum_*` / `item.acephalum_inhibitor` / `item.acephalum_blueprint` / `flag.acephalum_*` / 事件 `acephalum.*`。
+- **命名空间已落地**：`acephalum`（唯一、可 grep、不与代码里泛用的 `host` 撞）——`zone.acephalum`（明黄岩窟·2026-07-26 更名·原「黄壁洞」）/ `poi.anchor.acephalum`（黄壁洞口·**不改**·见 [深海回响_Ch1四boss名册.md](深海回响_Ch1四boss名册.md) §4）/ `enemy.acephalum_*` / `item.acephalum_inhibitor` / `item.acephalum_blueprint` / `flag.acephalum_*` / 事件 `acephalum.*`。
 
 ---
 
@@ -256,7 +256,7 @@ next[u].count = clean(u) ? 0
 1. **银质结核不是新发明，是那套体系里的既有格子**——命名与 id 都照那套填。⚠ **那摊落地时别另起一个平行的银材料**：直接复用 `item.silver_nodule`，只把「区域产出」接上去即可（原文：热液 z4 少量金银）。**这条警告仍然生效，是本节最要紧的一句。**
 2. **产地已对齐**：那套方案里银产自**热液区 z4**；菌势洞的银矿节点是本 boss 自己的产地。两者并存不冲突（"其它可获得银结核的区域由作者另行指定"·§6.1）。
 3. ~~**⚠ 深度梯反过来约束了菌势的落点**：银是**深区料** ⇒ **菌势洞本身应落在热液区或更深**，否则浅区凭空产深料、破坏梯度。⇒ §12.2「深度柱归属未定」有硬约束：**热液 t4 或海沟 t4**。~~
-   **⇒ 本条 2026-07-25（同日续）作废**，作者拍四只 boss 落点时同批推翻：**黄壁洞落陆坡区、洞口 45m**（`zone.acephalum` `depthRange:[45,145]`·落点表单一真相＝[深海回响_Ch1四boss名册.md](深海回响_Ch1四boss名册.md) §5）。银不再是「深区料」——**`tier:4` 这个数一格不动**，改的是理由：从**深度梯**换成**稀有度 / 加工梯**。真正非保不可的从来不是深度，而是它的机制后果：**Mira 只回收 T1/T2 ⇒ T4 使银买不到**，而「银存量 ≡ 装置总数」是这只 boss 的总闸门（§12.1），能用钱买到就当场塌。
+   **⇒ 本条 2026-07-25（同日续）作废**，作者拍四只 boss 落点时同批推翻：**明黄岩窟落陆坡区、洞口 45m**（`zone.acephalum` `depthRange:[45,145]`·落点表单一真相＝[深海回响_Ch1四boss名册.md](深海回响_Ch1四boss名册.md) §5）。银不再是「深区料」——**`tier:4` 这个数一格不动**，改的是理由：从**深度梯**换成**稀有度 / 加工梯**。真正非保不可的从来不是深度，而是它的机制后果：**Mira 只回收 T1/T2 ⇒ T4 使银买不到**，而「银存量 ≡ 装置总数」是这只 boss 的总闸门（§12.1），能用钱买到就当场塌。
    ⚠ **一条留给将来的软警告**：`economy-dag` 的 F5「tier≈源深」拿「最浅 event/grant 源的深度」反推 tier。**现在不触发**——银在 DAG 里还没有 event/grant 源（洞内由 `mineSilverNodule` 采出、不是 authored 事件 loot ⇒ F5 跳过；本次实测 `check-economy-reachability` 零警告）。**等这一节的「区域产出」接上去之后就会触发**：源深 45m ⇒ 判 T2、与申报 T4 差 2 ⇒ `reach/F5-tier-depth`（**软·不红**）。那不是漂，是口径切换的必然结果——F5 假设 tier 跟深度走，银现在刻意不跟。**别为消它去调 tier（捅穿闸门）或调深度（推翻落点）**；要么接受，要么那时给 F5 加豁免。
    资源怎么拿由作者另行安排；「后面拿到资源再回来打 boss」是作者明确接受的节奏（⇒ 这只 boss 的门是「建成陆坡前哨 ＋ 发现 flag ＋ 银」，**深度这一维恒放行**）。
 
@@ -482,7 +482,7 @@ next[u].count = clean(u) ? 0
 
 | 件 | 实际值 |
 |---|---|
-| zone | **`zone.acephalum`「黄壁洞」**·`mapShape:'acephalum'`·`canFreeAscend:false`·`requiresFlags:['flag.acephalum_discovered']`（**当前无任何事件置位 ⇒ 正常游玩不可达·纯占位**·同 `zone.warren` / `zone.scarlet_tyrant_grounds` 先例）·**`regionId:'slope'`**（2026-07-25 同日续·落点定案后填上·原来刻意不填是因为归属未定） |
+| zone | **`zone.acephalum`「明黄岩窟」**（2026-07-26 更名·原「黄壁洞」·名册 §4）·`mapShape:'acephalum'`·`canFreeAscend:false`·`requiresFlags:['flag.acephalum_discovered']`（**当前无任何事件置位 ⇒ 正常游玩不可达·纯占位**·同 `zone.warren` / `zone.scarlet_tyrant_grounds` 先例）·**`regionId:'slope'`**（2026-07-25 同日续·落点定案后填上·原来刻意不填是因为归属未定） |
 | POI | **`poi.anchor.acephalum`「黄壁洞口」**·**`owner:'lighthouse.ch1_slope_outpost'`**（相对偏移 `+0.04,+0.10` ⇒ 绝对 `0.328,0.881`·距前哨 0.108 < 陆坡区 radius 0.164）·**不带 `story` 块**（quirk #258：带 `story` ＝ `check-mainline-reachable` 认的主线 beat，在 #300 空主线框架下必红·先例＝warren / scarlet 路线 P） |
 | **持久轨** | ⚠ **`seaEntry: { seaId: 'sea.acephalum' }`——不是 `caveEntry`**。`caveEntry` 会改用 `generatePersistentCaveMap`（另一套门户生成器·**不看 `mapShape`**），把割点拓扑整个绕开；`seaEntry` 这条轨复用 `generateDiveMap` ⇒ 正常分流到 `generateAcephalumMap`。命名空间 `sea.*` 是该轨的既有约定（别新造第三种） |
 | 为什么必须持久 | 感染态 / 隔离态（装置棘轮·含洞口那台预置的）/ 银矿存量**全部住在 `PersistentDiveMap` 上** ⇒ 没有 `run.diveMapId` 这只 boss 就是**一个空洞** |

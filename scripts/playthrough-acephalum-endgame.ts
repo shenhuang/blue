@@ -155,7 +155,7 @@ assert(
 }
 
 /**
- * 把陆坡前哨硬塞进 profile（**本 boss 的第一道门**·作者 2026-07-25 定落点：黄壁洞归陆坡区）。
+ * 把陆坡前哨硬塞进 profile（**本 boss 的第一道门**·作者 2026-07-25 定落点：明黄岩窟（原名黄壁洞）归陆坡区）。
  * `poi.anchor.acephalum` 的 owner ＝ `lighthouse.ch1_slope_outpost`，owner 灯塔不在
  * `profile.lighthouses` 里 POI 根本不出现在海图上（`chart.ts::isLit`·不走几何）——这道门比深度门
  * 更靠前。前哨的**建造链**由 `playthrough-outpost` 覆盖，这里只关心「建成之后」。

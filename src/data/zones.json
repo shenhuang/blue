@@ -87,7 +87,7 @@
     },
     {
       "id": "zone.acephalum",
-      "name": "黄壁洞",
+      "name": "明黄岩窟",
       "description": "一条向下咬进岩体的洞。灯扫过去，壁面到处是浅黄的一层——薄，连片，从口子一直铺进看不见的里头。",
       "depthRange": [45, 145],
       "layerCount": 8,
