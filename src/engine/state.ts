@@ -347,9 +347,7 @@ export function createNewRun(opts: {
     // 深水区 Phase 0b：警觉从 0 起（点灯/ping 在深水抬、摸黑降）。
     alert: 0,
     // 声呐迷雾起手全黑（lastScanTurn 真条件字段·不种——undefined＝本潜从未 ping 过·声呐无升级化 2026-07-19）。
-    // band 派生旋钮的「无 band」默认（POI 下潜 / 浅水基线）；startDiveFromOutpost 按 band 覆写。
-    // 必填化（CHANGELOG #107）：默认值即旧读点 `?? 1 / 缺省假` 的语义，行为不变。
-    bandAlertFactor: 1,
+    // （旧 bandAlertFactor 已删·2026-07-25·生产者随 #294 band 系统删后恒 1＝恒等乘法。）
     huntEnabled: false,
     // POI 固定资源 run 级耗尽（2026-06-25）：起手空 Map（本 run 还没采过任何点）。
     harvestedNodes: new Map(),
@@ -510,7 +508,6 @@ export function hydrateGameState(state: GameState): GameState {
       alert: run.alert ?? 0,
       sensorTuning: run.sensorTuning ?? deriveSensorTuning({}),
       // lastScanTurn 真条件字段（absent＝没扫过）·不补（同 ascentLocked/litThisTurn 族）。
-      bandAlertFactor: run.bandAlertFactor ?? 1,
       huntEnabled: run.huntEnabled ?? false,
       // 固定资源 run 级耗尽容器（POI 固定资源耗尽·2026-06-25）：缺失单点补空 Map（poiId/harvestedSaveItems
       // 是真条件字段·缺席有语义·不补）。

@@ -54,8 +54,7 @@ export interface LighthouseUpgradeDef {
   setsFlag?: string;
   /**
    * 建成时**授予**的关键道具（capstone 产出·buildAtLighthouse / devBuildAtLighthouse 应用 → addToInventory）。
-   * 深度柱派生（columns.ts::columnTrack）把 tier.grantsItem 透传到这里。跨柱硬依赖载体（热液核心→海沟电梯·
-   * 见 types/columns.ts::grantsItem）。
+   * 当前只有手写轨用得上（深度上限派生轨不授予道具·见 engine/depthTiers.ts）。
    */
   grantsItem?: MaterialCost;
 }
@@ -71,8 +70,8 @@ export interface LighthouseTrack {
   /** true = 只能建在 OutpostDef 支撑的深水前哨（充电/制氧等补给设施）；家/废墟灯塔隐藏。深水区 Phase 2b。 */
   outpostOnly?: boolean;
   /**
-   * 只在某一座指定 id 的灯塔显示（灯塔/蛙跳重构 step ②·「低频声呐」设施按宿主灯塔分流）：
-   * 家灯塔的近岸探深、各前哨各自的探深各是一条 onlyLighthouse 轨——建造 UI 只在该灯塔露此轨。
+   * 只在某一座指定 id 的灯塔显示（「低频声呐」深度上限设施按宿主灯塔分流）：
+   * 每座灯塔各自一条深度轨（engine/depthTiers.ts 从 data/depth_tiers.json 派生）——建造 UI 只在该灯塔露此轨。
    * 与 homeOnly/outpostOnly 并列（最具体·优先判定）。
    */
   onlyLighthouse?: string;
@@ -120,28 +119,28 @@ export interface OutpostStageDef {
 export interface OutpostDef {
   id: string;
   name: string;
-  // 注：旧 `bandId`（蛙跳出潜 band）已删（#131 探深深度柱重构·老蛙跳废弃）——前哨建满 promote 成灯塔后，
-  // 深入下潜走该灯塔的**深度柱**（depth_columns.json·lighthouseId 指向 result.id），不再由前哨直接蛙跳。
+  // 注：旧 `bandId`（蛙跳出潜 band）已删（#131 老蛙跳废弃）——前哨建满 promote 成灯塔后，能去多深由该灯塔的
+  // **深度上限阶梯**决定（data/depth_tiers.json·lighthouseId 指向 result.id·2026-07-25），不再由前哨直接蛙跳。
   /**
-   * 章节哨站解锁门（章节哨站批·#118 §10 2026-06-12）：设了 = 本哨站是**章节前哨**，
-   * 在对应一章锚点节拍（ch1AnchorFlag(requiresAnchor)）置位前为「暗」（已知但不可建·见 outpostUnlocked），
-   * 锚点完成后才转「可建」。值为 Ch1Anchor 字符串（'slope'|'midwater'|'vent'；reef 由 home 灯塔覆盖不设哨站）。
-   * 缺省 → 非章节前哨（无门）。#131 后所有前哨都是章节前哨（深脊柱前哨已删）。
+   * **章节前哨标记**（旧名「解锁门」·#118 §10 2026-06-12）。值为 Ch1Anchor 字符串
+   * （'slope'|'midwater'|'vent'；reef 由 home 灯塔覆盖不设哨站）。缺省 → 非章节前哨。
+   *
+   * ⚠ **2026-07-25 起它不再是建造门**（quirk #281·旧 `outpostUnlocked` 已删）：建造入口＝海图上点前哨标记
+   * 直接开建造面板，门只剩材料＋金币。本字段现在的两个作用：① `isChapterOutpost` 判据（海图恒显 + dev 解锁条）；
+   * ② `devUnlockChapterRegion` 顺手补的上游 beat flag（Aldo/Mira 对话 visibleIf 仍读那些 anchor flag）。
    */
   requiresAnchor?: string;
   /**
-   * 章节前哨解锁门（非锚点版·区域揭示配置化 SPEC）：设了 = 本哨站也是**章节前哨**
-   * （isChapterOutpost/isOutpostDiscovered 同 requiresAnchor），
-   * 但解锁门是任意一个剧情 flag（不占用 story.ts 的 4 个 canon anchor·守 quirk #117/#118）。
-   * 海沟区用它：剧情节拍待作者接（占位 flag），dev 一键解锁（devUnlockChapterRegion）置该 flag。
-   * requiresAnchor 与 requiresFlag 二选一（前者优先）；都缺省 → 深脊柱前哨·无门。
+   * 同上的非锚点版（任意剧情 flag·不占用 story.ts 的 4 个 canon anchor·守 quirk #117/#118）。
+   * requiresAnchor 与 requiresFlag 二选一（前者优先）；都缺省 → 非章节前哨。
+   * ⚠ 同样**不再是建造门**（2026-07-25·见 requiresAnchor 注）。
    */
   requiresFlag?: string;
   /**
-   * 发现门（作者 2026-06-14·区域揭示）：章节前哨的「暗·待解锁」标记**只在此剧情 flag 置位后**才在海图现身
-   * （不再恒显·见 isOutpostDiscovered）。与解锁门正交：discoveredFlag 决定「看不看得到位置」、
-   * requiresFlag/requiresAnchor 决定「能不能建」。缺省＝剧情未接（St1）→ 非 dev 不显示；dev 用海图顶「解锁大区」
-   * 直接点亮、或 devRevealOutpost（置 profile.outpostState[id].discovered）模拟发现。
+   * 发现门（作者 2026-06-14·区域揭示）：非章节前哨的地图标记只在此剧情 flag 置位后才现身
+   * （「下潜中找到它才出现」·将来的废墟/野哨站用）。
+   * ⚠ **章节前哨已不吃这条**（2026-07-25 恢复恒显·见 engine/lighthouses.ts::isOutpostDiscovered 档头）：
+   * 那版发现门在 #300 白板后没有任何 setter ⇒ 四座前哨永久不可见、建造入口摸不到。
    */
   discoveredFlag?: string;
   /**

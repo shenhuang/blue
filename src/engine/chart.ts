@@ -20,6 +20,13 @@ import {
   ownerAnchorPos,
 } from './lighthouses';
 import { flagGatedRegions } from './regions';
+import {
+  depthBuiltLevel,
+  depthCapsFor,
+  depthTierForDepth,
+  depthTierRevealState,
+  describeDepthTierBlock,
+} from './depthTiers';
 import { poisKnownFromItems } from './items';
 import { lunarPhase, moonAge, tideLevel, lunarPhaseLabel, daysUntilAnyPhase } from './lunar';
 
@@ -200,7 +207,7 @@ function poiKnownByIntel(profile: PlayerProfile, poi: ChartPoi): boolean {
 }
 
 /**
- * 月相窗门态（SPEC §4·仿深度柱分支）。非豁免 POI 带 lunarWindow 且本相位不在窗内：
+ * 月相窗门态（SPEC §4）。非豁免 POI 带 lunarWindow 且本相位不在窗内：
  *   已知（§5）→ 'dim'（可规划「满月再来」）；未知 → poi.lunarOffWindow ?? 'dim'（秘密点 'hidden'＝连存在都不知道）。
  * 窗内 / 无窗 / 豁免 → null（不拦·继续天气/能力门）。
  */
@@ -282,6 +289,42 @@ function climateOcclusion(profile: PlayerProfile, poi: ChartPoi): 'none' | 'dim'
 }
 
 /**
+ * 潜点的**入口深度**（米）＝深度门的唯一输入（深度上限 SPEC §2）：
+ * `modifier.depthRange[0]` 优先（POI 级覆盖），否则 `zone.depthRange[0]`。zone 查不到 → undefined（不参与门）。
+ * 注意取的是**起始**深度不是最深处——地图往下探多深不受门管（溢出是设计·作者 2026-07-25）。
+ */
+export function poiEntryDepth(poi: ChartPoi): number | undefined {
+  const explicit = poi.modifier?.depthRange?.[0];
+  if (explicit !== undefined) return explicit;
+  return getZone(poi.zoneId)?.depthRange[0];
+}
+
+/**
+ * 深度门（灯塔深度上限·2026-07-25 重做）：潜点入口深度 → 所属档 → 与 owner 灯塔已建深度级比较
+ * → lit / dim / hidden。**不参与**（返回 null·fail-open）的四种情形：
+ *   ① POI 无 owner（owner-less 绝对坐标 lane：深度归属无从判定）；
+ *   ② owner 灯塔在 depth_tiers.json 里没配阶梯；
+ *   ③ 查不到入口深度（zone 缺失）；
+ *   ④ **入口深度深于该灯塔最深 cap** —— 数据缺口（如 owner 挂错灯塔）。此时不静默把内容锁死，
+ *      而是放行 + 由 `scripts/check-depth-tiers.mjs` 报警告，让缺口在 regress 里可见（同
+ *      check-mainline-reachable 对孤儿门 flag 的黄警口径）。
+ * 纯函数·无副作用。
+ */
+export function poiDepthGateState(profile: PlayerProfile, poi: ChartPoi): PoiRevealState | null {
+  if (poi.owner === undefined) return null;
+  if (!depthCapsFor(poi.owner)) return null;
+  const entry = poiEntryDepth(poi);
+  if (entry === undefined) return null;
+  const tier = depthTierForDepth(poi.owner, entry);
+  if (tier === undefined) return null; // ④ 超出最深 cap ⇒ fail-open（门报警告）
+  const built = depthBuiltLevel(
+    profile.lighthouses.find((l) => l.id === poi.owner),
+    poi.owner,
+  );
+  return depthTierRevealState(built, tier);
+}
+
+/**
  * POI 三态揭示（区域揭示主实装块·§10）。发现门 + 揭示圈门 + 能力门 + 天气，派生成 lit/dim/hidden：
  *   hidden ＝ requiresFlags 未满足 / 不在任何揭示圈内（圈外无 POI·修「满图铺」偏差 A①）/ 天气彻底盖住；
  *   dim    ＝ 圈内已发现，但当下去不了：能力门未解（requiresUpgrade / 灯塔设施）或天气遮成「暗」；
@@ -291,7 +334,7 @@ function climateOcclusion(profile: PlayerProfile, poi: ChartPoi): 'none' | 'dim'
 export function poiRevealState(profile: PlayerProfile, poi: ChartPoi): PoiRevealState {
   // 主线 story beat（re-home 静态 anchor·2026-07-12·替代原深度柱 storyPoiRevealState 分支）：
   // reveal 单一来源＝日志文献坐标（mentor_logbook marksPois 本 POI id → documentKnowsPoi）——没抄到坐标 → hidden
-  // （章节前/没拿日志不现）；抄到 → 落下方常规门（story 短路 isPoiLit → lit）。深度柱 host-built/probe 深度门经济已删·待重做（TODO）。
+  // （章节前/没拿日志不现）；抄到 → 落下方常规门（story 短路 isPoiLit → lit）。深度门另走 poiDepthGateState（2026-07-25）。
   if (poi.story && !documentKnowsPoi(profile, poi)) return 'hidden';
   // 发现门（位置是否已知）：持有标记此点的文献（物品即解锁·marksPois ⇒ reveal）⇒ 已知·绕发现门；
   // 否则走常规发现（requiresFlags 发现 flag + isPoiLit 灯塔网/揭示圈/story 已知点）。文献短路只绕「发现」，
@@ -301,8 +344,13 @@ export function poiRevealState(profile: PlayerProfile, poi: ChartPoi): PoiReveal
     if (!flagsSatisfied(profile, poi.requiresFlags)) return 'hidden';
     if (!isPoiLit(profile, poi)) return 'hidden'; // 圈外不出现（reveal-gated·A①·勘测圈已删→非点亮一律 hidden）
   }
+  // 深度门（灯塔深度上限·2026-07-25）：入口深度超出 owner 灯塔当前档 → 差一级 dim（诱饵·「再推一级低频声呐」）、
+  // 差两级以上 hidden（连点都不出现）。排在月相/天气/能力**之前**——去不了那么深的点，谈潮窗和雾没有意义。
+  const depth = poiDepthGateState(profile, poi);
+  if (depth === 'hidden') return 'hidden';
+  if (depth === 'dim') return 'dim';
   // 月相窗门（SPEC §4）：本相位不在 POI 潮窗内 → 已知 dim（可规划）/ 未知 lunarOffWindow（秘密点 hidden）。
-  // 排在天气/能力之前（§8 显示优先级：未知 hidden > 月相未到 > 缺能力 > 天气遮）。
+  // 排在天气/能力之前（§8 显示优先级：未知 hidden > 深度不够 > 月相未到 > 缺能力 > 天气遮）。
   const lunar = lunarWindowState(profile, poi, known);
   if (lunar) return lunar;
   const occ = climateOcclusion(profile, poi);
@@ -397,12 +445,18 @@ export function isPoiDepartable(profile: PlayerProfile, poi: ChartPoi): boolean 
 /**
  * dim POI 的「为什么去不了 / 怎样才能去」——给 UI 一句可执行的话（已假定 visible；lit 可去 → null）。
  * 各类 dim 的解法（作者 2026-06-14：暗点必须告诉玩家达成什么条件能去）：
- *   ① 深度柱档（低频声呐没建到这一级·columnId/depthTier）→ 升一级；
+ *   ① **深度不够**（owner 灯塔的低频声呐没推到这一级·2026-07-25 深度上限）→ 推一级；
  *   ② 能力门（已点亮但缺设施/装备）→ poiLockReason 的「需要『X』」；
  *   ③ 天气遮成暗 → 潮一变又不同（短暂）。
  */
 export function poiBlockReason(profile: PlayerProfile, poi: ChartPoi): string | null {
   if (isPoiDepartable(profile, poi)) return null;
+  // ① 深度门暗点（排最前·与 poiRevealState 的优先级一致）：告诉玩家要把哪座灯塔推到几级。
+  if (poi.owner !== undefined && poiDepthGateState(profile, poi) === 'dim') {
+    const entry = poiEntryDepth(poi);
+    const tier = entry === undefined ? undefined : depthTierForDepth(poi.owner, entry);
+    if (tier !== undefined) return describeDepthTierBlock(poi.owner, tier);
+  }
   // 月相窗门暗点（SPEC §4·§8·排在能力/天气前）：本相位不在 POI 潮窗内 → 「等到 X 相·还 N 天」。
   if (!lunarExempt(poi) && poi.lunarWindow && poi.lunarWindow.length > 0) {
     const day = chartSeed(profile);

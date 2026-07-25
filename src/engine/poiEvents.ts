@@ -188,7 +188,7 @@ function activeTagsAcross(zone: ZoneDef, lo: number, hi: number): ZoneTag[] {
 
 /** 解析一个 POI 的下潜路由（镜像 startDiveFromPoi：cave→band→zone 优先级）。无法定位 zone → null。 */
 function resolveRouting(raw: RawPoi): PoiDiveRouting | null {
-  // cave 路径（dive-start 先判 caveEntry·与 bandId/zone 互斥）。
+  // cave 路径（dive-start 先判 caveEntry·与普通 zone 互斥）。
   if (raw.caveEntry?.caveId) {
     const cave = getCave(raw.caveEntry.caveId);
     if (cave) {

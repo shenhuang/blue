@@ -10,5 +10,6 @@ export * from './dive';
 export * from './combat';
 export * from './upgrades';
 export * from './lighthouse';
+export * from './depthTiers';
 export * from './chart';
 export * from './changelog';

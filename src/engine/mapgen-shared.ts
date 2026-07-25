@@ -6,7 +6,7 @@
 // 布局风格（resolveLayoutStyle/nodeCountMultiplier）、固定资源耗尽 pass（applyHarvestDepletion 一族）。
 // 生成器本体在 mapgen-layered / mapgen-maze / mapgen-cave；对外门面在 mapgen.ts（re-export·import 面不破）。
 
-import type { DiveMap, DiveNode, NodeFeature, ZoneDef, ZoneTag, DeathRecord, LayoutStyle } from '@/types';
+import type { DiveMap, DiveNode, NodeFeature, ZoneDef, DeathRecord, LayoutStyle } from '@/types';
 import { buildEventPool, eventLootItemIds, pickWeighted } from './zones';
 import { findRecoverableCorpse, isRecoverableCorpse } from './death';
 
@@ -49,12 +49,9 @@ export interface GenOpts {
    * 缺省 → zone.layerCount＝旧规模（零 rng 顺序变化）。
    */
   layerCount?: number;
-  /**
-   * 深度 band 的专属事件 tag 池（深水区内容期）：覆盖 zone.zoneTagsByDepth，让 band（trench）用自己的
-   * twilight/midnight 专属事件池、与借来的 zone 内容隔离。缺省（POI / 教学 / 普通 zone 不传）→ 回退 tagsForDepth。
-   * 同时作用于「节点 zoneTag 抽取」与「buildEventPool 事件筛选」两处，保证图与池一致。
-   */
-  bandTags?: ZoneTag[];
+  // （旧 `bandTags`「深度 band 专属事件 tag 池」已删·2026-07-25：它的唯一生产者是随 #294 删掉的 band 系统，
+  //  此后**没有任何调用方传过它** ⇒ 全部消费点恒走 `tagsForDepth(zone, depth)` 回退。有类型无来源的旋钮
+  //  比没有更糟——它让人以为「按 band 换事件池」这条路还通着。）
   /**
    * 多事件房间上限（声呐与房间 SPEC §6/§7 S1）：一个事件房间最多含几个 feature。
    * 缺省 / ≤1（POI / 教学 / 浅水 zone 不传）→ 永远单事件房间 ＝ **不消耗任何额外 rng、逐字节复现旧图**
@@ -83,7 +80,7 @@ export interface GenOpts {
   /**
    * 当前下潜的 POI **稳定模板身份**（roaming 专属内容·2026-06-25）：roaming 实例 poiId（`poi.roam.<runs>.<tpl>`）
    * 每次出现都变、配不上静态事件 poiId；故另透传稳定的 templateId 给 buildEventPool 做匹配。
-   * 缺省（anchor / 深度柱 / 教学下潜）→ undefined ⇒ 零影响（事件 poiId 仍只命中 poiId 精确匹配）。
+   * 缺省（anchor / 教学下潜）→ undefined ⇒ 零影响（事件 poiId 仍只命中 poiId 精确匹配）。
    */
   poiTemplateId?: string;
   /**
@@ -148,7 +145,6 @@ export interface MultiFeatureArgs {
   depth: number;
   profileFlags: Set<string>;
   triggeredFakeIds: string[];
-  bandTags?: ZoneTag[];
   poiId?: string;
   /** roaming 专属内容（2026-06-25）：稳定模板身份·随 poiId 一起透传给 buildEventPool。 */
   poiTemplateId?: string;

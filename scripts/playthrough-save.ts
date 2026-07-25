@@ -254,7 +254,6 @@ L('  启动清旧档：不兼容 / 损坏 → 删除 + null · 合法 → 读取
     'alert',
     'sensorTuning',
     'lastScanTurn',
-    'bandAlertFactor',
     'sonarDeception',
     'huntEnabled',
     'stalker',
@@ -278,10 +277,7 @@ L('  启动清旧档：不兼容 / 损坏 → 删除 + null · 合法 → 读取
     JSON.stringify(h.run.sensorTuning) === JSON.stringify(deriveSensorTuning({})),
     '6: sensorTuning 补未升级基线（deriveSensorTuning({})）',
   );
-  assert(
-    h.run.bandAlertFactor === 1 && h.run.huntEnabled === false,
-    '6: bandAlertFactor 1 / huntEnabled false',
-  );
+  assert(h.run.huntEnabled === false, '6: huntEnabled 补 false');
   // 真条件字段不补（缺席即语义：无猎手 / 无诱饵 / 没扫过=黑）
   assert(h.run.stalker === undefined, '6: stalker 缺席不补（真条件字段）');
   assert(h.run.decoy === undefined, '6: decoy 缺席不补（真条件字段·猎手 §4）');

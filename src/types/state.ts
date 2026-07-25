@@ -400,13 +400,9 @@ export interface RunState {
    * current / visibility 暂存于此供未来 hook 读取（冲走 / 光照效果待实装）。可选 → 旧存档/脚本省略即无修正。
    */
   diveModifier?: PoiModifier;
-  /**
-   * 本次蛙跳下潜所在 band 的探测压力倍率（深水区 C）：diveIntoBand（经 startDiveFromPoi） 从 band.alertFactor 落到 run，
-   * clarity.ts::alertDelta 乘进暴露增益＝更深 band 在深度因子饱和后仍「越深越凶」。
-   * createNewRun 种 1（无加压）＝POI 下潜默认；旧档由 hydrateGameState 单点补 1。派生自 band，
-   * 未发布不 bump SAVE_VERSION（JSON 自动 round-trip）。
-   */
-  bandAlertFactor: number;
+  // （旧 `bandAlertFactor`「band 探测压力倍率」已删·2026-07-25：它的生产者 diveIntoBand/band.alertFactor 随
+  //  #294 深度柱/band 系统一起删掉后，运行时恒 1 ⇒ clarity.ts 里那两处乘法是恒等式，只剩 playthrough 人工注值。
+  //  深度对警觉的影响现在**只由** alertDepthFactor（25m 起爬·60m 饱和）一条轴表达·见 engine/clarity.ts。）
   /**
    * 本潜最近一记 ping 的回合（声呐无升级化·2026-07-19·替代旧 scanMemory〔BFS 量程集〕+ scanOrigins〔ping 原点表〕）：
    * 一记 ping 揭示**整张图**（无射程），所以迷雾只剩全图三态——

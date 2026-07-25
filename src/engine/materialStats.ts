@@ -10,7 +10,6 @@
 //   - 素材定义：engine/items.ts::allItems()（items.json 单一索引）。
 //   - 敌人掉落：@/data/enemies/registry.generated（ENEMY_FILE_MODULES·gen:enemies 守门·与 combat 同源）。
 //   - 事件掉落：engine/zones.ts::EVENT_DB（全部 events/*.json 合并·与 mapgen 同源）。
-//   - 深度柱：  @/data/depth_columns.json（capstone grantsItem ＝来源·tier.cost.materials ＝需求·zoneId ＝区）。
 //   - 需求：    upgrades.json（装备·区＝港口）+ lighthouse_upgrades.json（前哨/灯塔·区＝设施所在 region）
 //             + depth_columns.json，里**任意层级**的 materials[]（exhaustive 递归·保证与旧 CLI 口径一致）。
 //
@@ -19,7 +18,7 @@
 // 大区（region）口径（作者 2026-06-21 选「忠实内容标签」·不做模糊区映射）：
 //   - 来源大区＝来源点实际打的标签（敌 bands / 事件 zoneTags / 柱 zoneId）去 'zone.' 前缀·清理：
 //     丢 'tutorial'、`band.<x>.tN`→`<x>`（band.midwater.t4→midwater）、open_midwater→midwater。
-//   - 消耗大区＝消耗它的**设施所在区**：深度柱→zoneId·前哨/灯塔→result.region·home/tracks→old_lighthouse_reef·
+//   - 消耗大区＝消耗它的**设施所在区**：前哨/灯塔→result.region·home/tracks→old_lighthouse_reef·
 //     装备/Otto（港口打造·无区）→「港口」。
 //   - 列集＝来源区 ∪ 消耗区（忠实并集·来源多为深度档标签、消耗多为 zone id·重叠处净值才有意义·见 #155 续）。
 //

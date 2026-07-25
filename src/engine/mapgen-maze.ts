@@ -90,7 +90,7 @@ export function generateMazeMap(opts: GenOpts, baseD0: number, baseD1: number): 
 
   for (let i = 0; i < nodeCount; i++) {
     const depthI = depth[i];
-    const zoneTag: ZoneTag = pickFrom(opts.bandTags ?? tagsForDepth(zone, depthI), rng) ?? 'reef';
+    const zoneTag: ZoneTag = pickFrom(tagsForDepth(zone, depthI), rng) ?? 'reef';
     let kind: NodeKind;
     let eventId: string | undefined;
     let features: NodeFeature[] | undefined;
@@ -134,7 +134,7 @@ export function generateMazeMap(opts: GenOpts, baseD0: number, baseD1: number): 
           triggeredFakeIds.push(chosen.id);
           // 多事件房间（S1）：洞里大房间偶尔含多个 feature（maxRoomFeatures>1 才进；缺省零额外 rng＝旧迷路图不变）。
           const feats = maybeMultiFeatureRoom(chosen, {
-            zone, depth: depthI, profileFlags, triggeredFakeIds, bandTags: opts.bandTags, poiId: opts.poiId, poiTemplateId: opts.poiTemplateId, rng, maxFeatures: maxRoomFeatures, chanceBonus: roomFeatureChanceBonus,
+            zone, depth: depthI, profileFlags, triggeredFakeIds, poiId: opts.poiId, poiTemplateId: opts.poiTemplateId, rng, maxFeatures: maxRoomFeatures, chanceBonus: roomFeatureChanceBonus,
           });
           if (feats) {
             features = feats;

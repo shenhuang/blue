@@ -1,10 +1,10 @@
 # 深海回响 · 深水区 / 欺骗系统 SPEC
 
-> **状态：北极星草案仍有效，部分内容已被后续 SPEC 取代（2026-06-27 文档治理续，见下方 tombstone）。** 这是「最终预期」北极星（自动记忆 [[deep-game-vision]]）落成可建系统的第一版设计文档，Phase 0–3 plumbing/mimic capstone 等段落已实装（见 §12）；但 §5/§12 的旧深度 band 描述已整体删除、改由数据驱动「深度柱」承接（见下方 tombstone + `深海回响_探深深度柱_SPEC.md`）。建法承袭基建+地图 revamp 的「SPEC → 分阶段实装 → 每阶段全绿自审」节奏（见 `docs/深海回响_基建地图_SPEC.md`）。
+> **状态：北极星草案仍有效，部分内容已被后续 SPEC 取代（2026-06-27 文档治理续，见下方 tombstone）。** 这是「最终预期」北极星（自动记忆 [[deep-game-vision]]）落成可建系统的第一版设计文档，Phase 0–3 plumbing/mimic capstone 等段落已实装（见 §12）；但 §5/§12 的旧深度 band 描述已整体删除、改由数据驱动「深度柱」承接（见下方 tombstone + `深海回响_深度上限_SPEC.md`〔2026-07-25 取代已删的探深深度柱 SPEC〕）。建法承袭基建+地图 revamp 的「SPEC → 分阶段实装 → 每阶段全绿自审」节奏（见 `docs/深海回响_基建地图_SPEC.md`）。
 >
 > **伏笔层已就位**：浅/中/深三级『越深越欺骗』事件已全部埋好（STATUS quirk #53–#57）——mimic 假信标 `bluecaves.the_glow`(中)→`cave.false_beacon`(深)，corpse-wearer `wreck_graveyard.{the_other,no_bubbles,the_wearer}`(浅/中/深)，lore.deep_water.{cold_light,the_window,the_false_beacon}。capstone（§5 Phase 3）登场时回收这些母题与 tell。
 >
-> **⚠ 旧深度脊柱已删（tombstone·2026-06-27 文档治理）**：下文 §5/§12 等处把 `band.abyssal/hadal/subhadal/nameless` 深 band 及其前哨链（reef_deep/trench_deep/…）当现役描述——这套**已整体移除**，改为数据驱动「深度柱」。读深 band 细节以 `深海回响_探深深度柱_SPEC.md`（§10 记录该删除）为准，别据本档旧 band 名建模。
+> **⚠ 旧深度脊柱已删（tombstone·2026-06-27 文档治理）**：下文 §5/§12 等处把 `band.abyssal/hadal/subhadal/nameless` 深 band 及其前哨链（reef_deep/trench_deep/…）当现役描述——这套**已整体移除**，改为数据驱动「深度柱」。读深度门细节以 `深海回响_深度上限_SPEC.md`（2026-07-25·取代已删的探深深度柱 SPEC）为准，别据本档旧 band 名建模。
 >
 > **⚠ 欺骗侧已被感知重做取代（tombstone·2026-07-04·#259）**：本档「越深越欺骗」的**欺骗侧**——声呐不可信（§3.2「返回不可信」·`spoofsSonar`/`evadesSonar`/`sonarReturn`）+ 深度驱动欺骗 + 双传感器 clarity 的欺骗层——**已整体撤除并换北极星**，见 `深海回响_感知重做_SPEC.md`（欺骗收敛成单一「低理智」轴·只改选项+怪物·声呐永远诚实）。**诚实感知侧（灯近场硬门 / 声呐远场侦察 / 电 / signature / 射程 / 探图渲染）保留**·别据本档旧欺骗描述建模。
 > **⚠⚠ 二次 supersede · 2026-07-10 理智系统移除**：上条把欺骗换成的那根「低理智」轴**现也整体删除**——连续理智值 `run.stats.sanity` + 事件理智检定（`check.stat:'sanity'` 全塌成 success 分支）+ `sanityRange` 门 + 幻觉系统（`HALLUCINATION_*` / `maybeHallucinationEncounter`）全删；感知**全诚实、零欺骗轴**；「发疯 / 头脑不正常」改为二态节点门（地点缝 seam·`types/dive.ts` `DiveNode.seam.bypassCapability:'steady_mind'`〔定心坠〕·无它入缝即 `executeDeath`·当前 DORMANT〔0 seam 节点〕）。SAVE_VERSION 13→14·守门 `scripts/check-no-sanity.mjs`（叙事中文「理智 / 幻觉」不禁）。**本档一切 `sanity` / 低 san / tell↔sanity / §3.7「另一个世界」均作废**；诚实感知侧（灯 / 声呐 / 电 / signature / 射程 / 探图）仍保留。**§3.7 留下的设计缺口见其块内 « TODO(作者) »。**

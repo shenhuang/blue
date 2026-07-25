@@ -151,7 +151,7 @@ export function generatePersistentCaveMap(opts: GenOpts, params: CaveGenParams):
 
   for (let i = 0; i < N; i++) {
     const depthI = depth[i];
-    const zoneTag: ZoneTag = pickFrom(opts.bandTags ?? tagsForDepth(zone, depthI), rng) ?? 'reef';
+    const zoneTag: ZoneTag = pickFrom(tagsForDepth(zone, depthI), rng) ?? 'reef';
     let kind: NodeKind;
     let eventId: string | undefined;
     let features: NodeFeature[] | undefined;
@@ -186,7 +186,7 @@ export function generatePersistentCaveMap(opts: GenOpts, params: CaveGenParams):
           preview = chosen.title;
           triggeredFakeIds.push(chosen.id);
           const feats = maybeMultiFeatureRoom(chosen, {
-            zone, depth: depthI, profileFlags, triggeredFakeIds, bandTags: opts.bandTags,
+            zone, depth: depthI, profileFlags, triggeredFakeIds,
             poiId: opts.poiId, poiTemplateId: opts.poiTemplateId, rng, maxFeatures: maxRoomFeatures, chanceBonus: roomFeatureChanceBonus,
           });
           if (feats) {

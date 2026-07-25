@@ -127,12 +127,13 @@ for (const r of ruins) if (r.result?.id) litLighthouses.add(r.result.id); // 废
 // 前哨链 flag 只可能来自锚点 / 剧情节拍 / 道具 / capstone setsFlag·全已并入 producedFlags。
 const reachableFlags = new Set(producedFlags);
 
-// 前哨门 flag（要建该前哨需先有的 flag）。requiresAnchor 'X' → story.ch1.anchor.X；requiresFlag 直用。
-const outpostGateFlag = (o) => {
-  if (typeof o.requiresAnchor === 'string') return `story.ch1.anchor.${o.requiresAnchor}`;
-  if (typeof o.requiresFlag === 'string') return o.requiresFlag;
-  return null; // 无门（深脊柱·#131 后应无）
-};
+// 前哨门 flag —— **2026-07-25 起恒 null：前哨的「可建门」已整体拆除**（quirk #281·作者「点灯塔中心就进
+// 建造界面」）。`requiresAnchor` / `requiresFlag` 字段仍在数据里，但语义降级成「章节前哨标记 + dev 解锁本区
+// 要顺手补的上游 beat flag」，**不再是建造前置**（engine/lighthouses.ts 里 `outpostUnlocked` 已删）。
+// 于是「前哨解锁链」这张图退化成「全部前哨恒可达」——下面的不动点迭代与死结分级随之变成 no-op，保留是为了
+// 将来主线重建时若重新挂上真门（那时应改这一个函数）不用重写整段。
+// ⚠ 别把这两个字段当门读回去：它们没有 setter（#300 白板后四个 anchor flag 全是孤儿），当门用＝四座前哨全建不了。
+const outpostGateFlag = (_o) => null;
 let changed = true;
 let guard = 0;
 while (changed && guard++ < 64) {

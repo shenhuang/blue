@@ -65,7 +65,6 @@ function mk(opts?: {
   sonarUnlocked?: boolean;
   power?: number;
   alert?: number;
-  bandAlertFactor?: number;
 }): GameState {
   const base = createInitialGameState();
   const r0 = createNewRun({ zoneId: 'zone.vertical_test', bonuses: { sonarUnlocked: opts?.sonarUnlocked ?? true } });
@@ -76,7 +75,6 @@ function mk(opts?: {
     currentDepth: opts?.depth ?? 50,
     power: opts?.power ?? r0.power,
     alert: opts?.alert ?? 0,
-    bandAlertFactor: opts?.bandAlertFactor ?? 1, // 必填化（#107）：显式 undefined 会盖掉 createNewRun 种子 → 给 canonical 默认
   };
   return { ...base, run, phase: { kind: 'dive', subPhase: { kind: 'nodeSelect', choices: [] } } };
 }
@@ -203,13 +201,14 @@ L('\n========== 6. ping 抬警觉 ==========');
   assert(alertDepthFactor(mk({ depth: 15 }).run!) === 0, '6: 浅水深度因子 0');
   const shallow = pingSonar(mk({ depth: 15 }));
   assert(shallow.run!.alert === 0, '6: 浅水 ping 不抬警觉（§7.5 免压）');
-  // 深 band 倍率：×2 → spike 翻倍
-  const band = pingSonar(mk({ depth: 50, bandAlertFactor: 2 }));
-  assert(Math.abs(band.run!.alert - 2 * expect) < 1e-9, '6: 深 band 倍率把 ping spike 翻倍（越深越狠）');
+  // 越深越狠（深度因子线性）：60m 比 50m 更疼——旧的「深 band 倍率 ×2」旋钮已删（2026-07-25·恒 1 的死字段），
+  // 深度对警觉的唯一轴现在就是 alertDepthFactor（25m 起爬·60m 饱和）。
+  const deeper = pingSonar(mk({ depth: 60 }));
+  assert(deeper.run!.alert > expect, '6: 更深的 ping spike 更高（深度因子单调）');
   // clamp 上限
   const capped = pingSonar(mk({ depth: 50, alert: 99 }));
   assert(capped.run!.alert === ALERT_MAX, '6: ping 抬警觉 clamp 到 ALERT_MAX');
-  L(`  深水 +${expect.toFixed(2)} / 浅水免压 / band×2 翻倍 / clamp ✓`);
+  L(`  深水 +${expect.toFixed(2)} / 浅水免压 / 更深更狠 / clamp ✓`);
 }
 
 // ============================================================

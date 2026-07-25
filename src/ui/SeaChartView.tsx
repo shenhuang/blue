@@ -11,21 +11,13 @@ import { poiHarvestMaterials } from '@/engine/poiMaterials';
 import { MaterialIcon } from './materialIcons';
 import { toPort } from '@/engine/transitions';
 import {
-  getHomeLighthouse,
   getOutposts,
   outpostStage,
-  nextOutpostStage,
-  canAdvanceOutpost,
-  advanceOutpost,
-  devAdvanceOutpost,
-  devRevealOutpost,
   devUnlockChapterRegion,
   isChapterOutpost,
   isOutpostDiscovered,
-  outpostUnlocked,
   revealRadius,
   OUTPOST_MAX_STAGE,
-  OUTPOST_USABLE_STAGE,
 } from '@/engine/lighthouses';
 import { getZone } from '@/engine/zones';
 import { getUpgradeBonuses } from '@/engine/upgrades';
@@ -37,13 +29,13 @@ import { lunarPhaseLabel, dayWithinPhase } from '@/engine/lunar';
 import { MoonDisc } from './MoonDisc';
 import { LighthouseBuildPanel } from './LighthouseBuildPanel';
 import { ChartViewport, type ChartContentBox, type ChartHitTarget } from './ChartViewport';
-import { HOME_LIGHTHOUSE_ID } from '@/engine/state';
 import { regionForOwner, flagGatedRegions } from '@/engine/regions';
 import { DEV_TOOLS } from './devMode';
 import { ItemCell } from './ItemCell';
 
-/** 地图节点弹窗选择态：点击前哨 → 建造/能源/设施/章节蛙跳。（家灯塔 + 已点亮前哨灯塔点击直接开灯塔设施面板·灯塔/蛙跳重构 step ③） */
-type MapPopup = { kind: 'home' } | { kind: 'outpost'; id: string };
+// 地图节点点击＝**直接开建造界面**（作者 2026-07-25：「置位源就是那个灯塔中心，点了以后进入建造界面」）。
+// 旧的两层交互（标记 → popup → 「建造」/「设施升级」按钮 → 面板）已删：MapPopup / HomePopup / OutpostPopup
+// 三件套连同 mapPopup 状态一起去掉，未点亮前哨的阶段建造 + dev 按钮全部迁进 LighthouseBuildPanel。
 
 interface Props {
   state: GameState;
@@ -298,9 +290,6 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
   const stepCarry = (itemId: string, delta: number, max: number) =>
     setCarry((c) => ({ ...c, [itemId]: Math.max(0, Math.min(max, (c[itemId] ?? 0) + delta)) }));
 
-  // 地图节点弹窗（点灯塔/前哨标记时显示；设了则压住 ChartInfo）
-  const [mapPopup, setMapPopup] = useState<MapPopup | null>(null);
-
   // 测绘扫描持久态（Step 3·§10 C3）：
   //   sweepActive = 当前 chartSig 与上次扫描记录不同 → 播扫描动画。
   //   第一次打开图 / 灯塔/设施变动 / 新回合 → sweepActive=true；动画播过后写回 profile 不再重播。
@@ -390,18 +379,14 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
     onStateChange(toPort(state));
   }
 
-  // 地图标记选中/弹窗逻辑抽成具名函数（灯塔/前哨/POI 各一条）：下面 JSX 按钮的键盘 onClick 与
+  // 地图标记点击逻辑抽成具名函数（灯塔/前哨/POI 各一条）：下面 JSX 按钮的键盘 onClick 与
   // hitTargets 的指针"容器拦截+最近距离"分发共用同一份状态更新，不分叉出两套逻辑（见 ChartViewport::endDrag）。
-  function selectLighthousePopup(popup: MapPopup, wasActive: boolean) {
+  /** 点灯塔中心（家 / 已点亮前哨）或未点亮前哨标记 → 直接进该灯塔的建造界面（2026-07-25·无中间 popup）。 */
+  function openBuildPanel(lighthouseId: string) {
     setSelectedId(''); // 关 POI 信息
-    setMapPopup(wasActive ? null : popup);
-  }
-  function selectOutpostPopup(outpostId: string, wasActive: boolean) {
-    setSelectedId(''); // 关 POI 信息
-    setMapPopup(wasActive ? null : { kind: 'outpost', id: outpostId });
+    setBuildFocusId(lighthouseId);
   }
   function selectPoiMarker(poiId: string) {
-    setMapPopup(null);
     setSelectedId(poiId);
   }
 
@@ -413,21 +398,13 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
     const out: ChartHitTarget[] = [];
     for (const lh of state.profile.lighthouses) {
       if (!regionForOwner(lh.id)) continue;
-      const isHome = lh.id === HOME_LIGHTHOUSE_ID;
-      const outpostId = getOutposts().find((o) => o.result.id === lh.id)?.id;
-      const popupTarget: MapPopup = isHome
-        ? { kind: 'home' }
-        : outpostId ? { kind: 'outpost', id: outpostId } : { kind: 'home' };
-      const isActive = mapPopup?.kind === popupTarget.kind &&
-        (popupTarget.kind === 'home' || ('id' in popupTarget && 'id' in (mapPopup ?? {}) && (mapPopup as { id: string }).id === popupTarget.id));
-      out.push({ id: `lh-${lh.id}`, x: lh.mapX, y: lh.mapY, onSelect: () => selectLighthousePopup(popupTarget, isActive) });
+      out.push({ id: `lh-${lh.id}`, x: lh.mapX, y: lh.mapY, onSelect: () => openBuildPanel(lh.id) });
     }
     for (const o of getOutposts()) {
       if (!regionForOwner(o.result.id)) continue;
       if (state.profile.lighthouses.some((l) => l.id === o.result.id)) continue;
       if (!isOutpostDiscovered(state.profile, o.id)) continue;
-      const isActive = mapPopup?.kind === 'outpost' && (mapPopup as { id: string }).id === o.id;
-      out.push({ id: `outpost-${o.id}`, x: o.result.mapX, y: o.result.mapY, onSelect: () => selectOutpostPopup(o.id, isActive) });
+      out.push({ id: `outpost-${o.id}`, x: o.result.mapX, y: o.result.mapY, onSelect: () => openBuildPanel(o.result.id) });
     }
     for (const poi of chart.pois) {
       const { x, y } = poiPos(poi);
@@ -435,7 +412,7 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
     }
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.profile.lighthouses, state.profile.flags, mapPopup, chart.pois]);
+  }, [state.profile.lighthouses, state.profile.flags, chart.pois]);
 
   return (
     <div className="port sea-chart">
@@ -496,15 +473,19 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
         </div>
       )}
 
-      {chart.pois.length === 0 ? (
-        // 教学前海图本就空（潜点全压在 flag.tutorial_complete 后）——别让先点海图的玩家以为卡住：
-        // 指回 Aldo（首潜唯一入口·playtest 报告 ②）。教学后仍空属边缘态，保留原提示。
+      {/* 零可去点提示（教学前海图本就空——潜点全压在 flag.tutorial_complete 后；别让先点海图的玩家以为卡住，
+          指回 Aldo·首潜唯一入口·playtest 报告 ②）。
+          ⚠ 2026-07-25：它从「**取代**整张图」改成「**叠在图上方**的一行提示」——原来 chart.pois.length===0
+          就走空态分支，于是 #300 白板后（可达 POI 恰好为 0）连灯塔/前哨标记一起被吞掉，而建造入口正是点那些
+          标记（作者：「点灯塔中心就进建造界面」）。地图本体只在**连一个可点标记都没有**时才不渲染。 */}
+      {chart.pois.length === 0 && (
         <p className="dim chart-empty">
           {state.profile.flags.has('flag.tutorial_complete')
             ? '海图上还没有你能去的点。先完成资格潜水。'
             : '海图还是空的——先去长椅那头找 Aldo（守灯人）谈谈，他会带你出第一趟资格潜水。'}
         </p>
-      ) : (
+      )}
+      {hitTargets.length > 0 && (
         <div className="chart-2d">
           <ChartViewport contentBox={contentBox} minSpan={MIN_VIEW_SPAN} fitKey={chartSig} hitTargets={hitTargets}>
             <div className="chart-coast" aria-hidden="true" />
@@ -517,14 +498,7 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
               // 只渲染本图配置了区域的灯塔（家 + 已点亮的章节前哨）；半径随前哨衰减收缩（Phase 2b）。
               const region = regionForOwner(lh.id)!;
               const r = revealRadius(lh);
-              const isHome = lh.id === HOME_LIGHTHOUSE_ID;
-              // 家灯塔 → popup 蛙跳列表；前哨灯塔（点亮的前哨）→ popup 建造/维护面板。
-              const outpostId = getOutposts().find((o) => o.result.id === lh.id)?.id;
-              const popupTarget: MapPopup = isHome
-                ? { kind: 'home' }
-                : outpostId ? { kind: 'outpost', id: outpostId } : { kind: 'home' };
-              const isActive = mapPopup?.kind === popupTarget.kind &&
-                (popupTarget.kind === 'home' || ('id' in popupTarget && 'id' in (mapPopup ?? {}) && (mapPopup as { id: string }).id === popupTarget.id));
+              const isActive = buildFocusId === lh.id;
               return (
                 <div key={`lh-${lh.id}`}>
                   {/* 每哨站测绘扫描（作者 2026-06-14）：只有该灯塔的点亮 POI 集变了（解锁/潮汐）才扫它，不全图一起扫。 */}
@@ -550,14 +524,13 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
                       height: `${r * 2 * 100}%`,
                     }}
                   />
-                  {/* 灯塔标记：可点击，弹出 popup（家灯塔=蛙跳选 band；前哨=建造/维护/蛙跳）。 */}
+                  {/* 灯塔标记：点它＝直接进这座灯塔的建造界面（2026-07-25·家/前哨一致·无中间 popup）。 */}
                   <button
                     type="button"
                     className={`chart-lighthouse chart-lighthouse-btn${isActive ? ' sel' : ''}`}
                     aria-label={`灯塔：${lh.name}`}
                     style={{ left: `${lh.mapX * 100}%`, top: `${lh.mapY * 100}%` }}
-                    // 灯塔/蛙跳重构 step ③：点灯塔节点（家/前哨）→ 弹 popup·里面有「灯塔设施」入口（家＝HomePopup·前哨＝OutpostPopup·交互一致）。
-                    onClick={() => selectLighthousePopup(popupTarget, isActive)}
+                    onClick={() => openBuildPanel(lh.id)}
                   >
                     <span className="chart-light-dot" />
                     <span className="chart-light-name">{lh.name}</span>
@@ -593,13 +566,11 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
               return isOutpostDiscovered(state.profile, o.id);
             }).map((o) => {
               const stage = outpostStage(state.profile, o.id);
-              const unlocked = outpostUnlocked(state.profile, o.id);
-              const chapter = isChapterOutpost(o);
-              const isActive = mapPopup?.kind === 'outpost' && (mapPopup as { id: string }).id === o.id;
+              const isActive = buildFocusId === o.result.id;
+              // 'locked' 样式随解锁门一起去掉（2026-07-25）：前哨不再有「暗·待解锁」态——点它就能动工（缺料由建造界面说）。
               const cls = [
                 'chart-map-outpost',
                 stage > 0 ? 'building' : 'unbuilt',
-                chapter && !unlocked ? 'locked' : '',
                 isActive ? 'sel' : '',
               ].filter(Boolean).join(' ');
               return (
@@ -608,8 +579,8 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
                   type="button"
                   className={cls}
                   style={{ left: `${o.result.mapX * 100}%`, top: `${o.result.mapY * 100}%` }}
-                  aria-label={`前哨：${o.name}${stage > 0 ? `（修建中 ${stage}/${OUTPOST_MAX_STAGE}）` : chapter && !unlocked ? '（暗·待解锁）' : '（未动工）'}`}
-                  onClick={() => selectOutpostPopup(o.id, isActive)}
+                  aria-label={`前哨：${o.name}${stage > 0 ? `（修建中 ${stage}/${OUTPOST_MAX_STAGE}）` : '（未动工）'}`}
+                  onClick={() => openBuildPanel(o.result.id)}
                 >
                   <span className="chart-outpost-dot" />
                   <span className="chart-outpost-label">{o.name}</span>
@@ -689,23 +660,9 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
             </span>
           </div>
 
-          {/* popup（点灯塔/前哨标记）或 POI 详情（点 POI），二者互斥。
+          {/* POI 详情（点 POI）。灯塔/前哨标记不再弹 popup——直接整页换成建造界面（见 buildFocusId 早退）。
               行前装包已移入 ChartInfo departStep='pack' 步骤（#140·就地分步向导）。 */}
-          {mapPopup ? (
-            mapPopup.kind === 'home' ? (
-              <HomePopup
-                state={state}
-                onOpenFacilities={(id) => { setMapPopup(null); setBuildFocusId(id); }}
-              />
-            ) : (
-              <OutpostPopup
-                outpostId={(mapPopup as { kind: 'outpost'; id: string }).id}
-                state={state}
-                onStateChange={onStateChange}
-                onOpenFacilities={(id) => { setMapPopup(null); setBuildFocusId(id); }}
-              />
-            )
-          ) : selected ? (
+          {selected ? (
             <ChartInfo
               poi={selected}
               state={state}
@@ -974,138 +931,6 @@ export function ChartInfo({
         ) : (
           <button className="btn small" disabled title={blockReason ?? undefined}>
             {blockReason ?? '去不了'}
-          </button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-// ============================================================
-// 地图节点 popup 组件（Step 4/6）
-// ============================================================
-
-/**
- * 家灯塔 popup（灯塔/蛙跳重构 step ③）：点家灯塔 → 弹此 popup·里面「灯塔设施」入口开建造面板（与前哨同款交互·一致）。
- * 家灯塔无建造阶段/无蛙跳（深脊柱走升级派生的深入 POI）——只一个设施入口。
- */
-function HomePopup({
-  state,
-  onOpenFacilities,
-}: {
-  state: GameState;
-  onOpenFacilities: (lighthouseId: string) => void;
-}) {
-  const home = getHomeLighthouse(state.profile);
-  if (!home) return null;
-  return (
-    <div className="chart-popup chart-popup-outpost">
-      <div className="chart-popup-head">
-        <span className="chart-popup-title">{home.name}</span>
-        <span className="dim chart-popup-status">家灯塔</span>
-      </div>
-      <div className="chart-outpost-actions">
-        <button className="btn small chart-outpost-facilities" onClick={() => onOpenFacilities(home.id)}>
-          设施升级
-        </button>
-      </div>
-    </div>
-  );
-}
-
-/**
- * 前哨 popup（Step 4/5·灯塔/蛙跳重构 step ③）：点击海图上前哨标记（未点亮 / 半亮 / 点亮的前哨灯塔）弹出，
- * 包含建造/能源 + 章节蛙跳（仅章节前哨）+「灯塔设施」入口（点亮节点）+ dev 按钮。
- * 深脊柱前哨不再出蛙跳——改走升级（探深）派生的深入 POI（HomeDivePopup 旧深脊柱蛙跳列表已删·step ③）。
- */
-export function OutpostPopup({
-  outpostId,
-  state,
-  onStateChange,
-  onOpenFacilities,
-}: {
-  outpostId: string;
-  state: GameState;
-  onStateChange: (s: GameState) => void;
-  /** 打开该前哨灯塔的设施面板（灯塔/蛙跳重构 step ③·点亮节点的「设施升级」入口）。可选＝SSR/测试可不传。 */
-  onOpenFacilities?: (lighthouseId: string) => void;
-}) {
-  const o = getOutposts().find((x) => x.id === outpostId);
-  if (!o) return null;
-
-  const stage = outpostStage(state.profile, o.id);
-  const lit = stage >= OUTPOST_MAX_STAGE;
-  const usable = stage >= OUTPOST_USABLE_STAGE;
-  const next = nextOutpostStage(state.profile, o.id);
-  const canBuild = canAdvanceOutpost(state.profile, o.id);
-  const chapter = isChapterOutpost(o);
-  const unlocked = outpostUnlocked(state.profile, o.id);
-
-  const status =
-    chapter && !unlocked
-      ? '隐约可见 · 还没路'
-      : lit
-        ? '灯亮着'
-        : stage === 0
-          ? '未动工'
-          : `修建中 ${stage}/${OUTPOST_MAX_STAGE}${usable ? ' · 已可用' : ''}`;
-
-  return (
-    <div className="chart-popup chart-popup-outpost">
-      <div className="chart-popup-head">
-        <span className="chart-popup-title">{o.name}</span>
-        <span className="dim chart-popup-status">{status}</span>
-      </div>
-
-      {chapter && !unlocked && (
-        <p className="dim chart-popup-locked">
-          这片还没探到——走到附近，它才会亮起来、能动工。
-        </p>
-      )}
-
-      <div className="chart-outpost-actions">
-        {next && unlocked && (
-          <button
-            className="btn small chart-outpost-build"
-            disabled={!canBuild}
-            onClick={() => onStateChange(advanceOutpost(state, o.id))}
-          >
-            {next.label}
-          </button>
-        )}
-        {/* 章节前哨蛙跳已删（作者 2026-06-14·#6）：章节 band 也改走升级/剧情派生的深入 POI（与深脊柱一致）。 */}
-        {/* 灯塔设施入口（灯塔/蛙跳重构 step ③：点亮节点 → 开该灯塔设施面板·建探深等）。 */}
-        {lit && onOpenFacilities && (
-          <button
-            className="btn small chart-outpost-facilities"
-            onClick={() => onOpenFacilities(o.result.id)}
-          >
-            设施升级
-          </button>
-        )}
-        {/* dev 家族（#110）：免料推进 / 一键解锁本区 / 发现未发现前哨（Step 5）。 */}
-        {DEV_TOOLS && !lit && (
-          <button
-            className="btn small chart-outpost-dev"
-            onClick={() => onStateChange(devAdvanceOutpost(state, o.id))}
-          >
-            测试推进（dev）
-          </button>
-        )}
-        {DEV_TOOLS && chapter && !lit && (
-          <button
-            className="btn small chart-outpost-dev"
-            onClick={() => onStateChange(devUnlockChapterRegion(state, o.id))}
-          >
-            解锁本区（dev）
-          </button>
-        )}
-        {DEV_TOOLS && !isOutpostDiscovered(state.profile, o.id) && (
-          <button
-            className="btn small chart-outpost-dev"
-            onClick={() => onStateChange(devRevealOutpost(state, o.id))}
-          >
-            让它现身（dev）
           </button>
         )}
       </div>

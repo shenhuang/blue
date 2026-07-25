@@ -109,7 +109,7 @@ export function generateAcephalumMap(opts: GenOpts, baseD0: number, baseD1: numb
   const { zone, rng = Math.random } = opts;
   const d0 = baseD0;
   const d1 = baseD1;
-  const tag: ZoneTag = opts.bandTags?.[0] ?? 'cave';
+  const tag: ZoneTag = 'cave';
 
   // —— 1. 撒点脊柱：真 2D 坐标 + Gabriel∪MST 邻近图（洞型谱不参与·本洞形状由瓶颈结构决定·传 k=1）——
   const { pts, adj, entrance } = buildScatterGraph({

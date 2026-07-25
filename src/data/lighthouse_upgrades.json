@@ -362,7 +362,7 @@
       "result": {
         "id": "lighthouse.ch1_trench_outpost",
         "name": "海沟前哨",
-        "mapX": 1.065,
+        "mapX": 0.95,
         "mapY": 0.563,
         "level": 1,
         "region": "blue_caves"

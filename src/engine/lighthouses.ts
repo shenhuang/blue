@@ -30,15 +30,18 @@ import { appendLog, removeFromInventory, addToInventory, enqueuePickup, HOME_LIG
 import { materialShortfall, describeUpgradeCost, getUpgradeBonuses } from './upgrades';
 import { ch1AnchorFlag, TUTORIAL_COMPLETE_FLAG, type Ch1Anchor } from './story';
 import { regionRadius } from './regions';
+import { depthTracks } from './depthTiers';
 
 const file = lighthouseData as unknown as LighthouseUpgradesFile;
-// 设施轨：lighthouse_upgrades.json 手写轨（船坞/能源…）。深度柱派生的「低频声呐」probe 轨已删
-// （2026-07-12 随机内容层拆除·深度门经济待重做·见 TODO）。
-const TRACKS: LighthouseTrack[] = [...file.tracks];
+// 设施轨 = lighthouse_upgrades.json 手写轨（船坞/充电/制氧）+ **深度上限派生轨**（「低频声呐」·
+// engine/depthTiers.ts 从 data/depth_tiers.json 派生·onlyLighthouse 分流·2026-07-25 重做深度门）。
+// 合并在此一处 ⇒ canBuildAt(needsPrev 连建) / buildAtLighthouse / getBuiltLevelInTrack / 建造 UI 全部零改。
+// （旧深度柱 probe 轨随 #294 删过一次；新轨形状与它同构、但深度语义从「窗口」换成「累进上限」。）
+const TRACKS: LighthouseTrack[] = [...file.tracks, ...depthTracks()];
 
 /**
  * 某座灯塔所属主线 beat 的 flag（dev 一键解锁本区用）——re-home 后从 chart_pois story anchor 的 owner 派生
- * （替代旧 columnBeatFlagForLighthouse·单一来源 depth_columns.storyTier·2026-07-12 深度柱删后改此）。
+ * （替代旧 columnBeatFlagForLighthouse·2026-07-12 深度柱删后改此）。
  * 无对应 story anchor → undefined。纯读 JSON leaf·无依赖环。
  */
 function storyBeatFlagForLighthouse(lighthouseId: string): string | undefined {
@@ -453,7 +456,7 @@ export function restoreLighthouse(state: GameState, ruinId: string): GameState {
 // 复用灯塔网（点亮即 push 一座 Lighthouse、沿用 Phase C reveal/reach），但建造是**多阶段、跨 run 持久**：
 // 进度＝profile.flags 的阶段标记（outpostStageFlag），半亮扛过死亡、**不动存档形状**（作者 2026-06-04 未发布不迁移）。
 // 半亮（≥ OUTPOST_USABLE_STAGE）＝中间阶段已给部分收益（如 mimic「无灯之光」诱饵的软门控触发·chart.ts shouldLureMimic）。
-// #131 后老蛙跳已删——前哨建满 promote 成灯塔后，深入下潜走该灯塔的深度柱（depth_columns.json），不再由前哨直接起跳。
+// #131 后老蛙跳已删——前哨建满 promote 成灯塔后，能去多深由该灯塔的**深度上限阶梯**决定（data/depth_tiers.json·2026-07-25），不再由前哨直接起跳。
 
 /** 前哨建造的总阶段数（点亮）。OutpostDef.stages 长度应等于此。 */
 export const OUTPOST_MAX_STAGE = 3;
@@ -485,31 +488,22 @@ export function isOutpostLit(profile: PlayerProfile, outpostId: string): boolean
   return outpostStage(profile, outpostId) >= OUTPOST_MAX_STAGE;
 }
 
-// ── 章节哨站（章节哨站批·#118 §10 2026-06-12）──────────────────────────────
-// 章节前哨＝OutpostDef.requiresAnchor/requiresFlag 已设的前哨（坐标落一章锚点②③④三区）。解锁门约定：
-//   解锁门：对应锚点节拍（ch1AnchorFlag）置位前为「暗」（已知但不可建），置位后转「可建」。
-// （#131 后老蛙跳已删——前哨建满 promote 成灯塔后，深入下潜走该灯塔的深度柱·见 depth_columns.json。）
+// ── 章节哨站（章节哨站批·#118 §10 2026-06-12·**解锁门已于 2026-07-25 拆除**）──────────────
+// 章节前哨＝OutpostDef.requiresAnchor/requiresFlag 已设的前哨（坐标落一章锚点②③④三区）。
+//
+// ⚠ **旧「解锁门」（outpostUnlocked：锚点 flag 未置位＝暗·不可建）已删（2026-07-25 深度上限重做·quirk #281）**：
+// 作者拍「置位源就是那个灯塔中心，点了以后进入建造界面」——建造入口＝海图上点前哨标记直接开建造面板，
+// 不再挂任何剧情 flag。那四个 anchor flag 随 #300 白板后**没有任何 setter** ⇒ 门恒关 ⇒ 四座前哨在正常
+// 游玩下一座都建不起来（`check-mainline-reachable` 当时已在打黄警）。拆门后建造门只剩**材料＋金币**。
+// `requiresAnchor` / `requiresFlag` 字段**保留**，语义降级为：① 章节前哨标记（isChapterOutpost）；
+// ② dev 一键解锁本区时要顺手补的上游 beat flag（Aldo/Mira 对话的 visibleIf 仍读它们）。
+// **别看见这两个字段就以为还有建造门**——`grep outpostUnlocked` 已无此函数（这正是它被删掉而不是留成
+// 恒 true 的原因：留个恒真的门＝下个 session 必被误读）。
 // flag 字符串单一来源在 story.ts（quirk #118）——这里只读 ch1AnchorFlag 的输出、不手拼 'story.*'。
 
 /** 是否章节前哨（requiresAnchor 或 requiresFlag 已设）。深脊柱前哨两者皆缺省 → false，行为逐字节不变。 */
 export function isChapterOutpost(def: OutpostDef): boolean {
   return def.requiresAnchor !== undefined || def.requiresFlag !== undefined;
-}
-
-/**
- * 章节哨站是否已**解锁**（解锁门，章节哨站批）：
- *   - 非章节前哨（无 requiresAnchor）→ 恒 true（深脊柱不带门，软门控由料/装备决定）。
- *   - 章节前哨 → 对应一章锚点节拍 flag 已置位才解锁（建造门开）；未置位＝海图上「暗」（已知不可建）。
- * 锚点 flag 只由锚点事件 setProfileFlags 置位（quirk #118）；这里纯读。
- */
-export function outpostUnlocked(profile: PlayerProfile, outpostId: string): boolean {
-  const def = OUTPOST_INDEX.get(outpostId);
-  if (!def) return true;
-  if (def.requiresAnchor !== undefined) {
-    return profile.flags.has(ch1AnchorFlag(def.requiresAnchor as Ch1Anchor));
-  }
-  if (def.requiresFlag !== undefined) return profile.flags.has(def.requiresFlag); // 非锚点章节门（海沟·剧情节拍待接）
-  return true;
 }
 
 /**
@@ -529,14 +523,7 @@ export function advanceOutpost(state: GameState, outpostId: string): GameState {
   if (cur >= def.stages.length) {
     return appendLog(state, { tone: 'system', text: `「${def.name}」已经点亮了。` });
   }
-  // 章节哨站解锁门（章节哨站批）：对应一章锚点节拍未到 → 还不能动工（海图上「暗」）。
-  // 深脊柱前哨无门、outpostUnlocked 恒 true，逐字节不变。
-  if (!outpostUnlocked(state.profile, outpostId)) {
-    return appendLog(state, {
-      tone: 'system',
-      text: `「${def.name}」还动不了——你得先在这片海里走到那一步，它才会在海图上亮起来。`,
-    });
-  }
+  // （旧章节哨站解锁门已删·2026-07-25：建造门只剩材料＋金币·见上方 isChapterOutpost 档头。）
   const stageDef = def.stages[cur]; // 下一阶段（cur 是 0-based 已建数 = 下一阶段索引）
   const shortfall = materialShortfall(state.profile, stageDef.cost);
   if (shortfall.length > 0 || state.profile.bankedGold < stageDef.cost.gold) {
@@ -597,7 +584,7 @@ export function nextOutpostStage(
 
 /** 前哨下一阶段是否建得起（材料＋金币够、未点亮）。UI disable 建造按钮用，校验逻辑与 advanceOutpost 一致。 */
 export function canAdvanceOutpost(profile: PlayerProfile, outpostId: string): boolean {
-  if (!outpostUnlocked(profile, outpostId)) return false; // 章节哨站：锚点未到＝暗，不可建
+  // （解锁门已删·2026-07-25：只剩材料＋金币·见 isChapterOutpost 档头。）
   const stageDef = nextOutpostStage(profile, outpostId);
   if (!stageDef) return false; // 已点亮 / 未知
   if (materialShortfall(profile, stageDef.cost).length > 0) return false;
@@ -634,7 +621,7 @@ export function devAdvanceOutpost(state: GameState, outpostId: string): GameStat
  * 像 demo 那样不走剧情节拍、不收材料，直接把这一区开出来——
  *   ① 置 `flag.tutorial_complete`（海图本身的门）+ **上游解锁门** flag（requiresFlag·链式＝上一区 beat·#198·
  *      或旧式 requiresAnchor 本区锚点）；
- *   ② 置**本区自身 beat** flag（从深度柱 beatFlag 单一源·columnBeatFlagForLighthouse）——让本区 beat-gated 的
+ *   ② 置**本区自身 beat** flag（从 chart_pois story anchor 派生·storyBeatFlagForLighthouse）——让本区 beat-gated 的
  *      潜点/内容记为已达可测。**尤其 chainTail 柱（vent）的 anchor.vent 不是任何前哨的 requiresFlag**（没有下游区
  *      借它当门），漏了这步「dev 解锁全部」也补不上它、该柱 beat-gated 的深层内容永不现（#217·守门 playthrough-outpost §7d′）；
  *   ③ 把前哨直接点亮（建满 = devAdvanceOutpost 连推到 OUTPOST_MAX_STAGE）。
@@ -650,7 +637,7 @@ export function devUnlockChapterRegion(state: GameState, outpostId: string): Gam
     // ① 上游解锁门（requiresFlag 链式＝上一区 beat·#198·或旧式 requiresAnchor 本区锚点）。
     if (def.requiresAnchor !== undefined) flags.add(ch1AnchorFlag(def.requiresAnchor as Ch1Anchor));
     if (def.requiresFlag !== undefined) flags.add(def.requiresFlag);
-    // ② 本区**自身** beat（深度柱 beatFlag 单一源）——requiresFlag 是上游门、不是本区 beat，故须单独补；
+    // ② 本区**自身** beat（chart_pois story anchor 派生）——requiresFlag 是上游标记、不是本区 beat，故须单独补；
     //    chainTail 柱（vent）的 beat 不是任何前哨的 requiresFlag，只能从这里置（#217）。
     const ownBeat = storyBeatFlagForLighthouse(def.result.id);
     if (ownBeat !== undefined) flags.add(ownBeat);
@@ -670,17 +657,18 @@ export function devUnlockChapterRegion(state: GameState, outpostId: string): Gam
 
 /**
  * 前哨是否在海图上「已发现」（可渲染地图标记·区域揭示 §10）：
- *   - 章节前哨（requiresAnchor 设）：恒 true（日志/剧情已知位置，哪怕还没解锁建造）；
- *   - 非章节前哨：已建过任一阶 OR 被 devRevealOutpost 显式发现（profile.outpostState[id].discovered）；
- *   - 尚未发现的非章节前哨在海图上不可见——玩家需在下潜中找到它才会出现。
+ *   - **章节前哨：恒 true**（2026-07-25 深度上限重做恢复恒显·quirk #281）——它是海图上的固定地物，
+ *     点它就进建造界面（作者：「置位源就是那个灯塔中心」）。2026-06-14 那版「剧情节拍置 discoveredFlag
+ *     才现身」的发现门在 #300 白板后没有任何 setter ⇒ 四座前哨永久不可见、连建造入口都摸不到，故拆。
+ *   - 非章节前哨：已建过任一阶 OR 被 devRevealOutpost 显式发现（profile.outpostState[id].discovered）
+ *     OR discoveredFlag 已置——「下潜中找到它才出现」这条对**非章节**前哨仍成立（将来的废墟/野哨站）。
  */
 export function isOutpostDiscovered(profile: PlayerProfile, outpostId: string): boolean {
   const def = OUTPOST_INDEX.get(outpostId);
   if (!def) return false;
+  if (isChapterOutpost(def)) return true; // 章节前哨＝海图固定地物·恒显（见档头）
   if (outpostStage(profile, outpostId) > 0) return true; // 动过工 → 必可见
   if (profile.outpostState[outpostId]?.discovered === true) return true; // dev「让它现身」/ 事件显式发现
-  // 章节前哨发现门（作者 2026-06-14·非恒显）：剧情节拍置 discoveredFlag 才在图上现「暗·待解锁」标记。
-  // 缺省 discoveredFlag（St1 剧情未接）→ 非 dev 不显示；dev 用海图顶「解锁大区」直接点亮、或 popup「让它现身」。
   if (def.discoveredFlag !== undefined && profile.flags.has(def.discoveredFlag)) return true;
   return false;
 }

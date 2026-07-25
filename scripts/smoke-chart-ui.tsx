@@ -8,8 +8,7 @@
 // 用 pragma 切回 automatic，与 typecheck（react-jsx·tsconfig.scripts.json）一致，无需 import React。
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createInitialGameState, createNewRun } from '../src/engine/state';
-import { devRevealOutpost } from '../src/engine/lighthouses';
-import { SeaChartView, OutpostPopup, ChartInfo } from '../src/ui/SeaChartView';
+import { SeaChartView, ChartInfo } from '../src/ui/SeaChartView';
 import { PortView } from '../src/ui/PortView';
 import { NodeSelectView } from '../src/ui/NodeSelectView';
 import {
@@ -111,13 +110,15 @@ assert(!htmlA.includes('出海'), 'A: 洞穴内容整删后家区零可去点 �
 // home anchor 可见性（chart-baseline 单一真相·#171）：POST_TUTORIAL_HOME_ANCHORS 现为空数组
 // （唯一存活 anchor poi.anchor.warren 门在 flag.warren_discovered 后面，本状态未置该 flag）。
 assert(POST_TUTORIAL_HOME_ANCHORS.length === 0, 'A: 洞穴内容整删后家区非剧情 anchor 列表应为空');
-// A2. 洞穴内容整删后 chart.pois.length===0 ⇒ SeaChartView 整张地图（含灯塔标记）被 chart-empty 空态提示
-//     取代（SeaChartView.tsx:485 起的既有分支——本就为「教学前」空图设计，这里是「教学后仍空」边缘态触发同一分支）。
-//     这不是渲染 bug：灯塔标记与地图本体一起让位给「海图上还没有你能去的点」提示，符合零可去点的已知状态。
-assert(htmlA.includes('chart-empty'), 'A2: 零可去点 ⇒ 应落 chart-empty 空态分支（非灯塔标记·SeaChartView.tsx:485）');
+// A2. **2026-07-25 翻面**：零可去点的提示从「**取代**整张图」改成「**叠在图上方**一行」。
+//     旧行为下 chart.pois.length===0 会把灯塔/前哨标记连地图一起吞掉，而建造入口正是点那些标记
+//     （作者：「点灯塔中心就进建造界面」）⇒ 白板后（可达 POI 恰好为 0）等于没有入口。
+assert(htmlA.includes('chart-empty'), 'A2: 零可去点仍给提示（保留 playtest ② 的指引）');
 assert(htmlA.includes('海图上还没有你能去的点'), 'A2: 教学后仍空 ⇒ 提示「先完成资格潜水」文案');
-assert(!htmlA.includes('灯塔：旧灯塔'), 'A2: 空态分支不渲染灯塔标记（与 chart.pois.length===0 分支互斥·已知行为）');
-L('  渲染成功：海图标题 + 零可去点(已知)⇒ chart-empty 空态（灯塔标记随之不渲染，非 bug）✓');
+assert(htmlA.includes('chart-2d'), 'A2: 提示不再取代地图本体（翻面点）');
+assert(htmlA.includes('灯塔：旧灯塔'), 'A2: 家灯塔标记恒显（点它＝进建造界面）');
+assert(htmlA.includes('陆坡前哨'), 'A2: 章节前哨标记同样恒显（建造入口）');
+L('  渲染成功：海图标题 + 零可去点提示与地图/灯塔标记并存（提示不再吞图）✓');
 
 // （Section B「教学后 + 家灯塔船坞 → 灯塔礁解锁」已删 —— 白板收口：旧灯塔礁 zone 已删。）
 
@@ -752,38 +753,48 @@ assert(!staticOutpostPanel.includes('水力发电'), 'M3: 水力发电设施已�
 L('  家灯塔船坞轨 + 前哨补给设施轨 outpostOnly 门控（家×/深水前哨○）✓');
 
 // ============================================
-// N. 章节前哨标记（海图） + OutpostPopup 前哨详情面板（区域揭示配置化 SPEC）
-//    深脊柱前哨已整体删除（#131·改数据驱动深度柱·深入 POI 派生）；章节前哨建造面板收编进点击 popup，
-//    故 SSR 不点击 → 面板内容直接渲染 OutpostPopup 验（同 E6 直渲 SonarScanPanel 的隔离思路）。
+// N. 章节前哨标记（海图）+ 建造入口（2026-07-25 整段翻面·quirk #281）
+//    旧断言测的是「发现门控：未发现的章节前哨不在图上」＋「OutpostPopup 弹窗」。两者都已拆：
+//      · 章节前哨**恒显**（它是海图固定地物·点它就进建造界面）；
+//      · popup 层（MapPopup/HomePopup/OutpostPopup）整套删除 → 阶段建造并进 LighthouseBuildPanel。
 // ============================================
-L('\n========== N. 章节前哨标记（发现门控）+ 前哨详情面板 ==========');
-// N1：发现门控（作者 2026-06-14）——教学后章节前哨**未发现**→ 图上不留暗节点（不再恒显）。
+L('\n========== N. 章节前哨标记（恒显）+ 建造入口 ==========');
+// N1：教学后章节前哨恒显——四座全在图上，且不带「暗·待解锁」态（解锁门已拆）。
+//     注意这里**不置任何 POI 发现 flag**：正常游玩下可达 POI 恰好为 0，本断言同时守住「空态不再吞整图」
+//     那条修复（原 chart.pois.length===0 会把灯塔/前哨标记一起吞掉 ⇒ 建造入口摸不到）。
 const htmlN1 = renderToStaticMarkup(
   <SeaChartView state={stateWith(['flag.tutorial_complete'], [])} onStateChange={noop} />,
 );
-assert(!htmlN1.includes('陆坡前哨') && !htmlN1.includes('中层浮标'), 'N1: 未发现的章节前哨不在图上（发现门控·无暗节点）');
-assert(!htmlN1.includes('热液井台') && !htmlN1.includes('海沟前哨'), 'N1: 其余章节前哨未发现→不在图（发现门控·下潜中找到才现身；已配 chart_regions 小圈）');
-// devReveal（或剧情发现门 discoveredFlag）后 → 该章节前哨暗标记现身「暗·待解锁」。
-// 洞穴内容整删（2026-07-12）：额外置 flag.warren_discovered 让 chart.pois.length>0（走渲染分支而非
-// chart-empty 空态）——前哨暗标记与 POI 圈渲染同分支，测试专用、不代表真实玩法已解锁 Warren。
-const n1Revealed = devRevealOutpost(stateWith(['flag.tutorial_complete', 'flag.warren_discovered'], []), 'outpost.ch1_slope');
-const htmlN1b = renderToStaticMarkup(<SeaChartView state={n1Revealed} onStateChange={noop} />);
-assert(htmlN1b.includes('陆坡前哨'), 'N1: devReveal/剧情发现后 → 章节前哨暗标记现身');
-assert(htmlN1b.includes('待解锁'), 'N1: 现身的未解锁章节前哨标为「暗·待解锁」');
-// N2：章节前哨点亮 + 建补给设施 → OutpostPopup 正常渲染。
-// 能源容量门控已删（2026-06-21）：popup 不再显示能源/掉线；衰减更早删（#125）：无衰减级/荒废 UI。
+assert(htmlN1.includes('陆坡前哨') && htmlN1.includes('中层浮标'), 'N1: 章节前哨恒显（陆坡/中层在图上）');
+assert(htmlN1.includes('热液井台') && htmlN1.includes('海沟前哨'), 'N1: 其余章节前哨同样恒显');
+assert(!htmlN1.includes('待解锁'), 'N1: 解锁门已拆 → 不再有「暗·待解锁」态');
+assert(htmlN1.includes('chart-2d'), 'N1: 有可点标记时照常渲染地图（POI 为 0 也不该吞掉整图·见 A2）');
+// N2：点亮前哨 + 建补给设施 → 建造面板（LighthouseBuildPanel）正常渲染该灯塔的轨。
 const N2 = litOutpostState({
   outpostId: 'outpost.ch1_slope',
   resultLh: SLOPE_OUTPOST_LH,
   facilities: ['lighthouse.recharge.lv1', 'lighthouse.oxygen_supply.lv1'],
 });
 const htmlN2 = renderToStaticMarkup(
-  <OutpostPopup outpostId="outpost.ch1_slope" state={N2} onStateChange={noop} />,
+  <LighthouseBuildPanel state={N2} focusLighthouseId={SLOPE_OUTPOST_LH.id} onStateChange={noop} onClose={noop} />,
 );
-assert(htmlN2.includes('陆坡前哨'), 'N2: 点亮前哨 popup 显示前哨名');
-assert(!htmlN2.includes('能源') && !htmlN2.includes('部分设施停转'), 'N2: 能源层已删 → popup 不再显示能源/掉线');
+assert(htmlN2.includes('陆坡前哨'), 'N2: 点亮前哨的建造面板显示前哨名');
+assert(htmlN2.includes('可去 50m'), 'N2: 面板头显示该灯塔当前潜点深度上限（陆坡 50m·新机制 legibility）');
+assert(!htmlN2.includes('能源') && !htmlN2.includes('部分设施停转'), 'N2: 能源层已删 → 不显示能源/掉线');
 assert(!htmlN2.includes('衰减') && !htmlN2.includes('荒废'), 'N2: 衰减已删 → 无衰减级/荒废 UI');
-L('  章节前哨标记（暗·待解锁·未发现不在图）+ 前哨 popup（能源层已删·无能源/掉线/衰减 UI）✓');
+// N3：**未点亮**前哨 → 同一个面板渲染「分阶段建造」段（旧 OutpostPopup 的活儿并进来了）。
+const htmlN3 = renderToStaticMarkup(
+  <LighthouseBuildPanel
+    state={stateWith(['flag.tutorial_complete'], [])}
+    focusLighthouseId={'lighthouse.ch1_midwater_outpost'}
+    onStateChange={noop}
+    onClose={noop}
+  />,
+);
+assert(htmlN3.includes('中层浮标'), 'N3: 未点亮前哨也能进建造面板（阶段建造段）');
+assert(htmlN3.includes('未动工'), 'N3: 显示建造进度（未动工）');
+assert(htmlN3.includes('点亮后可去 50m'), 'N3: 未点亮时预告出厂深度上限');
+L('  章节前哨恒显（无「待解锁」·空态不吞图）+ 已点亮→设施轨 + 未点亮→阶段建造（同一面板）✓');
 
 // （Section O「SeaChartView mimic 无灯之光引诱 + 宏观 tell」随 mimic vertical 于 2026-07-12 删除·整段移除。）
 
@@ -1018,30 +1029,27 @@ assert(rInWater.x === 0 && rInWater.y === 0, 'R7: 已在水里的点零扰动');
 L('  方向无关 · 端点=房心 · blip 永在路由上 · 弧长直取不截断 · 无边回退 · 锚点房恒在 · SDF 投影闸 ✓');
 
 // ============================================
-// S. 章节哨站：OutpostPopup 锁态(暗·待解锁)/点亮(已点亮·无蛙跳·灯塔/蛙跳重构 step ③+作者 06-14)。
-//    章节蛙跳已删——章节 band 改走数据驱动深度柱派生的深入 POI（#131）。SSR 直渲 popup 验（OutpostPopup 已 export）。
+// S. 深度上限轨在建造面板里的呈现（2026-07-25 接替旧「章节哨站 popup 锁态/点亮」一节·popup 层已删）。
+//    这里守的是新机制**玩家侧可读**：低频声呐轨出现在对应灯塔、每级摊开「可去深度 A→B」、
+//    未建到的级别不谎报上限。（判定逻辑本身由 playthrough-depth-tiers 覆盖·此处只验渲染。）
 // ============================================
-L('\n========== S. 章节哨站 popup ==========');
-// 锁态：slope 锚点未到 → OutpostPopup 显示「暗 · 待解锁」+ 解锁提示。
-const sLockState = stateWith(['flag.tutorial_complete'], []);
-const htmlSLock = renderToStaticMarkup(
-  <OutpostPopup outpostId="outpost.ch1_slope" state={sLockState} onStateChange={noop} />,
+L('\n========== S. 深度上限轨（建造面板呈现）==========');
+const MIDWATER_LH = { id: 'lighthouse.ch1_midwater_outpost', name: '中层浮标', mapX: 0.566, mapY: 0.513 };
+const sMidLit = litOutpostState({ outpostId: 'outpost.ch1_midwater', resultLh: MIDWATER_LH });
+const htmlSMid = renderToStaticMarkup(
+  <LighthouseBuildPanel state={sMidLit} focusLighthouseId={MIDWATER_LH.id} onStateChange={noop} onClose={noop} />,
 );
-assert(htmlSLock.includes('隐约可见 · 还没路'), 'S: 锚点未到的章节前哨 popup 显示锁态「隐约可见 · 还没路」');
-assert(htmlSLock.includes('走到附近'), 'S: 锁态给解锁提示');
-// 点亮态：slope 锚点 + 陆坡前哨三阶 → OutpostPopup 显「已点亮」·不再出「从此处下潜」（章节蛙跳已删→深入 POI）。
-const sLitChap = litOutpostState({ outpostId: 'outpost.ch1_slope', resultLh: SLOPE_OUTPOST_LH });
-// 主线柱迁移：陆坡前哨「可建门」翻成上一 beat（reef）flag（story.ch1.anchor.reef）——不再是本区 anchor.slope。
-const sLitChapWithAnchor: GameState = {
-  ...sLitChap,
-  profile: { ...sLitChap.profile, flags: new Set([...sLitChap.profile.flags, 'story.ch1.anchor.reef']) },
-};
-const htmlSLit = renderToStaticMarkup(
-  <OutpostPopup outpostId="outpost.ch1_slope" state={sLitChapWithAnchor} onStateChange={noop} />,
+assert(htmlSMid.includes('低频声呐'), 'S: 中层浮标显示低频声呐（深度上限）轨');
+assert(htmlSMid.includes('可去 50m'), 'S: 未建任何深度升级 → 面板头报出厂上限 50m');
+assert(htmlSMid.includes('可去深度 100m') && htmlSMid.includes('可去深度 300m'), 'S: 各级摊开目标上限（100/300m）');
+assert(htmlSMid.includes('Lv.0 / 3'), 'S: 轨进度 Lv.0 / 3（中层 4 档 ⇒ 3 级）');
+// 家灯塔无深度升级（caps 只有一档）→ 不该出现低频声呐轨（onlyLighthouse 分流）。
+const htmlSHome = renderToStaticMarkup(
+  <LighthouseBuildPanel state={sMidLit} focusLighthouseId={'lighthouse.home'} onStateChange={noop} onClose={noop} />,
 );
-assert(!htmlSLit.includes('从此处下潜'), 'S: 章节前哨蛙跳已删（改深入 POI·作者 06-14）→ popup 不再出「从此处下潜」');
-assert(htmlSLit.includes('灯亮着'), 'S: 点亮态状态显示「灯亮着」');
-L('  章节前哨 popup 锁态(暗·待解锁)/点亮(已点亮·无蛙跳·改深入 POI) ✓');
+assert(htmlSHome.includes('可去 25m'), 'S: 家灯塔面板头报 25m（浅水 on-ramp·恒定）');
+assert(!htmlSHome.includes('低频声呐 Lv.'), 'S: 家灯塔不出深度升级级别（单档灯塔不派生轨）');
+L('  低频声呐轨按灯塔分流 + 逐级「可去深度 A→B」+ 面板头当前上限 ✓');
 
 // ============================================
 // T. LockerView · 剧情/其它/装备归类 + 海图信物详情（#140 续·作者 2026-06-18）

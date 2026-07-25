@@ -1,0 +1,32 @@
+{
+  "_doc": "灯塔深度上限（潜点可达深度门）·单一数据源 —— 2026-07-25 作者定案，取代已删的「深度柱 depth_columns.json」（旧 19 档窗口制随 #294 删·SPEC 已推翻·见 docs/spec/深海回响_深度上限_SPEC.md）。\n\n理念（作者拍）：**灯塔决定你能不能到这个深度（可达 / 信息），氧氮温度决定你到了能待多久（停留）**。两轴分离——灯塔升级买的是「下得去」，不是「待得住」。\n\n读法：caps[i] = 该灯塔在**已建 i 级**深度设施时能开放的潜点入口深度上限（米）。caps[0] = 灯塔建成即有、不需要任何升级；caps[1..] 各对应一级派生升级（engine/depthTiers.ts 派生 lhtrack.depth.* 轨 + lighthouse.depth.*.lv<n> 升级·onlyLighthouse=本灯塔）。caps.length===1 ⇒ 该灯塔不派生任何深度升级（永远只有出厂那一档）。\n\n判定（engine/depthTiers.ts 单点派生·别在别处手写档位）：潜点的**入口深度**（modifier.depthRange[0] ?? zone.depthRange[0]）落进第一个 >= 它的 cap ⇒ 那就是它所属档；已建级 >= 该档 ⇒ lit，== 该档-1 ⇒ dim（诱饵·看得到去不了），更浅 ⇒ hidden。\n\n**深度区间是推荐值不是硬边界**：喂 mapgen 的 zone.depthRange 可以往下溢出（作者 2026-07-25 拍：不设溢出上限，靠氧/氮软限制）。硬规则只有一条——**入口深度决定档位**，「开始位置只能更低不能更高」（入口 52m 的潜点必须解锁 100m 那档才看得见）。\n\n区域最大深度**不另立字段**：一个区的最深＝该区 owner 灯塔的 cap（chart_regions.json 一个深度字段都不加·避免双源）。\n\n数值为作者定案值；造价暂空（作者 2026-07-25：材料系统重做时统一补·见 defer-number-tuning）。守门＝scripts/check-depth-tiers.mjs。",
+  "lighthouses": [
+    {
+      "lighthouseId": "lighthouse.home",
+      "caps": [25],
+      "_note": "家灯塔（旧灯塔）：不做升级——珊瑚区就是浅水 on-ramp（作者 2026-07-25 明确）。"
+    },
+    {
+      "lighthouseId": "lighthouse.ch1_slope_outpost",
+      "caps": [50],
+      "_note": "陆坡前哨：同样不做升级（第二区仍是 on-ramp 带）。"
+    },
+    {
+      "lighthouseId": "lighthouse.ch1_midwater_outpost",
+      "caps": [50, 100, 300, 600],
+      "_ch1MaxTier": 2,
+      "_note": "中层浮标＝Ch1 的主纵深区（Ch1 最多解锁到 2 档＝300m；3 档 600m 留后续章·闸将来靠材料账单·作者 2026-07-25）。"
+    },
+    {
+      "lighthouseId": "lighthouse.ch1_vent_outpost",
+      "caps": [50, 100, 300],
+      "_ch1MaxTier": 1,
+      "_note": "热液井台：Ch1 最多解锁到 1 档＝100m ⇒ 浅而危险。为什么比中层浅——火山喷发把这一带的海床顶高了（作者 2026-07-25）。2 档 300m 与中层 2 档对齐、留后续章。"
+    },
+    {
+      "lighthouseId": "lighthouse.ch1_trench_outpost",
+      "caps": [600],
+      "_note": "海沟前哨：建成即 600m、无升级，但这一档**只挂一个潜点**（科考站电梯入口）——信息范围 vs 可达点分离（守「灯塔＝信息基建」：探得到很深、能去的只有那一点）。更深留后续章。"
+    }
+  ]
+}

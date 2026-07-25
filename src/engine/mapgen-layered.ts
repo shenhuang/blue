@@ -90,7 +90,7 @@ export function generateLayeredMap(opts: GenOpts, baseD0: number, baseD1: number
     // 节点类型：start（entrance）＝event（旧 layer0 规则·兜底 rest）；最深 1–2＝ascent_point；其余走中间 roll。
     const baseKind: NodeKind = isEntrance ? 'event' : isAscent ? 'ascent_point' : middleNodeKind(rng, canFreeAscend);
 
-    const zoneTag: ZoneTag = pickFrom(opts.bandTags ?? tagsForDepth(zone, depthI), rng) ?? 'reef';
+    const zoneTag: ZoneTag = pickFrom(tagsForDepth(zone, depthI), rng) ?? 'reef';
     let kind: NodeKind = baseKind;
     let eventId: string | undefined;
     let features: NodeFeature[] | undefined;
@@ -116,7 +116,7 @@ export function generateLayeredMap(opts: GenOpts, baseD0: number, baseD1: number
         triggeredFakeIds.push(chosen.id); // 同 run 不再选
         // 多事件房间（S1）：偶尔升级成大房间（maxRoomFeatures>1 才进；缺省零额外 rng＝旧图不变）。
         const feats = maybeMultiFeatureRoom(chosen, {
-          zone, depth: depthI, profileFlags, triggeredFakeIds, bandTags: opts.bandTags, poiId: opts.poiId, poiTemplateId: opts.poiTemplateId, rng, maxFeatures: maxRoomFeatures, chanceBonus: roomFeatureChanceBonus,
+          zone, depth: depthI, profileFlags, triggeredFakeIds, poiId: opts.poiId, poiTemplateId: opts.poiTemplateId, rng, maxFeatures: maxRoomFeatures, chanceBonus: roomFeatureChanceBonus,
         });
         if (feats) {
           features = feats;

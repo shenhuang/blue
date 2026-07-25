@@ -205,7 +205,7 @@ export const ALERT_AFTER_TRIGGER = 0;
 /**
  * 一记声呐 ping 的**直接**警觉尖峰（声呐与房间 SPEC §5「每 ping … 抬 alert：点亮水里＝招捕食者」）。
  * 主动发声当场暴露你，区别于点灯/ping 在 tickTurns 里逐回合积累的那份（signature→alertDelta）。
- * 同守浅水免压（× alertDepthFactor，浅水 0）+ 越深越狠（× bandAlertFactor）；摸黑消退阀门不受影响。
+ * 同守浅水免压（× alertDepthFactor，浅水 0）；摸黑消退阀门不受影响。
  */
 export const SONAR_PING_ALERT = 8;
 
@@ -220,9 +220,10 @@ export function alertDepthFactor(run: RunState): number {
 export function alertDelta(run: RunState, turns: number): number {
   if (turns <= 0) return 0;
   const exposure = Math.max(0, signature(run) - SIGNATURE_BASE); // 灯 +6 / 声呐 +3 / 摸黑 0
-  // 深水区 C：band 探测压力倍率只乘暴露增益（不动消退）——更深 band 在深度因子饱和后仍「越深越凶」，
-  // 但摸黑/浅水的净消退不变＝逃生阀门倍率买不断。POI 下潜 / reef_deep → 1（createNewRun 种），逐字节复现旧行为。
-  const gain = exposure * alertDepthFactor(run) * ALERT_GAIN * run.bandAlertFactor;
+  // 深度只乘暴露增益、不动消退＝摸黑/浅水的净消退不被深度买断（逃生阀门恒在）。
+  // （旧 run.bandAlertFactor「深 band 额外倍率」已删·2026-07-25：生产者随 #294 band 系统删后恒 1。
+  //  深度对警觉的唯一轴＝ alertDepthFactor：25m 起线性爬、60m 饱和。）
+  const gain = exposure * alertDepthFactor(run) * ALERT_GAIN;
   return (gain - ALERT_DECAY) * turns;
 }
 
@@ -232,11 +233,11 @@ export function predatorApproaches(run: RunState): boolean {
 }
 
 /**
- * 一记扫描当场抬升的警觉量（pingSonar 调用）：浅水免压（深度因子 0）、深 band 更狠（band 倍率）。
+ * 一记扫描当场抬升的警觉量（pingSonar 调用）：浅水免压（深度因子 0）、越深越狠（深度因子线性）。
  * 与逐回合积累分开——扫描是离散的主动暴露事件，故在动作里直接结算、不依赖之后是否移动。
  */
 export function sonarPingAlertDelta(run: RunState): number {
-  return SONAR_PING_ALERT * alertDepthFactor(run) * run.bandAlertFactor;
+  return SONAR_PING_ALERT * alertDepthFactor(run);
 }
 
 // （旧「威胁定位」琥珀接触 threatContact/ThreatContact/THREAT_CONTACT_ALERT 已删·2026-07-19 #316 作者拍板：

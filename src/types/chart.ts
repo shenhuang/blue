@@ -50,7 +50,7 @@ export interface PoiModifier {
 /**
  * POI 在海图上的揭示态（区域揭示主实装块·三态·§10）：
  *   lit    = 圈内·已发现·可出海（亮）
- *   dim    = 已知但当下去不了（暗：能力门未解 / 天气遮成暗 / 深度柱档未及）——显示但过不去
+ *   dim    = 已知但当下去不了（暗：深度上限未及 / 能力门未解 / 天气遮成暗）——显示但过不去
  *   hidden = 未揭示（圈外 / flags 未满足 / 天气彻底盖住）——不进 chart.pois、不渲染
  * 诚实轴：暗/隐没是天气与能力的真话；anchor 永不被天气藏（进度安全）；mimic 恒 lit（唯一谎点）。
  */
@@ -102,7 +102,7 @@ export interface ChartPoi {
    * 本 POI 是某条主线 beat 时，dive-start.ts::applyStoryOpen 据此把 eventId 作入潜强制开场——beatFlag 未置位时
    * 强制开场；已置位＝回流重访＝普通下潜（只读 flag 不写·quirk #118）。reveal 单一来源＝日志文献坐标
    * （mentor_logbook marksPois 本 POI id ⇒ documentKnowsPoi ⇒ poiRevealState 揭示·没抄到坐标则 hidden）；
-   * reach 无额外门（深度柱 host-built/probe 解锁经济已删·深度门待经济重做·见 TODO）。缺省 ⇒ 普通 POI（零影响）。
+   * reach 门＝owner 灯塔的深度上限（2026-07-25·engine/depthTiers.ts）。缺省 ⇒ 普通 POI（零影响）。
    */
   story?: {
     /** 入潜强制开场的主线节拍事件 id。 */
@@ -124,7 +124,7 @@ export interface ChartPoi {
    * 多口持久洞入口绑定（多口持久洞 SPEC §2.3）：设了 ⇒ 本 POI 是某持久洞的一个**入口**。
    * 下潜走持久洞路径（load-or-generate diveMaps[caveId]·起手 = 解析出的入口节点），而非 zone/band 每潜重生路径。
    * **解耦/数据驱动**：别处再开一个口 = 加一条带 caveEntry 的 POI 绑到现成入口门户，不重生、不改码。
-   * 与 bandId/columnId 路径互斥（dive-start 先判 caveEntry）。
+   * 与普通 zone 路径互斥（dive-start 先判 caveEntry）。
    */
   caveEntry?: {
     /** 目标洞稳定 id（= 持久图 seed·= diveMaps key·命名空间 cave.<短名>）。多口共享同一 caveId ⇒ 落同一张图。 */
@@ -148,7 +148,7 @@ export interface ChartPoi {
    * 开阔持久海域入口绑定（开阔水域持久化 SPEC §2.4）：设了 ⇒ 本 POI 是某持久开阔海域的一个**入口**。
    * 下潜走持久图路径（load-or-generate diveMaps[seaId]·**复用现有 generateDiveMap 层状生成器**首次进生成→冻结·
    * 起手＝图起点），而非 zone 每潜重生路径。与 caveEntry 并列、由 dive-start.ts::getPersistentTarget 一并解析
-   * 成 PersistentTarget（`kind:'openwater'`）。与 caveEntry/bandId 互斥（getPersistentTarget 先判 caveEntry·同既有次序）。
+   * 成 PersistentTarget（`kind:'openwater'`）。与 caveEntry 互斥（getPersistentTarget 先判 caveEntry·同既有次序）。
    *
    * **「开阔＝没有墙的洞穴」**：持久轨（注册表/冻结/overlay/写回/load-or-generate）与洞穴**同一条**；
    * 只是绑定形状按 kind 有别（加法·[[correctness-over-minimal]]）——洞穴入口有多门户 region/depth 绑定 +
@@ -171,7 +171,7 @@ export interface ChartPoi {
    * `poi.roam.<runsCompleted>.<templateId>` 每次出现都变（含 runsCompleted），无法被静态写的事件 `poiId`
    * 匹配；故 generateChart 在构造 roaming POI 时把模板的 `templateId`（数据里稳定）原样带上。
    * dive-start 透传给 buildEventPool（opts.poiTemplateId）做 POI 专属事件匹配——**roaming 内容按 templateId 钉**。
-   * anchor / 深度柱 / mimic POI 不设此字段（缺省 undefined·零影响·它们的 `id` 本就稳定、走 poiId 精确匹配）。
+   * anchor / mimic POI 不设此字段（缺省 undefined·零影响·它们的 `id` 本就稳定、走 poiId 精确匹配）。
    */
   templateId?: string;
   /** 抵达能力门控：需要某全局升级（hasUpgrade）。未满足 → 海图上灰显可见但不能出海。 */

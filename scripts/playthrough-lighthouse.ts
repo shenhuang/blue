@@ -28,6 +28,7 @@ import {
   revealRadius,
 } from '../src/engine/lighthouses';
 import { regionRadius } from '../src/engine/regions';
+import { depthUpgradeId } from '../src/engine/depthTiers';
 import type { GameState, InventoryItem, Lighthouse } from '../src/types';
 import { makeHarness, type PtAssert } from './lib/pt';
 
@@ -86,8 +87,21 @@ assert(
 s = stateWith([{ itemId: 'item.scrap_alloy', qty: 3 }, { itemId: 'item.old_fishing_net', qty: 3 }], 5);
 const aNoGold = canBuildAt(s.profile, homeOf(s), DOCK);
 assert(!aNoGold.ok && aNoGold.reason === 'notEnoughGold' && aNoGold.goldShort === 15, '材料够金币 5<20 → notEnoughGold 差 15');
-s = stateWith([], 9999); // 复位（原 (c) needsPrev 用例已删）
-// （原 (c) 跳级 needsPrev 测试随两级探深轨删除·2026-07-12 移除·现存轨全单级·needsPrev 暂无 fixture。）
+s = stateWith([], 9999); // 复位
+// (c) 跳级 → needsPrev。fixture＝**深度上限派生轨**（2026-07-25 重做后重新有多级轨可用；#294 删深度柱后
+//     这条门控一度无 fixture）。借中层浮标那条（caps 4 档 ⇒ 3 级升级）——引擎不查灯塔放置（同旧 probe 轨口径），
+//     故可以直接拿家灯塔当宿主试跳级：lv2 在 lv1 未建时必须 needsPrev。
+const MIDWATER_LH = 'lighthouse.ch1_midwater_outpost';
+const depthLv1 = depthUpgradeId(MIDWATER_LH, 1);
+const depthLv2 = depthUpgradeId(MIDWATER_LH, 2);
+const aSkip = canBuildAt(s.profile, homeOf(s), depthLv2);
+assert(!aSkip.ok && aSkip.reason === 'needsPrev', '跳级建 lv2（lv1 未建）→ needsPrev');
+const aLv1 = canBuildAt(s.profile, homeOf(s), depthLv1);
+assert(aLv1.ok, 'lv1 造价空（材料重做前占位）→ 直接 ok');
+// 建了 lv1 之后 lv2 才解锁（needsPrev 消失）——同轨连续由 canBuildAt 保证，depthBuiltLevel 据此取最高级。
+const sLv1 = buildAtLighthouse(s, HOME, depthLv1);
+assert(canBuildAt(sLv1.profile, homeOf(sLv1), depthLv2).ok, '建了 lv1 → lv2 可建（needsPrev 解除）');
+s = stateWith([], 9999); // 复位
 // (d) 灯塔 level 不够 → needsLighthouseLevel（构造 level 0 的灯塔试船坞，requiresLighthouseLevel 1）
 const lowLh: Lighthouse = { ...createHomeLighthouse(), level: 0 };
 const aLvl = canBuildAt(stateWith([{ itemId: 'item.scrap_alloy', qty: 9 }, { itemId: 'item.old_fishing_net', qty: 9 }], 9999).profile, lowLh, DOCK);
@@ -98,7 +112,7 @@ assert(!aUnk.ok && aUnk.reason === 'unknown', '未注册升级 → unknown');
 // (f) 材料金币都够 → ok
 s = stateWith([{ itemId: 'item.scrap_alloy', qty: 3 }, { itemId: 'item.old_fishing_net', qty: 3 }], 100);
 assert(canBuildAt(s.profile, homeOf(s), DOCK).ok, '材料+金币都够 → ok');
-L('  alreadyBuilt/needsLighthouseLevel/材料/金币/unknown/ok 六态（needsPrev 暂无两级轨 fixture·已删）✓');
+L('  alreadyBuilt/needsPrev/needsLighthouseLevel/材料/金币/unknown/ok 七态（needsPrev fixture＝深度上限派生轨）✓');
 
 // ============================================
 // 3. buildAtLighthouse 扣材料+金币 + 只写目标灯塔

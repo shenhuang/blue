@@ -40,7 +40,7 @@ export function generateWarrenMap(opts: GenOpts, baseD0: number, baseD1: number)
   const { zone, rng = Math.random } = opts;
   const d0 = baseD0;
   const d1 = baseD1;
-  const tag: ZoneTag = opts.bandTags?.[0] ?? 'cave';
+  const tag: ZoneTag = 'cave';
 
   const adj: Record<string, Set<string>> = {};
   const ensure = (id: string) => (adj[id] ??= new Set<string>());

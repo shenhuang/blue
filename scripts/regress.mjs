@@ -155,7 +155,9 @@ tasks.push({ name: 'check-harness-resolveoption', cmd: ['node', join('scripts', 
 // 敌人库四条门（纯 node·registry 不过期 + 引用完整 + 无孤儿 + 有 baseline，见 scripts/check-enemy-refs.mjs）
 tasks.push({ name: 'check-enemy-refs', cmd: ['node', join('scripts', 'check-enemy-refs.mjs')] });
 
-// check-dive-refs（深度柱/band 引用门）已随深度柱系统删除（2026-07-12 随机内容层拆除）。
+// 灯塔深度上限门（纯 node·caps 严格单调 / lighthouseId 在册 / 派生 id 不撞 / _ch1MaxTier 注解不腐烂
+// + POI owner 归属软警告·2026-07-25 深度门重做·取代随深度柱一起删掉的旧 check-dive-refs·见 scripts/check-depth-tiers.mjs）
+tasks.push({ name: 'check-depth-tiers', cmd: ['node', join('scripts', 'check-depth-tiers.mjs')] });
 
 // 感知门·地标永不带门 门（感知门 SPEC §7·静态 zone.gates schema + 高密度撒门 post 断言地标零门·见 scripts/check-gate-skeleton.mjs）
 // 走 tsx（import engine 生成图）⇒ 沙箱无 esbuild 时自动剔出、留 Mac/nightly（同其它 tsx 行为测）。

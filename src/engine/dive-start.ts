@@ -1,5 +1,5 @@
 // 开潜入口（#106 拆分自 dive.ts）：港口 zone（startDive）/ 海图 POI（startDiveFromPoi），及出海叙事。
-// 下潜路径：caveEntry 持久洞 → 普通 zone（+modifier.depthOffset/depthRange）。深度柱/band 路径已删
+// 下潜路径：caveEntry 持久洞 → 普通 zone（+modifier.depthOffset/depthRange）。旧 band 路径已删
 // （2026-07-12 随机内容层拆除·深度门经济待重做·见 TODO）——主线 beat 走 chart_pois 静态 anchor 的 story 块
 // （applyStoryOpen 入潜强制开场）。
 
@@ -9,7 +9,6 @@ import type {
   ChartPoi,
   NodeGate,
   PlayerProfile,
-  ZoneTag,
   InventoryItem,
   DiveMap,
   PersistentDiveMap,
@@ -114,7 +113,6 @@ export function startDive(
     layerCount?: number;
     /** 剖面曲线 k 钉死（POI 作者拍板洞型时用·缺省走 zone.depthCurveRange 按 seedKey 派生·#114）。 */
     depthCurve?: number;
-    bandTags?: ZoneTag[];
     maxRoomFeatures?: number;
     targetCorpseId?: string;
     /** 洞穴一致性（声呐渲染重做 SPEC §6①·#98）：地点身份串（POI.id / band.id）→ 同地点同图。缺省回退随机。 */
@@ -122,7 +120,7 @@ export function startDive(
     /**
      * roaming 专属内容（roaming POI 内容·2026-06-25）：稳定模板身份（poi.templateId）。透传给 mapgen→buildEventPool
      * 做 roaming 专属事件匹配（实例 run.poiId 每次变·配不上静态事件 poiId·故另走稳定 templateId）。
-     * anchor / 深度柱 / mimic / 教学下潜缺省 undefined ⇒ 零影响（带 poiId 的事件仍只命中 run.poiId 精确匹配）。
+     * anchor / mimic / 教学下潜缺省 undefined ⇒ 零影响（带 poiId 的事件仍只命中 run.poiId 精确匹配）。
      */
     poiTemplateId?: string;
     /**
@@ -187,7 +185,6 @@ export function startDive(
       depthRange: opts?.depthRange,
       layerCount: opts?.layerCount,
       depthCurve: opts?.depthCurve,
-      bandTags: opts?.bandTags,
       maxRoomFeatures: opts?.maxRoomFeatures,
       // 大房间出现率加成（声呐与房间 §6/§8.3 续·升级派生）：只在 maxRoomFeatures>1 的深 band 生效；缺省 0＝旧图不变。
       roomFeatureChanceBonus: state.run.sensorTuning.roomFeatureChanceBonus,

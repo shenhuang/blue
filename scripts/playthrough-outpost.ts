@@ -1,12 +1,11 @@
-// 深水前哨：跨 run 分阶段建造 + 章节哨站解锁门 + 点亮 promote 灯塔（带深度柱）回归。
-// #131 探深「深度柱」重构后：**老「前哨蛙跳出潜点」已删**（startDiveFromOutpost / deepestOutpostLaunch /
-// OutpostDef.bandId / 深脊柱前哨 reef_deep…hadal_deep / isChapterBand / chapterOutpostForBand 全删）。
-// 深入下潜改走每座灯塔的**深度柱**（depth_columns.json·engine/columns.ts）——前哨建满 promote 成灯塔后，
-// 海图上该灯塔的深度柱给出更深潜点。蛙跳相关覆盖整组移除（其下潜路径覆盖归 playthrough-columns）。
+// 深水前哨：跨 run 分阶段建造 + 点亮 promote 灯塔（带深度上限阶梯）回归。
+// **老「前哨蛙跳出潜点」已删**（#131）；**建造门（解锁门/发现门）已于 2026-07-25 整体拆除**（quirk #281）——
+// 建造入口＝海图上点前哨标记直接进建造界面，门只剩材料＋金币。前哨建满 promote 成灯塔后，
+// 能去多深由该灯塔的**深度上限阶梯**决定（data/depth_tiers.json·engine/depthTiers.ts·判定覆盖归 playthrough-depth-tiers）。
 // 本文件主线锚定一座**章节前哨**（陆坡前哨·outpost.ch1_slope），它代表新模型下唯一活着的前哨形态。
 // 覆盖（still-valid·与新模型一致）：
-//   0. OutpostDef 自洽：留存的章节前哨各 3 阶段（= OUTPOST_MAX_STAGE）、requiresFlag 合法（主线柱迁移后四座
-//      章节前哨全用 requiresFlag·三主线前哨=上一 beat flag·链式 build-gate）、result.id 全局唯一、isChapterOutpost 判定。
+//   0. OutpostDef 自洽：留存的章节前哨各 3 阶段（= OUTPOST_MAX_STAGE）、requiresFlag 在册（**已不是门**·
+//      降级成章节标记 + dev 解锁本区要补的上游 beat flag·见 §7）、result.id 全局唯一、isChapterOutpost 判定。
 //   1. advanceOutpost 三阶段推进（按当前阶段扣材料＋金币、置阶段 flag、进度靠 flag 持久）；
 //      点亮（OUTPOST_MAX_STAGE）→ promote：push 一座灯塔到 profile.lighthouses（复用 Phase C reveal）。
 //   2. 不够料 / 已点亮 → no-op（半亮扛过死亡：进度不退）。
@@ -14,9 +13,9 @@
 //   4. 阶段进度 round-trip（flag 持久、不动存档形状·SAVE_VERSION = 5）。
 //   5. 补给设施：充电/制氧建成即全额生效（能源容量门控已删·2026-06-21；衰减/维护更早删·#125）。
 //   6. reveal 半径恒定（衰减删除后既有 reveal 行为不变）：前哨灯塔半径 = 区域配置值（不随 run 收缩）。
-//   7. 章节哨站解锁门（锚点 flag 未置 → canAdvance/advanceOutpost no-op；置位后可建）+ dev 免解三连
-//      + dev 一键解锁本区（devUnlockChapterRegion）+ isOutpostDiscovered 发现门（未动工不可见/devReveal 现身/动工必现·quirk #126）。
-//   8. promote 出的章节前哨灯塔带一根**深度柱**（getColumnForLighthouse·#131 探深下潜入口）。
+//   7. **解锁门与发现门已拆**（2026-07-25·quirk #281·作者「点灯塔中心就进建造界面」）：无任何剧情 flag、料够即可建；
+//      requiresFlag 对可建性零影响（降级成章节标记）；章节前哨在海图恒可见。dev 免料三连 + dev 一键解锁本区仍在。
+//   8. promote 出的前哨灯塔带一条**深度上限阶梯**（depth_tiers.json·出厂档建成即生效）。
 //
 // 跑法： npx tsx scripts/playthrough-outpost.ts
 
@@ -44,10 +43,10 @@ import {
   devRevealOutpost,
   isChapterOutpost,
   isOutpostDiscovered,
-  outpostUnlocked,
   OUTPOST_MAX_STAGE,
   OUTPOST_USABLE_STAGE,
 } from '../src/engine/lighthouses';
+import { depthCapFor, depthCapsFor } from '../src/engine/depthTiers';
 import { ch1AnchorFlag } from '../src/engine/story';
 import { isPoiVisible } from '../src/engine/chart';
 import type { ChartPoi, GameState, InventoryItem } from '../src/types';
@@ -73,7 +72,8 @@ function stateWith(inv: InventoryItem[], gold: number): GameState {
   };
 }
 const hasLh = (s: GameState, id: string) => s.profile.lighthouses.some((l) => l.id === id);
-// 主线前哨带 requiresFlag（上一 beat）→ 测建造前先种该 gate flag（让 outpostUnlocked 为 true·走真路径 advanceOutpost）。
+// 种上 requiresFlag 指的那个 flag——**门已拆后它对可建性零影响**（§7b 正是断言这一点）；保留此工具是为了
+// 让「种了 flag」与「没种 flag」两条路径都被跑到。
 const withGate = (s: GameState): GameState => ({
   ...s,
   profile: { ...s.profile, flags: new Set([...s.profile.flags, GATE_FLAG]) },
@@ -292,31 +292,32 @@ function slopeStock(): GameState {
   );
 }
 
-// 7a 锁态：上一 beat（reef）gate flag 未置 → outpostUnlocked false · canAdvance false · advanceOutpost 不动 stage
+// 7a **解锁门已拆**（2026-07-25·quirk #281）：起手（没有任何剧情 flag）料够即可动工——建造入口＝海图上点
+//    前哨标记直接进建造界面，门只剩材料＋金币。旧断言「锚点 flag 未置＝暗·不可建」整组翻面。
 let sLock = slopeStock();
-assert(!sLock.profile.flags.has(GATE_FLAG), '7a: 起手无上一 beat（reef）gate flag');
-assert(!outpostUnlocked(sLock.profile, OUTPOST), '7a: 暗（未解锁）');
-assert(!canAdvanceOutpost(sLock.profile, OUTPOST), '7a: 锁态不可建（料够也不行）');
+assert(!sLock.profile.flags.has(GATE_FLAG), '7a: 起手无上一 beat（reef）flag（该 flag 全仓无 setter·白板后恒缺）');
+assert(canAdvanceOutpost(sLock.profile, OUTPOST), '7a: 门已拆 → 料够即可建（不再要求任何剧情 flag）');
 const sTryLocked = advanceOutpost(sLock, OUTPOST);
-assert(outpostStage(sTryLocked.profile, OUTPOST) === 0, '7a: 锁态 advanceOutpost 不推进 stage');
-assert(countInInventory(sTryLocked.profile.inventory, 'item.scrap_alloy') === 2, '7a: 锁态不扣料');
-assert(sTryLocked.profile.bankedGold === 400, '7a: 锁态不扣金');
+assert(outpostStage(sTryLocked.profile, OUTPOST) === 1, '7a: 无 flag 也能推进一阶（门已拆）');
+assert(countInInventory(sTryLocked.profile.inventory, 'item.scrap_alloy') === 0, '7a: 正常扣料');
+assert(sTryLocked.profile.bankedGold === 360, '7a: 正常扣金 400→360');
 
-// 7b 置上一 beat（reef）gate flag → 解锁 → 可建（料够）→ 三阶推进点亮
+// 7b requiresFlag 字段仍在册，但**对可建性零影响**（降级成章节标记 + dev 解锁要补的上游 beat·守门防它被当门用回去）
 let sUnlk = withGate(slopeStock());
-assert(outpostUnlocked(sUnlk.profile, OUTPOST), '7b: 上一 beat（reef）gate flag 置位后解锁');
-assert(canAdvanceOutpost(sUnlk.profile, OUTPOST), '7b: 解锁+料够 → 可建');
+assert(
+  canAdvanceOutpost(sUnlk.profile, OUTPOST) === canAdvanceOutpost(sLock.profile, OUTPOST),
+  '7b: 种/不种 requiresFlag 的可建性完全一致（字段不再是门）',
+);
 sUnlk = advanceOutpost(sUnlk, OUTPOST);
-assert(outpostStage(sUnlk.profile, OUTPOST) === 1, '7b: 解锁后能推进');
+assert(outpostStage(sUnlk.profile, OUTPOST) === 1, '7b: 能推进');
 assert(countInInventory(sUnlk.profile.inventory, 'item.scrap_alloy') === 0, '7b: 推进扣料');
 sUnlk = advanceOutpost(sUnlk, OUTPOST);
 sUnlk = advanceOutpost(sUnlk, OUTPOST);
 assert(isOutpostLit(sUnlk.profile, OUTPOST), '7b: 三阶建满点亮');
 assert(hasLh(sUnlk, RESULT_LH), '7b: 点亮 push 陆坡前哨灯塔');
 
-// 7c dev 免解：锁态直接 devAdvanceOutpost → 跳过门+跳过料，置 stage、不扣资源
+// 7c dev 免料：devAdvanceOutpost → 跳过料/金校验，置 stage、不扣资源
 let sDev = slopeStock();
-assert(!outpostUnlocked(sDev.profile, OUTPOST), '7c: dev 前仍是锁态');
 sDev = devAdvanceOutpost(sDev, OUTPOST);
 assert(outpostStage(sDev.profile, OUTPOST) === 1, '7c: dev 免解锁推进一阶');
 assert(countInInventory(sDev.profile.inventory, 'item.scrap_alloy') === 2, '7c: dev 不扣料');
@@ -343,15 +344,25 @@ assert(hasLh(sRegion, RESULT_LH), '7d: dev 解锁本区 push 灯塔');
 //  至 chart_pois 静态 story 锚点·其可达性由 check-mainline-reachable / playthrough-story 守。）
 L('  dev 一键解锁本区：点亮 + 上游门 + tutorial_complete ✓');
 
-// 7e 发现门（作者 2026-06-14·非恒显·见 isOutpostDiscovered 注释）：本前哨未设 discoveredFlag（St1 剧情未接）→
-// 起手既未动工又无 discovered 标记 → 海图上不可见；devRevealOutpost 显式标记后 → 可见；动过工（建过一阶）→ 必可见。
-assert(def!.discoveredFlag === undefined, '7e: 主线章节前哨未设 discoveredFlag（St1 剧情未接·有意留白·quirk #126）');
-assert(!isOutpostDiscovered(createInitialGameState().profile, OUTPOST), '7e: 起手未动工·无 discoveredFlag → 海图不可见');
+// 7e 发现门（2026-07-25 翻面·quirk #281）：**章节前哨恒可见**——它是海图上的固定地物，点它就进建造界面。
+// 旧那版「剧情节拍置 discoveredFlag 才现身」在 #300 白板后没有任何 setter ⇒ 四座前哨永久看不见、连入口都摸不到。
+// discoveredFlag / outpostState.discovered 两条通路对**非章节**前哨仍有效（将来的废墟/野哨站），故引擎里保留。
+assert(def!.discoveredFlag === undefined, '7e: 主线章节前哨不设 discoveredFlag（章节前哨恒显·不吃发现门）');
+assert(isOutpostDiscovered(createInitialGameState().profile, OUTPOST), '7e: 起手即可见（章节前哨恒显·quirk #281）');
 const sReveal = devRevealOutpost(createInitialGameState(), OUTPOST);
-assert(isOutpostDiscovered(sReveal.profile, OUTPOST), '7e: devRevealOutpost 显式标记 → 已发现（海图可见）');
+assert(sReveal === createInitialGameState() || isOutpostDiscovered(sReveal.profile, OUTPOST), '7e: devRevealOutpost 对已可见前哨 no-op（幂等）');
 assert(isOutpostDiscovered(sUnlk.profile, OUTPOST), '7e: 已建过工（§7b 点亮）→ 必可见');
-L('  锁态不可建/不扣料 → 锚点置位解锁建满 → dev 免解三连 → dev 一键解锁本区 → 发现门（未动工不可见/devReveal 现身/动工必现）✓');
+L('  门已拆：无 flag 料够即可建 → requiresFlag 对可建性零影响 → dev 免料三连 → dev 一键解锁本区 → 章节前哨恒可见 ✓');
 
-// （§8「promote 出的章节前哨灯塔带一根深度柱」随深度柱系统删除·2026-07-12 移除·深入下潜入口经济待重做。）
+// ============================================================
+// 8. promote 出的前哨灯塔带一条**深度上限阶梯**（2026-07-25 深度门重做·替代随 #294 删掉的旧「深度柱」§8）
+// ============================================================
+L('\n========== 8. 深度上限阶梯 ==========');
+const slopeCaps = depthCapsFor(RESULT_LH);
+assert(slopeCaps !== undefined, '8: 陆坡前哨灯塔在 depth_tiers.json 有阶梯');
+assert(slopeCaps!.length === 1, '8: 陆坡不做深度升级（只有出厂档·作者 2026-07-25 前两区是浅水 on-ramp）');
+// 出厂档（caps[0]）建成即生效——不需要任何升级。
+assert(depthCapFor(sUnlk.profile, RESULT_LH) === slopeCaps![0], `8: 点亮即得出厂上限 ${slopeCaps![0]}m`);
+L(`  陆坡前哨点亮 → 潜点深度上限 ${slopeCaps![0]}m（无升级档）✓`);
 
 pt.done();
