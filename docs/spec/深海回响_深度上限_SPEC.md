@@ -87,7 +87,9 @@ Ch1 定案：
 
 第 ④ 种是刻意的：不静默把内容锁死，而是由 `check-depth-tiers` 报**警告**（同 `check-mainline-reachable` 对孤儿门 flag 的黄警口径），让缺口在 regress 里可见。
 
-> **当前已知的三条警告**：`poi.anchor.warren`(120m) / `poi.anchor.scarlet_tyrant`(70m) / `poi.anchor.acephalum`(180m) 全部挂 `owner: lighthouse.home`（cap 25m）——它们是 #300 白板后的 boss 占位 anchor，挂 home 只因为当时没有别的灯塔可挂。**待作者定这三个 boss 各自归哪座灯塔**（定了改 owner 即可，门自动转绿）。
+> **当前已知的三条**：`poi.anchor.warren`(120m) / `poi.anchor.scarlet_tyrant`(70m) / `poi.anchor.acephalum`(180m) 全部挂 `owner: lighthouse.home`（cap 25m）——它们是 #300 白板后的 boss 占位 anchor，挂 home 只因为当时没有别的灯塔可挂。**待作者定这三个 boss 各自归哪座灯塔**（定了改 owner 即可）。
+>
+> 这三条已登记进 `check-depth-tiers.mjs` 的 `ACKNOWLEDGED_OWNER_GAPS` 白名单（作者 2026-07-25：「这些我晚点都会做，实在不行你可以暂时关闭对应的警告」），打印成「已知待办」而**不是**静音——**名单外冒出的新违规照常报警告**；归属修好后门会反过来提示「白名单可清理」，防它变成永久遮羞布。
 
 ---
 

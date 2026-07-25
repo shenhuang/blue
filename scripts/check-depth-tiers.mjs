@@ -116,6 +116,20 @@ export function findDepthTierErrors(depthTiersJson, lighthouseUpgradesJson) {
 }
 
 /**
+ * **已知待办白名单**（作者 2026-07-25 拍：「这些我晚点都会做，实在不行你可以暂时关闭对应的警告」）。
+ * 列在这里的 POI 仍会被打印，但归到「已知待办」段、不算新缺口——**不是关闭检查**：
+ * 名单外冒出的任何新违规照常报警告，删/改 owner 后名单项自动消失（下面会提示清理）。
+ * 为什么不直接静音：静音＝下个 session 看不见这三条，作者定完 owner 也没人知道该回来改。
+ */
+export const ACKNOWLEDGED_OWNER_GAPS = new Set([
+  // #300 白板后的三个 boss 占位 anchor：全挂 lighthouse.home 只因当时没有别的灯塔可挂。
+  // 作者将定各自归属（中层/热液/海沟…），定了改 owner 一行即可。
+  'poi.anchor.warren',
+  'poi.anchor.scarlet_tyrant',
+  'poi.anchor.acephalum',
+]);
+
+/**
  * 纯逻辑：软警告 ⑥——POI 入口深度超出 owner 灯塔最深 cap。
  * @param {any} depthTiersJson
  * @param {any} chartPoisJson chart_pois.json（按 mapId 分段）
@@ -178,18 +192,28 @@ if (isMain) {
 
   const cols = depthTiers.lighthouses ?? [];
   const gaps = findDepthOwnerGaps(depthTiers, chartPois, zones);
-  if (gaps.length) {
-    console.warn(`⚠ ${gaps.length} 个 POI 的入口深度超出其 owner 灯塔的最深 cap（运行时 fail-open·不锁死内容，但归属对不上）：`);
-    for (const g of gaps) {
+  const known = gaps.filter((g) => ACKNOWLEDGED_OWNER_GAPS.has(g.poiId));
+  const fresh = gaps.filter((g) => !ACKNOWLEDGED_OWNER_GAPS.has(g.poiId));
+  if (fresh.length) {
+    console.warn(`⚠ ${fresh.length} 个 POI 的入口深度超出其 owner 灯塔的最深 cap（运行时 fail-open·不锁死内容，但归属对不上）：`);
+    for (const g of fresh) {
       console.warn(`  ${g.poiId}  owner=${g.owner}  入口 ${g.entryDepth}m > 最深 cap ${g.maxCap}m`);
     }
     console.warn('  改法：给该 POI 换一个 cap 够深的 owner 灯塔，或调 depth_tiers.json 的 caps。');
+  }
+  if (known.length) {
+    console.log(`· 已知待办（作者稍后处理·白名单 ACKNOWLEDGED_OWNER_GAPS）：${known.map((g) => `${g.poiId}(${g.entryDepth}m)`).join(' / ')}`);
+  }
+  // 白名单里已经不再违规的条目 → 提示清理（防白名单变成永久遮羞布）。
+  const stale = [...ACKNOWLEDGED_OWNER_GAPS].filter((id) => !gaps.some((g) => g.poiId === id));
+  if (stale.length) {
+    console.log(`· 白名单可清理（这些 POI 的归属已修好）：${stale.join(' / ')} —— 从 ACKNOWLEDGED_OWNER_GAPS 删掉即可。`);
   }
 
   const tiers = cols.reduce((a, c) => a + Math.max(0, (c.caps?.length ?? 0) - 1), 0);
   console.log(
     `✓ 灯塔深度上限门：${cols.length} 座灯塔阶梯合法（派生 ${tiers} 级深度升级）` +
-      `${gaps.length ? ` · ${gaps.length} 条 owner 归属警告` : ''}。`,
+      `${fresh.length ? ` · ${fresh.length} 条新 owner 归属警告` : ''}${known.length ? ` · ${known.length} 条已知待办` : ''}。`,
   );
   process.exit(0);
 }
