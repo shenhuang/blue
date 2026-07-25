@@ -27,9 +27,14 @@
 - **`scarlet_kineater`（已核对 JSON）**：`bands:["band.midwater.t4"]` · `biomes:["midwater"]` · `role:"predator"` · `tier:"uncanny"` · `hp:30` · `defense:1`（#290 `armor→defense` 后·非 `armor`）· `randomAffixes:{count:1}`（开战从全 5 词条随机抽 1）· 两条攻击 `kineater.rake`/`kineater.beak_bite`（腕足 + 喙·**头足解剖**）· 遭遇 `combat.scarlet_kineater_solo`（`affixesOverride:["berserk"]` 供 baseline 钉死）。**它的 codex `behavior` 已经写好了本 boss 的母题**：「也会猎食同类里最弱的：蜕壳的、负伤的、落单的。每吞下一只，便获得被吞噬者的生存优势。」——设计层只是把这句 flavor **机制化**（§2）。
 - **`scarlet_tyrant`（新建）**：同族更大的个体·`role:"boss"`（`EnemyRole` 已含 `'boss'`·见蜂群 SPEC §9 引擎映射，impl 时复核 `types/enemies.ts`）· 自身 `hp` 撑 baseline（占位·defer）· 无攻击膨胀，威胁来自**吞并的词条**（§2/§3）· **不自带初始词条**（§3·全靠吃）。
 
-### 1.2 落点：rock 类型开阔水域下部
+### 1.2 落点：珊瑚区 · 有海床的开阔水域下部
 
-- **区域**：rock（岩礁）zoneTag 的开阔水域**下部**（`zoneTag:'rock'`＝有海床档·`engine/seabed.ts::isFlooredOpenWaterTag`·开阔水域 SPEC §4a）。海床之上一片可漫游的水域，逐波深入（§4）。
+> **落点单一真相＝[深海回响_Ch1四boss名册.md](深海回响_Ch1四boss名册.md) §5**（作者 2026-07-25 拍四只 boss 落点）。本节只写这一只的细节。
+
+- **区域**：`ChartRegionId:'reef'` 珊瑚区 · owner `lighthouse.home`（caps `[25]`）· **入口深度 20m**（`zone.scarlet_tyrant_grounds` `depthRange:[20,50]`）⇒ 深度档 t0。
+- **⚠ 这只 boss 一道门都没有**：家灯塔按定案不做深度升级（珊瑚区无声呐轨 ⇒ 深度恒放行），而 home 又是出厂就有的灯塔（owner 门也不成立）。唯一的拦法是 `requiresFlags: flag.scarlet_tyrant_discovered`。作者已定：**开局就能去，未来用月相窗控制它什么时候出现**（[[lunar-tide-system]]·未实装）。**别看见「没有门」就补一道回去。**
+- **`zoneTag:'atoll'`（2026-07-25 改·原为 `'rock'`）**：珊瑚区里的礁滩＝礁石打底 + 珊瑚密布，与「猩红礁滩」的名和 20–50m 的深度都对得上。`atoll` **同样在** `engine/seabed.ts::isFlooredOpenWaterTag` 集合里 ⇒ 有海床档、`atSeabed` Condition 与贴底专属内容照常（开阔水域 SPEC §4a）。⚠ 代价：`'rock'` 档带 mine-gated 矿物掉落，换档后本 zone 不再产那批矿——作者 2026-07-25 明确接受（「未来矿物系统我会重写」）。
+- 海床之上一片可漫游的水域，逐波深入（§4）。
 - **`scarlet_kineater` 需改 band**：现挂 `band.midwater.t4`——**要从这条中层随机带里移除**，改落到本 boss 的落点（否则它会作为普通杂兵散在 midwater 随机池，与「boss 专属逐波追猎」冲突）。
 
 ### 1.3 ⚠ 落点机制更正（2026-07-17·已核实·务必按此实装）

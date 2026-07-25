@@ -100,7 +100,7 @@ const SLOPE_OUTPOST_LH = { id: 'lighthouse.ch1_slope_outpost', name: '陆坡前�
 // ============================================
 L('========== A. 教学后 · 无升级（洞穴内容整删·家区已无非剧情 anchor）==========');
 // 白板收口（2026-07-12）+ 洞穴内容整删（同日续）：27 条真实洞穴 zone（含蓝洞群）+ zone.the_deep_gate 已删，
-// chart_pois.json 现仅剩 poi.anchor.warren（被 flag.warren_discovered 门住，本状态未置该 flag ⇒ 不出现）——
+// chart_pois.json 现只有三条 boss 占位 anchor（各被自己的发现 flag 门住，本状态一个都没置 ⇒ 不出现）——
 // 家区教学后无任何可去点、无出海按钮，此为已知/接受状态（见 QUIRKS），非待修 bug。剩余断言只验：海图标题 +
 // 出海按钮不出现（零可去点）+ home 灯塔标记恒显。
 const A = stateWith(['flag.tutorial_complete'], []);
@@ -108,7 +108,7 @@ const htmlA = renderToStaticMarkup(<SeaChartView state={A} onStateChange={noop} 
 assert(htmlA.includes('海图'), 'A: 应渲染海图标题');
 assert(!htmlA.includes('出海'), 'A: 洞穴内容整删后家区零可去点 ⇒ 不应有出海按钮（已知/接受状态）');
 // home anchor 可见性（chart-baseline 单一真相·#171）：POST_TUTORIAL_HOME_ANCHORS 现为空数组
-// （唯一存活 anchor poi.anchor.warren 门在 flag.warren_discovered 后面，本状态未置该 flag）。
+// （三条 boss anchor 各自门在自己的发现 flag 后面，本状态一个都没置）。
 assert(POST_TUTORIAL_HOME_ANCHORS.length === 0, 'A: 洞穴内容整删后家区非剧情 anchor 列表应为空');
 // A2. **2026-07-25 翻面**：零可去点的提示从「**取代**整张图」改成「**叠在图上方**一行」。
 //     旧行为下 chart.pois.length===0 会把灯塔/前哨标记连地图一起吞掉，而建造入口正是点那些标记
@@ -506,12 +506,16 @@ function stateWithDeath(upgrades: string[]): GameState {
     id: 'death-smoke-0',
     runId: 'run-x',
     diverName: 'Marek',
-    depthAtDeath: 140,
-    // 放在"默认选中"的 zone（zone.warren·当前唯一真实可出海 POI poi.anchor.warren 所在 zone——
-    // 洞穴内容整删后 chart_pois.json 仅剩这一条，f2Poi 只会解析到它，listRecoverableCorpses 按 poi.zoneId
-    // 精确匹配 death.zoneId，两者必须同 zone 才能在「选目标」下拉里配对上）
-    zoneId: 'zone.warren',
-    zoneTag: 'cave',
+    depthAtDeath: 40,
+    // 放在"默认选中"的 zone（`zone.scarlet_tyrant_grounds`·**当前唯一 owner=home 的可出海 POI**
+    // `poi.anchor.scarlet_tyrant` 所在 zone）。`listRecoverableCorpses` 按 poi.zoneId 精确匹配
+    // death.zoneId，两者必须同 zone 才能在「选目标」下拉里配对上。
+    // ⚠ 2026-07-25 从 zone.warren 换过来：四只 boss anchor 定了落点后，warren 的 owner 变成
+    // `lighthouse.ch1_vent_outpost`——owner 灯塔不在 profile.lighthouses 里 POI 就不出现在海图上
+    // （chart.ts::isLit·不走几何），fresh profile 只有 home ⇒ 本 fixture 会一个可出海 POI 都没有。
+    // 换成 owner=home 的那条即可，无需在 UI smoke 里搭一整套前哨建造。
+    zoneId: 'zone.scarlet_tyrant_grounds',
+    zoneTag: 'atoll',
     cause: '氧气耗尽',
     inventorySnapshot: [{ itemId: 'item.eel_skin', qty: 1 }],
     goldAtDeath: 0,
@@ -523,9 +527,9 @@ function stateWithDeath(upgrades: string[]): GameState {
     ...base,
     profile: {
       ...base.profile,
-      // 洞穴内容整删（2026-07-12）：chart_pois.json 现仅剩 poi.anchor.warren（flag.warren_discovered 门住）。
-      // 测试专用：这里置该 flag 只为让本节有一个真实可出海 POI 可测「选目标」UI 流程，不代表真实玩法已解锁 Warren。
-      flags: new Set(['flag.tutorial_complete', 'flag.warren_discovered']),
+      // 测试专用：置发现 flag 只为让本节有一个真实可出海 POI 可测「选目标」UI 流程，
+      // 不代表真实玩法已解锁猩红暴君（该 flag 至今无任何事件置位源）。
+      flags: new Set(['flag.tutorial_complete', 'flag.scarlet_tyrant_discovered']),
       unlockedUpgrades: new Set(upgrades),
       deaths: [death],
     },
@@ -705,10 +709,15 @@ L('  回购货架格子陈列 + 储物柜一览 + 买/钱不够(short)/售罄 �
 // L. SeaChartView · 渲染灯塔节点 + 点亮范围 + 建造入口
 // ============================================
 L('\n========== L. SeaChartView 灯塔节点 + 点亮范围 ==========');
-// 洞穴内容整删（2026-07-12）：chart_pois.json 现仅剩 poi.anchor.warren（flag.warren_discovered 门住）。
-// 测试专用置该 flag，让 chart.pois.length>0 走渲染分支（而非 chart-empty 空态）——不代表真实玩法已解锁 Warren。
+// 测试专用置发现 flag，让 chart.pois.length>0 走渲染分支（而非 chart-empty 空态）——不代表真实玩法已解锁。
+// ⚠ 用 `flag.scarlet_tyrant_discovered` 而不是 warren 的：2026-07-25 四只 boss 定落点后，warren 的
+// owner 变成 `lighthouse.ch1_vent_outpost`，owner 灯塔不在 profile.lighthouses 里 POI 就不上图
+// （chart.ts::isLit）——本 fixture 只有家灯塔。`poi.anchor.scarlet_tyrant` 的 owner 恒为 home。
 const htmlL = renderToStaticMarkup(
-  <SeaChartView state={stateWith(['flag.tutorial_complete', 'flag.warren_discovered'], [])} onStateChange={noop} />,
+  <SeaChartView
+    state={stateWith(['flag.tutorial_complete', 'flag.scarlet_tyrant_discovered'], [])}
+    onStateChange={noop}
+  />,
 );
 assert(htmlL.includes('chart-lighthouse'), 'L: 应渲染灯塔节点');
 assert(htmlL.includes('灯塔：旧灯塔'), 'L: 灯塔节点 aria-label 应含家灯塔名');
@@ -807,17 +816,17 @@ L('  章节前哨恒显（无「待解锁」·空态不吞图）+ 已点亮→�
 //      非 huntEnabled（浅水旧路径）→ 不渲染按钮（诱饵只对有位置的猎手起效）。
 // ============================================
 L('\n========== P. 行前装包 + 投放诱饵 (§4) ==========');
-// 洞穴内容整删（2026-07-12）：本节需要一个真实可出海 POI 才能测「出海」按钮 + 行前装包流程；
-// chart_pois.json 现仅剩 poi.anchor.warren（flag.warren_discovered 门住）——测试专用置该 flag，
-// 不代表真实玩法已解锁 Warren。
-const P1state = { ...stateWith(['flag.tutorial_complete', 'flag.warren_discovered'], []) };
+// 本节需要一个真实可出海 POI 才能测「出海」按钮 + 行前装包流程。用 `poi.anchor.scarlet_tyrant`：
+// 它的 owner 恒为 home ⇒ fresh profile 就能上图（2026-07-25 四 boss 定落点后，warren/acephalum 的
+// owner 换成了前哨灯塔，没建前哨 POI 不上图·chart.ts::isLit）。置发现 flag 不代表真实玩法已解锁。
+const P1state = { ...stateWith(['flag.tutorial_complete', 'flag.scarlet_tyrant_discovered'], []) };
 P1state.profile = { ...P1state.profile, inventory: [{ itemId: 'item.decoy_sound', qty: 2 }] };
 // P1 初始渲染（none step）：出海按钮可见·行前装包尚未展开
 const htmlP1none = renderToStaticMarkup(<SeaChartView state={P1state} onStateChange={noop} />);
 assert(htmlP1none.includes('出海'), 'P1 none: departStep=none → 出海按钮可见');
 assert(!htmlP1none.includes('行前装包'), 'P1 none: departStep=none → 行前装包尚未展开（就地分步·需点出海）');
 // P1pack：直接渲染 ChartInfo pack 步骤——仓库有 decoy → 装包面板（背包格 + 储物柜格）
-const p1Poi = stateWith(['flag.tutorial_complete', 'flag.warren_discovered'], []);
+const p1Poi = stateWith(['flag.tutorial_complete', 'flag.scarlet_tyrant_discovered'], []);
 const firstPoi = generateChart({ profile: p1Poi.profile }).pois.find((p) => isPoiDepartable(p1Poi.profile, p))!;
 const noop2 = () => {};
 const htmlP1pack = renderToStaticMarkup(
@@ -844,7 +853,10 @@ assert(htmlP1pack.includes('0.0 / 15.0 kg'), 'P1pack: 背包承载上限可见�
 assert(htmlP1pack.includes('点击放进背包'), 'P1pack: 储物柜格可点（title 提示放进背包）');
 // P1 空仓库 none：无消耗品 → none 步骤只显出海按钮（始终如此）
 const htmlP1empty = renderToStaticMarkup(
-  <SeaChartView state={stateWith(['flag.tutorial_complete', 'flag.warren_discovered'], [])} onStateChange={noop} />,
+  <SeaChartView
+    state={stateWith(['flag.tutorial_complete', 'flag.scarlet_tyrant_discovered'], [])}
+    onStateChange={noop}
+  />,
 );
 assert(htmlP1empty.includes('出海') && !htmlP1empty.includes('行前装包'), 'P1 none 空仓库: 出海按钮·无装包');
 

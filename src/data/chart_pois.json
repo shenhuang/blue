@@ -3,43 +3,43 @@
   "ch1": {
     "anchors": [
       {
-        "_doc": "占位 anchor（蜂群 boss·The Warren·作者 2026-07-08 三卵室重设计·蜂群boss SPEC §8/§11）：owner/门控/深度档全 defer。owner 暂挂 home（恒在坐标基准）；requiresFlags 挂 flag.warren_discovered（当前无事件设置 ⇒ 不出现·纯占位·待作者接发现门/深度档）。",
+        "_doc": "boss anchor（蜂群 boss·The Warren·俗名『玄青深宫』·作者 2026-07-08 三卵室重设计·蜂群boss SPEC §8/§11）。**落点＝热液区（作者 2026-07-25 拍·四 boss 落点表单一真相＝docs/spec/深海回响_Ch1四boss名册.md §5）**：owner=lighthouse.ch1_vent_outpost（caps [50,100,300]·_ch1MaxTier=1），入口深度 90m ⇒ depthTierForDepth 落 tier 1 ⇒ **要建热液井台 + 低频声呐 Lv.1**（Ch1 顶格）。mapX/mapY 是**相对 owner 的偏移**——换 owner 就换了基准，故这次同批重算：(-0.09,+0.07) ⇒ 绝对 (0.786,0.797)，距热液井台 0.114 < 区圈 radius 0.163（POI 须落在 owner 区圈内才被揭示·chart_regions.json）。**POI 名保留「巢窟」**是刻意的：海图上你只看得见一个洞口，「深宫」是潜进去以后才露出的 zone 名（名册 §5 注）。门控仍只有 requiresFlags: flag.warren_discovered（当前无事件置位 ⇒ 正常游玩不出现·真实发现门随 #300 主线重建接入）；modifier.depthRange 必须与 zone.warren 同步——判定读 `modifier.depthRange[0] ?? zone.depthRange[0]`，改一处漏一处就会两套档。",
         "id": "poi.anchor.warren",
         "zoneId": "zone.warren",
         "name": "巢窟",
         "blurb": "图上一处被反复描黑的坐标——没有注记，只有一圈圈叠上去的墨。",
         "distance": 5,
-        "owner": "lighthouse.home",
-        "mapX": 0.19,
-        "mapY": 0.17,
+        "owner": "lighthouse.ch1_vent_outpost",
+        "mapX": -0.09,
+        "mapY": 0.07,
         "persistent": true,
         "requiresFlags": ["flag.warren_discovered"],
-        "modifier": { "depthRange": [120, 160] }
+        "modifier": { "depthRange": [90, 130] }
       },
       {
-        "_doc": "占位 anchor（猩红暴君 boss·Scarlet Tyrant·Ch1 第二个 boss·2026-07-17 Cowork·猩红暴君boss SPEC §1.2/§1.3/§8）：仿 poi.anchor.warren 形状。owner 暂挂 home（恒在坐标基准，同 warren 套路，真实归属待作者定）；requiresFlags 挂新占位 flag.scarlet_tyrant_discovered（当前无事件设置 ⇒ 不出现·纯占位·待作者接发现门，同 warren）。**纯占位·同 warren（2026-07-17 路线 P·作者拍板）**：本 anchor 当前**不带 story 块**——车道③原加了 story 块（story-pin 落点 + beatFlag 主线 beat·SPEC §1.3/§8），但 #300 白板已删空主线框架，带 story 的 anchor 会被 check-mainline-reachable 当主线 beat、要求整套可达契约（beatFlag story.* 由 story.ts 登记 / 道具 marksPois 揭示坐标 / chainTail 章尾锚）——全依赖尚不存在的主线，故退回纯占位（warren 先例＝占位 boss anchor 本就不带 story 块）。boss 战斗机制层已完整（engine/combat-scarlet.ts 吃词条/运行时去重/波次/第五波剧情杀 + scenarios/combat baseline）。**以下随 #300 主线重建一并接入**：story-pin 强制开场（applyStoryOpen 读 poi.story 块）、beatFlag『story.scarlet_tyrant_slain』打赢标记（须 story.ts 登记 story.* + 战斗结算 setProfileFlags）、发现门 flag.scarlet_tyrant_discovered 置位源、道具 marksPois 揭示坐标、章尾归属、hunter 追逃生产接通。命名契约保留待接：boss id=enemy.scarlet_tyrant / zone=zone.scarlet_tyrant_grounds / 打赢 flag 名 story.scarlet_tyrant_slain（去 flag. 前缀以符门）。mapX/mapY/distance 占位（defer-number-tuning）。",
+        "_doc": "占位 anchor（猩红暴君 boss·Scarlet Tyrant·Ch1 第二个 boss·2026-07-17 Cowork·猩红暴君boss SPEC §1.2/§1.3/§8）：仿 poi.anchor.warren 形状。**落点＝珊瑚区（作者 2026-07-25 拍·落点表见 docs/spec/深海回响_Ch1四boss名册.md §5）**：owner=lighthouse.home（caps [25]·家灯塔按定案不做深度升级 ⇒ 珊瑚区无深度轨），入口深度 20m ⇒ tier 0 ⇒ **深度恒放行**；而 home 是出厂就有的灯塔 ⇒ **owner 那道门也不存在**。⇒ 这只 boss 唯一的拦法是 requiresFlags: flag.scarlet_tyrant_discovered，作者已定「开局就能去，未来用月相窗控制它什么时候出现」（[[lunar-tide-system]]·未实装·**别当漏配的门补回去**）。mapX/mapY 重算成 (0.20,-0.06) ⇒ 绝对 (0.26,0.44)，距家灯塔 0.209 < 珊瑚区 radius 0.26（旧值 0.3,-0.05 距 0.304 **已经掉出区圈外**·顺手修）。modifier.depthRange 与 zone.scarlet_tyrant_grounds 同步（判定读 `modifier ?? zone`）。**纯占位·同 warren（2026-07-17 路线 P·作者拍板）**：本 anchor 当前**不带 story 块**——车道③原加了 story 块（story-pin 落点 + beatFlag 主线 beat·SPEC §1.3/§8），但 #300 白板已删空主线框架，带 story 的 anchor 会被 check-mainline-reachable 当主线 beat、要求整套可达契约（beatFlag story.* 由 story.ts 登记 / 道具 marksPois 揭示坐标 / chainTail 章尾锚）——全依赖尚不存在的主线，故退回纯占位（warren 先例＝占位 boss anchor 本就不带 story 块）。boss 战斗机制层已完整（engine/combat-scarlet.ts 吃词条/运行时去重/波次/第五波剧情杀 + scenarios/combat baseline）。**以下随 #300 主线重建一并接入**：story-pin 强制开场（applyStoryOpen 读 poi.story 块）、beatFlag『story.scarlet_tyrant_slain』打赢标记（须 story.ts 登记 story.* + 战斗结算 setProfileFlags）、发现门 flag.scarlet_tyrant_discovered 置位源、道具 marksPois 揭示坐标、章尾归属、hunter 追逃生产接通。命名契约保留待接：boss id=enemy.scarlet_tyrant / zone=zone.scarlet_tyrant_grounds / 打赢 flag 名 story.scarlet_tyrant_slain（去 flag. 前缀以符门）。mapX/mapY/distance 占位（defer-number-tuning）。",
         "id": "poi.anchor.scarlet_tyrant",
         "zoneId": "zone.scarlet_tyrant_grounds",
         "name": "礁隙深处",
         "blurb": "海图上被人用红笔圈了又划掉的一角——像是想标危险，又像是不敢写清楚是什么。",
         "distance": 4,
         "owner": "lighthouse.home",
-        "mapX": 0.3,
-        "mapY": -0.05,
+        "mapX": 0.2,
+        "mapY": -0.06,
         "persistent": true,
         "requiresFlags": ["flag.scarlet_tyrant_discovered"],
-        "modifier": { "depthRange": [70, 100] }
+        "modifier": { "depthRange": [20, 50] }
       },
       {
-        "_doc": "占位 anchor（菌势 / The Host·Ch1 第三个 boss·2026-07-25 Cowork·SPEC docs/spec/深海回响_菌势boss_SPEC.md §9/§12·车道⑥）：仿 poi.anchor.warren / poi.anchor.scarlet_tyrant 形状——owner 暂挂 home（恒在的坐标基准·真实归属待作者定）、requiresFlags 挂 flag.acephalum_discovered（**当前无任何事件置位 ⇒ 正常游玩不出现·纯占位**）、**不带 story 块**（quirk #258：带 story ＝ check-mainline-reachable 认的主线 beat，要求 beatFlag/marksPois/chainTail 整套契约，在 #300 空主线框架下必红——同 scarlet 的路线 P）。**唯一与前两条不同、且是硬要求的一点：seaEntry**。它把本 POI 送进 dive-start.ts::getPersistentTarget → startDiveIntoPersistent 的持久轨（load-or-generate profile.diveMaps['sea.acephalum'] + 冻结图 + 兄弟字段），而菌势的感染态 / 隔离态（抑菌装置棘轮·含洞口那台预置的）/ 银矿存量全部住在那张 PersistentDiveMap 上——**没有它这只 boss 就是一个空洞**（见 engine/acephalum-run.ts 档头 ⚠）。走 seaEntry 而不是 caveEntry 是刻意的：caveEntry 会改用 generatePersistentCaveMap（另一套门户生成器·不看 mapShape），会把 mapShape='acephalum' 的割点拓扑整个绕开；seaEntry 这条轨复用 generateDiveMap ⇒ 正常分流到 generateAcephalumMap。命名空间 sea.* 是该轨的既有约定（不新造第三种）。**dev 怎么进**：?dev 下海图上有一颗『占位锚点现身（dev）』按钮（SeaChartView·数据驱动置位全部占位 anchor 的 requiresFlags），点完这条就出现在图上、可出海。mapX/mapY/distance 占位（defer-number-tuning·与 warren 0.19,0.17 / scarlet 0.3,-0.05 错开，守 check-chart-poi-coords）。**以下随 #300 主线重建一并接入**：发现门 flag.acephalum_discovered 的真实置位源、深度柱归属（热液 t4 / 海沟 t4·SPEC §6.1b 硬约束「银是深区料」）、打赢标记、章尾归属。",
+        "_doc": "占位 anchor（菌势 / The Host·Ch1 第三个 boss·2026-07-25 Cowork·SPEC docs/spec/深海回响_菌势boss_SPEC.md §9/§12·车道⑥）：仿 poi.anchor.warren / poi.anchor.scarlet_tyrant 形状——**落点＝陆坡区（作者 2026-07-25 拍·落点表见 docs/spec/深海回响_Ch1四boss名册.md §5）**：owner=lighthouse.ch1_slope_outpost（caps [50]·陆坡按定案不做深度升级 ⇒ 无深度轨），洞口入口深度 45m ⇒ tier 0 ⇒ 深度恒放行；**这只 boss 的门是「建成陆坡前哨」**（owner 灯塔在 profile.lighthouses 里 POI 才出现·chart.ts::isLit）＋ 发现 flag ＋ 银（作者 2026-07-25 明确：这就够了）。mapX/mapY 重算成 (0.04,+0.10) ⇒ 绝对 (0.328,0.881)，距陆坡前哨 0.108 < 区圈 radius 0.164。本条**不带 modifier.depthRange** ⇒ 继承 zone.acephalum 的 [45,145]（别在这儿补一份，双源必漂）、requiresFlags 挂 flag.acephalum_discovered（**当前无任何事件置位 ⇒ 正常游玩不出现·纯占位**）、**不带 story 块**（quirk #258：带 story ＝ check-mainline-reachable 认的主线 beat，要求 beatFlag/marksPois/chainTail 整套契约，在 #300 空主线框架下必红——同 scarlet 的路线 P）。**唯一与前两条不同、且是硬要求的一点：seaEntry**。它把本 POI 送进 dive-start.ts::getPersistentTarget → startDiveIntoPersistent 的持久轨（load-or-generate profile.diveMaps['sea.acephalum'] + 冻结图 + 兄弟字段），而菌势的感染态 / 隔离态（抑菌装置棘轮·含洞口那台预置的）/ 银矿存量全部住在那张 PersistentDiveMap 上——**没有它这只 boss 就是一个空洞**（见 engine/acephalum-run.ts 档头 ⚠）。走 seaEntry 而不是 caveEntry 是刻意的：caveEntry 会改用 generatePersistentCaveMap（另一套门户生成器·不看 mapShape），会把 mapShape='acephalum' 的割点拓扑整个绕开；seaEntry 这条轨复用 generateDiveMap ⇒ 正常分流到 generateAcephalumMap。命名空间 sea.* 是该轨的既有约定（不新造第三种）。**dev 怎么进**：?dev 下海图上有一颗『占位锚点现身（dev）』按钮（SeaChartView·数据驱动置位全部占位 anchor 的 requiresFlags），点完这条就出现在图上、可出海。distance 仍占位（defer-number-tuning）；mapX/mapY 已按 owner 重算（三条 anchor 现各归各的灯塔，绝对坐标天然错开，守 check-chart-poi-coords）。⚠ **原写的「深度柱归属＝热液 t4 / 海沟 t4（SPEC §6.1b 硬约束『银是深区料』）」已作废**——作者 2026-07-25 拍：银不再由深度梯定 tier（tier 4 保留，理由改成稀有度/加工梯 + 保住「Mira 只收 T1/T2 ⇒ 银买不到」那道总闸），资源另行安排；「后面拿到资源再回来打 boss」是作者接受的节奏。**以下随 #300 主线重建一并接入**：发现门 flag.acephalum_discovered 的真实置位源、打赢标记、章尾归属。",
         "id": "poi.anchor.acephalum",
         "zoneId": "zone.acephalum",
         "name": "黄壁洞口",
         "blurb": "一处旧标记，旁边只写了一行：别把灯关掉，壁是活的。",
         "distance": 6,
-        "owner": "lighthouse.home",
-        "mapX": 0.11,
-        "mapY": 0.31,
+        "owner": "lighthouse.ch1_slope_outpost",
+        "mapX": 0.04,
+        "mapY": 0.1,
         "persistent": true,
         "requiresFlags": ["flag.acephalum_discovered"],
         "seaEntry": { "seaId": "sea.acephalum" }

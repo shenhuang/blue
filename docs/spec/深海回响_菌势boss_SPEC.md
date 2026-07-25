@@ -255,7 +255,10 @@ next[u].count = clean(u) ? 0
 
 1. **银质结核不是新发明，是那套体系里的既有格子**——命名与 id 都照那套填。⚠ **那摊落地时别另起一个平行的银材料**：直接复用 `item.silver_nodule`，只把「区域产出」接上去即可（原文：热液 z4 少量金银）。**这条警告仍然生效，是本节最要紧的一句。**
 2. **产地已对齐**：那套方案里银产自**热液区 z4**；菌势洞的银矿节点是本 boss 自己的产地。两者并存不冲突（"其它可获得银结核的区域由作者另行指定"·§6.1）。
-3. **⚠ 深度梯反过来约束了菌势的落点**：银是**深区料** ⇒ **菌势洞本身应落在热液区或更深**，否则浅区凭空产深料、破坏梯度。⇒ §12.2「深度柱归属未定」有硬约束：**热液 t4 或海沟 t4**（`zone.acephalum` 现填的 `depthRange:[180,280]` 是贴着这条方向走的占位）。
+3. ~~**⚠ 深度梯反过来约束了菌势的落点**：银是**深区料** ⇒ **菌势洞本身应落在热液区或更深**，否则浅区凭空产深料、破坏梯度。⇒ §12.2「深度柱归属未定」有硬约束：**热液 t4 或海沟 t4**。~~
+   **⇒ 本条 2026-07-25（同日续）作废**，作者拍四只 boss 落点时同批推翻：**黄壁洞落陆坡区、洞口 45m**（`zone.acephalum` `depthRange:[45,145]`·落点表单一真相＝[深海回响_Ch1四boss名册.md](深海回响_Ch1四boss名册.md) §5）。银不再是「深区料」——**`tier:4` 这个数一格不动**，改的是理由：从**深度梯**换成**稀有度 / 加工梯**。真正非保不可的从来不是深度，而是它的机制后果：**Mira 只回收 T1/T2 ⇒ T4 使银买不到**，而「银存量 ≡ 装置总数」是这只 boss 的总闸门（§12.1），能用钱买到就当场塌。
+   ⚠ **一条留给将来的软警告**：`economy-dag` 的 F5「tier≈源深」拿「最浅 event/grant 源的深度」反推 tier。**现在不触发**——银在 DAG 里还没有 event/grant 源（洞内由 `mineSilverNodule` 采出、不是 authored 事件 loot ⇒ F5 跳过；本次实测 `check-economy-reachability` 零警告）。**等这一节的「区域产出」接上去之后就会触发**：源深 45m ⇒ 判 T2、与申报 T4 差 2 ⇒ `reach/F5-tier-depth`（**软·不红**）。那不是漂，是口径切换的必然结果——F5 假设 tier 跟深度走，银现在刻意不跟。**别为消它去调 tier（捅穿闸门）或调深度（推翻落点）**；要么接受，要么那时给 F5 加豁免。
+   资源怎么拿由作者另行安排；「后面拿到资源再回来打 boss」是作者明确接受的节奏（⇒ 这只 boss 的门是「建成陆坡前哨 ＋ 发现 flag ＋ 银」，**深度这一维恒放行**）。
 
 **排期依赖 —— ~~作者 2026-07-25 拍：走 A（v0 用 `item.vent_sulfide` 占位、经济重做落地后一行换成银结核）~~ → 二次改设计推翻，实际走的是 C（作者 2026-07-25 二次拍·改设计 A 第 5 条）：**
 
@@ -479,16 +482,17 @@ next[u].count = clean(u) ? 0
 
 | 件 | 实际值 |
 |---|---|
-| zone | **`zone.acephalum`「黄壁洞」**·`mapShape:'acephalum'`·`canFreeAscend:false`·`requiresFlags:['flag.acephalum_discovered']`（**当前无任何事件置位 ⇒ 正常游玩不可达·纯占位**·同 `zone.warren` / `zone.scarlet_tyrant_grounds` 先例）·`regionId` 刻意不填 ⇒ 落 dev 潜点面板的「未分区 / 开发测试」桶 |
-| POI | **`poi.anchor.acephalum`「黄壁洞口」**·`owner:'lighthouse.home'`·**不带 `story` 块**（quirk #258：带 `story` ＝ `check-mainline-reachable` 认的主线 beat，在 #300 空主线框架下必红·先例＝warren / scarlet 路线 P） |
+| zone | **`zone.acephalum`「黄壁洞」**·`mapShape:'acephalum'`·`canFreeAscend:false`·`requiresFlags:['flag.acephalum_discovered']`（**当前无任何事件置位 ⇒ 正常游玩不可达·纯占位**·同 `zone.warren` / `zone.scarlet_tyrant_grounds` 先例）·**`regionId:'slope'`**（2026-07-25 同日续·落点定案后填上·原来刻意不填是因为归属未定） |
+| POI | **`poi.anchor.acephalum`「黄壁洞口」**·**`owner:'lighthouse.ch1_slope_outpost'`**（相对偏移 `+0.04,+0.10` ⇒ 绝对 `0.328,0.881`·距前哨 0.108 < 陆坡区 radius 0.164）·**不带 `story` 块**（quirk #258：带 `story` ＝ `check-mainline-reachable` 认的主线 beat，在 #300 空主线框架下必红·先例＝warren / scarlet 路线 P） |
 | **持久轨** | ⚠ **`seaEntry: { seaId: 'sea.acephalum' }`——不是 `caveEntry`**。`caveEntry` 会改用 `generatePersistentCaveMap`（另一套门户生成器·**不看 `mapShape`**），把割点拓扑整个绕开；`seaEntry` 这条轨复用 `generateDiveMap` ⇒ 正常分流到 `generateAcephalumMap`。命名空间 `sea.*` 是该轨的既有约定（别新造第三种） |
 | 为什么必须持久 | 感染态 / 隔离态（装置棘轮·含洞口那台预置的）/ 银矿存量**全部住在 `PersistentDiveMap` 上** ⇒ 没有 `run.diveMapId` 这只 boss 就是**一个空洞** |
-| 深度窗 | `depthRange:[180,280]`——**跨度 100m 不是占位**（车道② 实测：≤120m 跨度环秩最好；200m 以上图会偏竖井、割点谜题掉档）；**绝对深度 180–280 是纯占位**，只贴着 §6.1b「银是深区料」的方向 |
+| 深度窗 | **`depthRange:[45,145]`**（2026-07-25 同日续·作者定案）——**跨度 100m 不是占位**（车道② 实测：≤120m 跨度环秩最好；200m 以上图会偏竖井、割点谜题掉档·**跨度只平移不改宽**）；**绝对深度 45–145m 是落点定案**（陆坡区·入口 45m ⇒ tier 0 ⇒ 深度恒放行）。原 180–280m 是贴 §6.1b「银是深区料」的占位，那条已作废 |
+| zoneTag | `zoneTagsByDepth` 按洞口 / 洞深分段：`0–70m: ['cave','slope']`（洞口开在陆坡上·吃陆坡事件池）、`70m 以下: ['cave']`。⚠ `tagsForDepth` 是**取最后一个 minDepth ≤ depth 的段、整段替换**（不是并集） |
 | dev 怎么进 | `?dev` 下海图上的「占位锚点现身（dev）」按钮（`SeaChartView`·数据驱动置位全部占位 anchor 的 `requiresFlags`）→ 这条就出现在图上、可出海 |
 | 事件 | `src/data/events/acephalum.json`＝`acephalum.entry_device`（调查洞口那台装置 → 发图纸）+ `acephalum.only_one_left`（结局）·**已注册进 `zones.ts::EVENT_DB`**（quirk #260·`check-event-registered` 门守） |
 
 - **洞里刻意不配 `ambushEncounters` / `hunts` / `gates`**：这洞里唯一的敌人就是菌团（§8）——撒别的 ambient 敌人会与通行层「按 encounterId 前缀归属节点」的回写判据打架。
-- **深度柱归属仍未定**（`probe_depth_columns`：家 2 / 残骸 3 / 中层 6 / 热液 4 / 海沟 4）——**待作者拍**，硬约束是**热液 t4 或海沟 t4**（§6.1b）。
+- ~~**深度柱归属仍未定**——硬约束是**热液 t4 或海沟 t4**（§6.1b）。~~ **已拍（2026-07-25 同日续）：陆坡区 · 入口 45m · tier 0**（深度轨口径也早已从「深度柱」换成「灯塔深度上限」·quirk #281）。落点表见 [深海回响_Ch1四boss名册.md](深海回响_Ch1四boss名册.md) §5。**这只 boss 的门是「建成陆坡前哨」**（owner 灯塔不在 `profile.lighthouses` 里 POI 就不出现·`chart.ts::isLit`）＋ 发现 flag ＋ 银——**不是深度**。
 - **越往深处回报越好 —— 具体回报内容仍 defer**（作者 2026-07-25 二次拍时确认继续 defer）。⚠ 它现在多背一层意义：§6.2「通关后洞里不再长菌」把这里变成一张安全资源图，**深处放什么决定了打完之后还回不回来**。
 - **真实主线接入随 #300 主线重建 defer**：发现门 `flag.acephalum_discovered` 的置位源 / 章尾归属 / 打赢的 `story.*` flag——**别在空白板上替作者铺**（同猩红暴君的处理）。
 

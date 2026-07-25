@@ -73,6 +73,30 @@
 
 ---
 
-## 5. 验收
+## 5. 落点（**单一真相** · 作者 2026-07-25 拍）
 
-本档为纯 docs 改动，无数据 / 无代码 / 无 `SAVE_VERSION` 影响。相关门：`check-doc-links`（本档被四个 boss SPEC 链接）、`check-terminology`（未加条目 ⇒ 逐字节不变）。
+四只 boss 各归哪个海图区、入口深度多少、被什么拦住——**这张表是唯一来源**，四个 boss SPEC 的落点段一律指回这里，别在别处再抄一份。
+
+| boss | 区（`ChartRegionId`） | owner 灯塔（`caps`） | 入口深度 | 深度档 | **拦它的是什么** |
+|---|---|---|---|---|---|
+| **猩红暴君** | `reef` 珊瑚区 | `lighthouse.home` `[25]` | **20m**（`[20,50]`） | t0 | **什么都没有**——发现 flag 而已 |
+| **明黄胥吏** | `slope` 陆坡区 | `lighthouse.ch1_slope_outpost` `[50]` | **45m**（`[45,145]`） | t0 | **建成陆坡前哨** ＋ 发现 flag ＋ 银 |
+| **玄青深宫** | `vent` 热液区 | `lighthouse.ch1_vent_outpost` `[50,100,300]` | **90m**（`[90,130]`） | t1 | 建成热液井台 ＋ **低频声呐 Lv.1** |
+| **苍白垂帘** | `midwater` 中层区 | `lighthouse.ch1_midwater_outpost` `[50,100,300,600]` | **95m**（`[95,115]`·**未建**） | t1 | 建成中层浮标 ＋ **低频声呐 Lv.1** |
+
+**这套阶梯的读法**：门从「无」→「建一座灯塔」→「建灯塔 ＋ 一级声呐」逐级加码，恰好是 on-ramp（珊瑚 / 陆坡按作者定案**不做深度升级**）与纵深带（热液 / 中层有声呐轨）的分界。
+
+**四条别再长回来的东西：**
+
+1. **前两只没有深度门是设计、不是漏配**。`depthTracks()` 里 `if (upgrades.length === 0) continue`——`caps` 只有一档的灯塔根本不派生声呐轨；home 又是出厂就有的灯塔 ⇒ **猩红暴君连 owner 那道门都没有**。作者已定：「开局就能去，未来用月相窗控制它什么时候出现」（[[lunar-tide-system]]·未实装）。**别看见「没有门」就补一道回去。**
+2. **明黄胥吏的门是「建成陆坡前哨」**，不是深度。owner 灯塔不在 `profile.lighthouses` 里，POI 根本不出现在海图上（`chart.ts::isLit`·不走几何）——这道门比深度门更靠前，容易被只盯着 `depth_tiers.json` 的人漏掉（本次就漏了一轮）。
+3. **苍白垂帘要 Lv.1、不是 Lv.2**（作者明确）。中层出厂档就是 50m ⇒ 入口若 ≤50 会变成「建了浮标就能去」，所以入口必须落 **(50, 100]**。95m 起、水柱 span 20m——垂帘 SPEC §8 本来就要求深度近似恒定（水平帘幕）。中层 300m 那档 Ch1 内仍开着、暂无内容。
+4. **入口深度决定档位，往下溢出不设限**（quirk #281）。表里的 `[a,b]` 只有 `a` 参与判定；`b` 是 mapgen 的形状窗，**跨度只平移不改宽**（菌势跨度 100m 是实测出来的：>200m 割点谜题掉档）。POI 上的 `modifier.depthRange` 若存在会**覆盖** zone 的（判定读 `modifier ?? zone`）——改一处漏一处就是两套档。
+
+**同批作废的**：菌势 SPEC §6.1b 第 3 条「银是深区料 ⇒ 菌势洞应落热液或更深」及 §12.2 的「热液 t4 / 海沟 t4」硬约束。银的 `tier:4` **数不动**（保住「Mira 只收 T1/T2 ⇒ 银买不到」那道总闸·§12.1），理由改成稀有度 / 加工梯；资源怎么拿由作者另行安排，「后面拿到资源再回来打 boss」是接受的节奏。⚠ 留一颗雷：`economy-dag` 的 F5「tier≈源深」现在不触发（银还没有 event/grant 源），**等区域产出接上去就会打一条软警告**——别为消它调 tier 或调深度（详见菌势 SPEC §6.1b 第 3 条）。
+
+---
+
+## 6. 验收
+
+§1–§4 为纯 docs；§5 落点表随 2026-07-25 同日续的数据改动一并落地（`zones.json` 三条 zone 的 `depthRange`/`zoneTagsByDepth`/`regionId`、`chart_pois.json` 三条 anchor 的 `owner`/相对坐标/`modifier`、`check-depth-tiers.mjs` 白名单清空、`items.json` 银的 tier 口径）。无 `SAVE_VERSION` 影响。相关门：`check-doc-links`（本档被四个 boss SPEC 链接）、`check-depth-tiers`（软警告 ⑥ 现应零条·白名单已空）、`check-chart-poi-coords`、`check-terminology`。

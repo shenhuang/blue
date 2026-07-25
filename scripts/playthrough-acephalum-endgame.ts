@@ -42,7 +42,7 @@
 //
 // 跑法： npx tsx scripts/playthrough-acephalum-endgame.ts
 
-import type { ChartPoi, DiveMap, GameState, PersistentDiveMap } from '../src/types';
+import type { ChartPoi, DiveMap, GameState, Lighthouse, PersistentDiveMap, PlayerProfile } from '../src/types';
 import { ZONES, getEventById } from '../src/engine/zones';
 import { createInitialGameState, createStarterLoadout, countInInventory } from '../src/engine/state';
 import { startDiveFromPoi, getPersistentTarget } from '../src/engine/dive-start';
@@ -87,6 +87,8 @@ const assert: PtAssert = pt.assert;
 const ZONE_ID = 'zone.acephalum';
 const POI_ID = 'poi.anchor.acephalum';
 const MAP_ID = 'sea.acephalum';
+/** 本 boss 落点的 owner 灯塔（作者 2026-07-25 定：陆坡区·名册 §5）。 */
+const SLOPE_LH_ID = 'lighthouse.ch1_slope_outpost';
 
 const ZONE = ZONES.get(ZONE_ID);
 assert(ZONE != null, `0: zones.json 应有 ${ZONE_ID}（车道⑥ 落点）`);
@@ -152,12 +154,36 @@ assert(
     );
 }
 
+/**
+ * 把陆坡前哨硬塞进 profile（**本 boss 的第一道门**·作者 2026-07-25 定落点：黄壁洞归陆坡区）。
+ * `poi.anchor.acephalum` 的 owner ＝ `lighthouse.ch1_slope_outpost`，owner 灯塔不在
+ * `profile.lighthouses` 里 POI 根本不出现在海图上（`chart.ts::isLit`·不走几何）——这道门比深度门
+ * 更靠前。前哨的**建造链**由 `playthrough-outpost` 覆盖，这里只关心「建成之后」。
+ */
+function withSlopeOutpost<T extends { profile: PlayerProfile }>(s: T): T {
+  const lh: Lighthouse = {
+    id: SLOPE_LH_ID,
+    name: '陆坡前哨',
+    mapX: 0.288,
+    mapY: 0.781,
+    level: 1,
+    builtUpgrades: new Set(),
+  };
+  return { ...s, profile: { ...s.profile, lighthouses: [...s.profile.lighthouses, lh] } };
+}
+
 // dev 入口：占位 anchor 的发现 flag 没有任何事件置位源 ⇒ 正常游玩不可见；`?dev` 那颗按钮把它开出来。
 {
-  const fresh = createInitialGameState();
+  const fresh = withSlopeOutpost(createInitialGameState());
   assert(
     !generateChart({ profile: fresh.profile }).pois.some((p) => p.id === POI_ID),
     '0: 未置发现 flag 时 anchor **不该**出现在海图上（占位·正常游玩不可达）',
+  );
+  // owner 门（落点定案后新增的第一道门）：flag 置齐但没建陆坡前哨 ⇒ 仍不出现。
+  const flaggedNoOutpost = devRevealPlaceholderAnchors(createInitialGameState());
+  assert(
+    !generateChart({ profile: flaggedNoOutpost.profile }).pois.some((p) => p.id === POI_ID),
+    '0: 没建陆坡前哨时 anchor 不该出现（owner 灯塔门·chart.ts::isLit·2026-07-25 落点定案）',
   );
   const opened = devRevealPlaceholderAnchors(fresh);
   assert(opened !== fresh, '0: dev「占位锚点现身」应真的改了 state（有 flag 可置）');
@@ -202,7 +228,8 @@ function topUp(s: GameState): GameState {
  */
 const START_GOLD = 100000;
 function freshPort(): GameState {
-  const base = devRevealPlaceholderAnchors(createInitialGameState());
+  // withSlopeOutpost ＝落点定案后的第一道门（owner 灯塔·名册 §5）：不建前哨 POI 就不上图。
+  const base = devRevealPlaceholderAnchors(withSlopeOutpost(createInitialGameState()));
   return { ...base, profile: { ...base.profile, equipment: START_LOADOUT, bankedGold: START_GOLD } };
 }
 
