@@ -143,12 +143,15 @@ for (const file of uiFiles) {
 //     它是 .combat-main 里一段**恒定 112px** 的小型日志窗（跟 .pickup-grid 同类：独立小型滚动体，
 //     没有「头部状态/关闭出口」这层结构，PanelShell 的题头+✕不适用）；固定高度本身就是它要解决的问题
 //     （日志随战斗变长不再撑高外层排版），不是绕开壳、是壳管不到的形状。
+//   .dive.combat > .combat-enemies（战斗桌面右栏·PC 端敌人栏改版 2026-07-25）：≥1200px 敌人是
+//     .dive 网格里独立第三栏，敌人多时纵向滚（作者要求「上下滑动」而非无限撑高整页）——跟
+//     .combat-log 同理，是壳管不到的独立滚动体，非内容型主视图。
 // 其余选择器一律违例——内容型视图要内部滚动＝用 PanelShell 包（头部状态固定/内容滚/
 // 底部出口三段），别自己开滚动容器；散开自写迟早回到「金币和返回被滚走」。
 // 范围只限 src/styles.css（玩家界面）；src/ui/dev/*.css 是 dev 工具自留地，不管。
 // 解析假设：styles.css 是扁平 CSS——声明上方最近的 `selector {` 行即其归属；
 // @media 块内仍有选择器行，不会把声明算到 @media 头上。注释行（行内含 `*`）跳过。
-const SCROLL_WHITELIST = ['.panel-shell-body', '.changelog-body', '.pickup-grid', '.dive-header.has-dive-panel .dive-panel', '.combat-log'];
+const SCROLL_WHITELIST = ['.panel-shell-body', '.changelog-body', '.pickup-grid', '.dive-header.has-dive-panel .dive-panel', '.combat-log', '.dive.combat > .combat-enemies'];
 const SCROLL_DECL_RE = /\boverflow(?:-y)?\s*:\s*(?:auto|scroll)\b/;
 const cssPath = resolve(ROOT, 'src/styles.css');
 const scrollViolations = [];

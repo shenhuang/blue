@@ -559,13 +559,66 @@ html, body, #root {
 
 /* === 港口主从布局 + 战斗左栏 + 下潜手机抽屉（作者 06-13 大改·见 PortLayout.tsx / DiveHeader.tsx）=== */
 
-/* 战斗右栏内容堆叠（敌人 / 日志 / 行动）——左栏是 .dive-pinned 里的状态栏。
-   桌面进 .app-dive 网格右列；手机在 .dive-pinned（sticky）下方堆叠并滚动。 */
+/* 战斗内容堆叠——左栏是 .dive-pinned 里的状态栏。
+   窄屏（<1200px，含手机与平板）：.dive 退回单栏纵向堆叠（继承 .dive 默认 flex-column），
+   .combat-enemies（若渲染）/ .combat-main 靠下面这组 order 值摆顺序＝敌人在上、日志+行动在下，
+   跟改前逐字节一致。手机（CombatView.tsx isMobile）不渲染独立 .combat-enemies，敌人栏改成
+   .combat-main 里跟事件日志合并的 tab，见 .combat-social 那组规则。
+   ≥1200px（PC 端敌人栏改版 2026-07-25）：敌人是 .dive 网格里真正独立的第三栏，不是塞进
+   .combat-main 内部再切一刀——见下面 .app-dive .dive.combat 那条。 */
+.dive.combat > .combat-enemies { order: 1; }
+.dive.combat > .combat-main { order: 2; }
+
 .combat-main {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
+
+@media (min-width: 1200px) {
+  /* 战斗专属三栏宽度——中栏（日志+行动）宽度跟左栏（状态）一样是 minmax(0,720px)，改前
+     单纯两栏时就是这个宽度，加第三栏不该顺带把中栏挤窄（作者反馈 2026-07-25）；敌人栏
+     260 是纯新增出来的空间，不是从中栏借的。:has() 探测本页是不是战斗，只有战斗时才把
+     容器放宽到能装下三栏（720+720+260+2×24gap＝1748）——不碰其它 dive 子阶段（事件/选点/
+     扎营）共用的 .app-dive 基准宽度（720×2+32）。用后代写法（不带 `>`）跟基准的
+     `.app-dive .dive` 同口径，不用去赌 .dive 是不是 .app-dive 的直接子节点。 */
+  .app-dive:has(.dive.combat) {
+    max-width: 1748px;
+  }
+  .app-dive .dive.combat {
+    grid-template-columns: minmax(0, 720px) minmax(0, 720px) 260px;
+    gap: 24px;
+  }
+  /* grid-column 显式指定，不依赖上面给窄屏用的 order／源码顺序——三栏各归其位。
+     grid-row 也得显式钉在 1：三个格子的列号顺序（1/3/2）跟 DOM 源码顺序（dive-pinned→
+     combat-enemies→combat-main）不是单调递增，auto-placement 的游标只会往前走——不钉行号
+     会把 combat-main 挤到隐式第二行（实测过，坑）。 */
+  .dive.combat > .dive-pinned { grid-column: 1; grid-row: 1; }
+  .dive.combat > .combat-main { grid-column: 2; grid-row: 1; }
+  .dive.combat > .combat-enemies { grid-column: 3; grid-row: 1; }
+
+  /* 敌人栏变窄＝横向 3 张滚动带装不下，改竖排单列，卡片各占一整行；
+     列内纵向滚动（白名单已收 .dive.combat > .combat-enemies，见 check-boundaries.mjs
+     规则三），敌人多时不撑高整页、跟中栏日志+行动错位。 */
+  .dive.combat > .combat-enemies {
+    max-height: 70vh;
+    overflow-y: auto;
+  }
+  .combat-enemies .enemy-grid {
+    flex-direction: column;
+    overflow-x: visible;
+  }
+  .combat-enemies .enemy-card {
+    flex: 0 0 auto;
+    width: 100%;
+  }
+
+  /* 滚动提示改竖版文案（改前是敌人横向带，"左右滑动"；现在敌人栏纵向滚，改"上下滑动"）。 */
+  .enemy-scroll-hint .hint-h { display: none; }
+  .enemy-scroll-hint .hint-v { display: inline; }
+}
+
+.enemy-scroll-hint .hint-v { display: none; }
 
 /* 港口主从：默认（窄屏）纵向；桌面下方 @media 转左右并排。 */
 .port-layout {
@@ -885,6 +938,31 @@ html, body, #root {
   transition: width 0.2s;
 }
 
+/* 次数血条·桌面（hitsToKill·菌势 boss SPEC §3）：以「打几下」记血的敌人——血条不画连续 fill，
+   改成一排**等大方格**（每格＝一次命中·flex 均分 ⇒ 格数再多也恒等宽·守 ui-tidy-preference）。
+   只有 .hp-bar.hp-grid 变体受影响；不带 hitsToKill 的敌人仍走上面的 .hp-bar/.hp-fill，逐字节不变。 */
+.hp-bar.hp-grid {
+  display: flex;
+  gap: 2px;
+  height: 7px;
+  background: none;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.hp-cell {
+  flex: 1 1 0;
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 1px;
+  background: var(--bg);
+}
+
+.hp-cell.on {
+  background: var(--danger);
+  border-color: var(--danger);
+}
+
 .hp-text {
   font-size: 10px;
   color: var(--text-muted);
@@ -901,7 +979,8 @@ html, body, #root {
 }
 
 /* 头像外的血量圆环包装（作者 2026-07-02）：宽屏是纯透传壳（零视觉影响，尺寸随子元素）；
-   ≤480px 断点（同 .panel-shell 手机断点）才真正画环，卡片改竖排、姿态/血条隐藏、
+   ≤480px 断点（同 .panel-shell 手机断点）才真正画环，卡片改竖排、姿态/血条/词条标签隐藏
+   （战斗界面重设计 2026-07-25：词条只在点开的详情卡里显示，收起的敌人 chip 只留名字省空间）、
    名字移到头像正下方——手机卡片位小，头像+环+名字比横排一整段文字更快读。
    --hp-pct 由 CombatView 内联传入。 */
 .enemy-portrait-ring {
@@ -922,15 +1001,12 @@ html, body, #root {
     width: 100%;
     align-items: center;
   }
+  /* 收起态只留头像环（作者反馈 2026-07-25：连名字也去掉）——省空间，也让收起/展开两态
+     高度接近，切换不跳。名字/词条/姿态/血条只在点开的 .enemy-detail-card 里出现，
+     见下方 .enemy-detail-card 那组覆盖规则。 */
   .enemy-card-body .enemy-hp,
-  .enemy-card-body .enemy-name .stance {
-    display: none;
-  }
   .enemy-card-body .enemy-name {
-    justify-content: center;
-  }
-  .enemy-card-body .enemy-name > span:first-child {
-    font-size: 11px;
+    display: none;
   }
   .enemy-portrait-ring {
     width: 48px;
@@ -940,6 +1016,109 @@ html, body, #root {
     box-sizing: border-box;
     background: conic-gradient(var(--danger) 0% var(--hp-pct), var(--bg-elev) var(--hp-pct) 100%);
   }
+  /* 次数血条·手机（hitsToKill·SPEC §3）：同一个环，上面叠一层 repeating-conic 分隔楔——
+     把环切成 --hp-cells 段**等大**弧（每段＝一次命中）。分隔层在 background 列表里排第一＝画在
+     血环之上；内圈被 40px 头像盖住，故只在 4px 环带上可见。不带 hitsToKill 的敌人不加 .hp-ring-grid，
+     环与原来逐字节相同。 */
+  .enemy-portrait-ring.hp-ring-grid {
+    background:
+      repeating-conic-gradient(var(--bg) 0deg 3deg, transparent 3deg calc(360deg / var(--hp-cells))),
+      conic-gradient(var(--danger) 0% var(--hp-pct), var(--bg-elev) var(--hp-pct) 100%);
+  }
+}
+
+/* 手机「敌人／事件」合并 tab（战斗界面重设计 2026-07-25·CombatView.tsx isMobile 分支才会
+   渲染这段结构，宽屏 DOM 里压根没有 .combat-tabs / .combat-social，这里不用再包一层
+   @media 去挡宽屏）。 */
+.combat-tabs {
+  display: flex;
+  gap: 20px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 12px;
+}
+
+.combat-tab {
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  padding: 0 0 8px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.combat-tab.active {
+  color: var(--accent);
+  border-bottom-color: var(--accent);
+}
+
+/* 合并态下日志挪进 .combat-enemies 那张卡里当第二个 tab——外层壳已经是一张卡，
+   .combat-log 自己那套 background/border/padding 就不要了，只留滚动行为。 */
+.combat-social .combat-log {
+  background: none;
+  border: none;
+  padding: 0;
+  height: auto;
+  max-height: 55vh;
+}
+
+/* 敌人详情卡（手机·点开某个敌人后展开，内容同桌面常驻详情，带独立关闭按钮）。 */
+.enemy-detail-card {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 10px;
+  background: var(--bg-elev-2);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 12px 32px 12px 12px;
+}
+
+.enemy-detail-card.dead {
+  opacity: 0.5;
+}
+
+.enemy-detail-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: 13px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.enemy-detail-close:hover {
+  color: var(--text);
+  border-color: var(--accent);
+}
+
+/* 详情卡复用 .enemy-card-body 那套类名（跟 EnemyCard 视觉一致），但要盖掉上面 480px 断点里
+   「手机卡片隐藏名字/血条」那组规则——这里就是要把它们显示成桌面模样，用更高特异度选择器
+   （.enemy-detail-card 多一层）稳赢，不用管源码顺序。父级一旦重新显示，.stance／
+   .enemy-affix-tags 这些子元素不需要单独覆盖——它们没被单独 display:none 过，本来的样式
+   （见各自基础规则）就生效。 */
+.enemy-detail-card .enemy-card-body {
+  align-items: flex-start;
+}
+.enemy-detail-card .enemy-card-body .enemy-hp {
+  display: flex;
+}
+.enemy-detail-card .enemy-card-body .enemy-name {
+  display: flex;
+  justify-content: space-between;
+}
+.enemy-detail-card .enemy-card-body .enemy-name > span:first-child {
+  font-size: 13px;
 }
 
 .enemy-portrait-placeholder {
@@ -1444,6 +1623,28 @@ html, body, #root {
   font-size: 12px;
 }
 /* （残图小地图 .sonar-mini* 已删·#316：已扫全图点位泄拓扑·方位感靠主图缩放/平移。） */
+
+/* 菌势·感染红点（菌势boss SPEC §8「声呐报感染，不报规模」·取数 ui/sonarAcephalum·渲染 SonarScanPanel）：
+   **刻意与猎手同一支红**（var(--danger)）——SPEC §14.3⑥「不另做图元，既有敌人红点与『已感染』本来就是
+   同一件事」。**每个感染节点一颗、尺寸写死**：大小/数量不携带任何信息（只报有没有·守 [[ui-tidy-preference]]
+   等大对齐）。会随扫描班次淡入（.sonar-wave-in）＝它是扫描快照、会陈旧。 */
+.sonar-infested circle.sonar-infested-ring {
+  fill: none;
+  stroke: var(--danger);
+  stroke-width: 1.5;
+}
+.sonar-infested circle.sonar-infested-core {
+  fill: var(--danger);
+  stroke: none;
+}
+/* 菌势·已钉住（SPEC §6/§7）：等大小方框·低调（不喧宾夺主·红点才是这层的主角）——与节点选择面的
+   「▣ 已钉住」小标是同一件事。它是玩家自己的记账，不随扫描过期（见 sonarAcephalum::AcephalumSonarMarks）。 */
+rect.sonar-sealed {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.2;
+  opacity: 0.65;
+}
 
 /* 深水区 Phase 0b：警觉预警（被探测） */
 .alert-warning {
@@ -3178,4 +3379,83 @@ button.locker-coord-row .locker-coord-num {
   color: var(--text-muted);
   letter-spacing: 0.04em;
   opacity: 0.8;
+}
+
+/* ── 菌势推进门（菌势boss SPEC §5.1「当前节点必须清干净才能移动」·NodeSelectView）────────────────
+   与「门锁住」（.event-option.locked＝那边看不清）是两回事：这里**每一个**出口都灰，因为走不动的是你，
+   不是某条路。故不复用 dashed 边（那是「看不清」的语言），只压对比度＋禁手型，理由由上方 .move-blocked-notice
+   单说一句（含还剩几团 ⇒ 玩家算得清这一场要落几次判定·SPEC §0）。 */
+.move-blocked-notice {
+  margin: 0 0 10px;
+  letter-spacing: 0.03em;
+}
+.event-option.move-blocked {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.event-option.move-blocked .node-preview {
+  color: var(--text-faint);
+}
+
+/* ── 菌势节点动词（SPEC §6 安装抑菌装置 / §12.1 凿银矿 / 调查洞口那台装置·NodeSelectView·车道⑤）──
+   两颗**等大方格**并排（守 [[ui-tidy-preference]]：等大 / 对齐 / 整齐优先·不加插画）：同宽同高、
+   同三行结构〔字形 · 标题 · 副行〕，于是「这一格能做什么」永远落在同一个位置、同一条基线上。
+   不可用时按钮**留在原地**灰着（不消失），理由由下方 .acephalum-act-reason 单说一句——与
+   .move-blocked-notice / 「被堵住·无法逃跑」同一条处理口径：别让门只是消失。 */
+.acephalum-actions {
+  margin: 0 0 12px;
+}
+.acephalum-act-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 8px;
+}
+.acephalum-act-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 76px;
+  padding: 10px 8px;
+  text-align: center;
+}
+.acephalum-act-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.acephalum-act-btn.is-sealed {
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  color: var(--accent);
+}
+.acephalum-act-glyph {
+  font-size: 1.15rem;
+  line-height: 1.2;
+}
+.acephalum-act-label {
+  letter-spacing: 0.04em;
+}
+.acephalum-act-sub {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+.acephalum-act-reason {
+  margin: 6px 0 0;
+  font-size: 0.8rem;
+}
+
+/* 已钉住的邻居小标（SPEC §6/§7「一台装置＝一扇永远开着的门」）：与 .lock-tag 同一套窄胶囊尺寸
+   （等大 / 靠右贴齐同一竖线），但走冷调 accent＝「你买下来的东西」，区别于暖调的「你还缺什么」。 */
+.sealed-tag {
+  flex: 0 0 auto;
+  margin-left: auto;
+  padding: 0 6px;
+  font-size: 0.78em;
+  line-height: 1.5;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 9px;
+  white-space: nowrap;
+  opacity: 0.9;
 }
