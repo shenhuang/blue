@@ -22,6 +22,13 @@ import type { DiveMap } from '../src/types';
 import { generateDiveMap } from '../src/engine/mapgen';
 import { SILVER_NODE_ID } from '../src/engine/acephalum';
 import { articulationPoints, hopField } from '../src/engine/graph';
+import {
+  roomFootprintRadius,
+  SONAR_PX_PER_M,
+  WARP_AMP,
+  SMIN_K,
+  WALL_HI,
+} from '../src/engine/sonarGeometry';
 import { makeHarness, type PtAssert } from './lib/pt';
 
 const pt = makeHarness('菌势 boss 割点洞（菌势boss SPEC §7/§7.1）');
@@ -71,6 +78,13 @@ const MIN_REAL_BOTTLENECKS = 2;
 const MIN_CYCLE_RANK = 1;
 
 /**
+ * 「非相邻不假熔」的余量（px·**与 mapgen-acephalum::MERGE_MARGIN_PX 同一组底层常量、但表达式在此重写一遍**：
+ * 门不信任被测实现——共用底层旋钮（改渲染两边同时动），不共用那条算式（被测方把式子改松，门要能红）。
+ * 同 C 段与暴力割点法对拍的思路。）
+ */
+const MERGE_MARGIN_PX = 2 * WARP_AMP + SMIN_K + 2 * WALL_HI + 4;
+
+/**
  * 环秩**软**下限 + 达标率：mapgen 侧补弦目标 CYCLE_RANK_TARGET=5，这里按 4 收（留一格），要求
  * ≥ MIN_CYCLE_RATE 的 seed 达标。硬门只拦「塌成树」，这条才拦「补弦被调弱 / 组被切太碎补不进去」。
  * 实测达标率见门日志尾。
@@ -95,6 +109,9 @@ const MIN_SILVER_DEGREE = 2;
  * 所以门先把两端都钉住。
  */
 const FIXTURES: Array<{ label: string; d0: number; d1: number }> = [
+  // 第一档＝**zones.json 里真配的那个窗**（2026-07-26 作者按实装洞穴图定 45–85m·收窄前是 45–145m）：
+  // 门先钉住线上那一档，另两档钉住窗口两端、防将来改落点时静默退化。
+  { label: '实配深度窗 40m', d0: 45, d1: 85 },
   { label: '窄深度窗 60m', d0: 180, d1: 240 },
   { label: '宽深度窗 200m', d0: 300, d1: 500 },
 ];
@@ -289,6 +306,7 @@ for (const fx of FIXTURES) {
   let minCycleRank = Infinity;
   let softCycleOk = 0;
   let minSilverDegree = Infinity;
+  let minGapSlack = Infinity; // 非相邻对「离假熔还有多远」的最小裕量（米·打进日志＝将来调渲染旋钮时一眼看得出还剩多少）
 
   for (let i = 0; i < SEEDS; i++) {
     const seedKey = `s${i}`;
@@ -415,6 +433,28 @@ for (const fx of FIXTURES) {
     );
     if (cycleRank >= SOFT_CYCLE_RANK) softCycleOk++;
 
+    // ⑩ **非相邻不假熔**（2026-07-26 作者验收「没连边的两间看着也是通的」）——诚实性、不是观感。
+    //    判据与 mapgen 第 7 步的分离修复**同一组常量**（全取自 engine/sonarGeometry）：两间房的外廓
+    //    （roomFootprintRadius＝主 blob+散瓣+壁龛）+ 域扭曲把它们各推近至多 WARP_AMP + smin 熔掉的最后一点缝
+    //    + 两侧各留得下一条发光岩壁带，才看得出「这儿是墙」。渲染那边把房间画大了而这条没跟着，本门变红。
+    for (let ii = 0; ii < ids.length; ii++) {
+      for (let jj = ii + 1; jj < ids.length; jj++) {
+        const A = map.nodes[ids[ii]];
+        const B = map.nodes[ids[jj]];
+        if (A.connectsTo.includes(B.id)) continue;
+        const need =
+          (roomFootprintRadius(A.id) + roomFootprintRadius(B.id) + MERGE_MARGIN_PX) / SONAR_PX_PER_M;
+        const gap = Math.hypot((A.x ?? 0) - (B.x ?? 0), A.depth - B.depth);
+        assert(
+          gap >= need,
+          `${tag}：${A.id} 与 ${B.id} **没有边**却只隔 ${gap.toFixed(2)}m（需 ≥${need.toFixed(2)}m）——` +
+            '烤出来两间会熔成一间＝图上没墙，而玩家读图的规矩是「没墙＝过得去」。这是撒谎，' +
+            '不是不好看（mapgen 第 7 步的分离修复被删/被绕过？）',
+        );
+        minGapSlack = Math.min(minGapSlack, gap - need);
+      }
+    }
+
     minSeverable = Math.min(minSeverable, severable);
     minSeparators = Math.min(minSeparators, separators);
     minRealBottlenecks = Math.min(minRealBottlenecks, realBottlenecks);
@@ -428,6 +468,7 @@ for (const fx of FIXTURES) {
   L(`    ✓ 单刀最大切除节点数最小 ${minSeverable} / 阈值 ${MIN_SEVERABLE_BRANCH}`);
   L(`    ✓ 「最深→入口」分隔割点数最小 ${minSeparators} / 阈值 1`);
   L(`    ✓ 银矿节点（${SILVER_NODE_ID}·入口相邻）度最小 ${minSilverDegree} / 阈值 ${MIN_SILVER_DEGREE}`);
+  L(`    ✓ 非相邻不假熔：最小裕量 ${minGapSlack.toFixed(2)}m（≥0 即图上看得见墙）`);
   const softRate = softCycleOk / SEEDS;
   assert(
     softRate >= MIN_CYCLE_RATE,

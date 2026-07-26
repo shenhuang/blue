@@ -44,7 +44,12 @@
 
 import type { ChartPoi, DiveMap, GameState, Lighthouse, PersistentDiveMap, PlayerProfile } from '../src/types';
 import { ZONES, getEventById } from '../src/engine/zones';
-import { createInitialGameState, createStarterLoadout, countInInventory } from '../src/engine/state';
+import {
+  createInitialGameState,
+  createStarterLoadout,
+  countInInventory,
+  acquireIntoProfile,
+} from '../src/engine/state';
 import { startDiveFromPoi, getPersistentTarget } from '../src/engine/dive-start';
 import { listChartAnchors, devRevealPlaceholderAnchors, generateChart, isPoiDepartable } from '../src/engine/chart';
 import { moveToNode } from '../src/engine/dive-move';
@@ -60,6 +65,7 @@ import {
   ACEPHALUM_DEVICE_EVENT_ID,
   ACEPHALUM_ENDING_EVENT_ID,
   ACEPHALUM_INHIBITOR_ITEM_ID,
+  SILVER_NODULE_ITEM_ID,
   SILVER_NODULE_PER_HARVEST,
   type InfestationMap,
   acephalumClearedFlag,
@@ -385,7 +391,13 @@ function chooseSeals(alreadySealed: readonly string[], k: number): string[] {
   for (let i = 0; i < k; i++) {
     let best: string | null = null;
     let bestScore = Infinity;
-    for (const a of ARTS) {
+    // **先割点，割点封完了再退让到普通节点**（2026-07-26 作者确认：引擎本来就允许——
+    // `acephalum-run.ts::installBlockedReason` 只要求「这一格已清空 / 没钉过 / 不是还没采完的银矿」，
+    // 从来没有「只能钉割点」这条限制）。割点优先仍是 SPEC §7 的正解（一台切下一整片·最省装置），
+    // 但**割点是会用完的**：图越网状，2-连通的主体越大，割点全封完仍剩一整块互相当再生源的（实测
+    // 23 房 / 环秩 9 的洞：9 个割点封完还剩 32 个菌团）。那时真玩家会继续往普通节点上钉——策略跟上。
+    const candidates = ARTS.some((a) => !cur.has(a)) ? ARTS : NODE_IDS.filter((id) => id !== ENTRY);
+    for (const a of candidates) {
       if (cur.has(a)) continue;
       const trial = new Set(cur);
       trial.add(a);
@@ -470,6 +482,13 @@ function chooseSeals(alreadySealed: readonly string[], k: number): string[] {
 // ============================================================
 
 const MAX_DIVES = 10;
+/**
+ * 每趟从**洞外**带回多少块银（作者 2026-07-26：「我会在别的地方加入银矿」⇒ 银不再只由这个洞产）。
+ * 3 ＝一趟最多背得动 3 台装置（weight 4 × 3 ＝12kg·RUN_CARRY_WEIGHT 15kg·items.json 抑菌装置 ②），
+ * 给到刚好不让**经济**成为本门的瓶颈，又不让「这趟带几台」那个真决策失效。
+ * ⚠ 经济侧待作者改写：SPEC §12.1 与 items.json ③ 的「银存量 ≡ 装置总数上限」现在只描述**洞内**那一路。
+ */
+const OUTSIDE_SILVER_PER_TRIP = 3;
 /** 每一潜里最多做多少个动作（走一步 / 钉一根）——纯防跑飞的天花板，不是设计常量。 */
 const ACTS_PER_DIVE = 300;
 
@@ -516,6 +535,15 @@ for (dives = 1; dives <= MAX_DIVES && !contained(s); dives++) {
       stakesPlaced++;
       if (contained(s)) break;
     }
+    // 钉完还没封住 ⇒ **同一潜里顺手把够得着的脏水清了**（真玩家的走法：能钉的钉完，剩下的用脚清；
+    // 清空本来就不花装置）。少了这一步，「钉桩」和「收官清空」会被人为切成互斥的两种潜次，
+    // 而实际上它们本就发生在同一趟——密洞里尤其如此（割点封完之后靠的就是这一段）。
+    for (let act = 0; act < ACTS_PER_DIVE && !contained(s); act++) {
+      const target = nearestDirty(s);
+      if (target === null) break;
+      s = stepToward(s, target);
+    }
+    if (contained(s)) finalCleared = true;
   } else if (!canAssembleItem(s.profile.inventory, s.profile.bankedGold, ACEPHALUM_INHIBITOR_ITEM_ID, s.profile.flags).ok) {
     // (c) 装置用完了、料也不够再造 ⇒ 收官潜：割点已经把图切碎，逐片清空（每次去**最近**的一格脏水——
     //     这一步最省移动，而移动就是再生时钟）。
@@ -545,6 +573,9 @@ for (dives = 1; dives <= MAX_DIVES && !contained(s); dives++) {
   // (f) 港口组装（SPEC §6.1「洞内材料 + 港口组装」）：料换装置，装置是唯一不蒸发的进度。
   //     **先过解锁链**：图纸此刻已随背包并进仓库 ⇒ flag 自动置（acquireIntoProfile 单点）；
   //     再模拟「找 Otto 谈过」（NPC 对话链属港口侧车道·由那边的门守·这里只把它当前置置上）。
+  // 洞外银补给（见 OUTSIDE_SILVER_PER_TRIP）：本门测的是**这套循环走不走得通**，不是「洞自带的银够不够」。
+  s = { ...s, profile: acquireIntoProfile(s.profile, [{ itemId: SILVER_NODULE_ITEM_ID, qty: OUTSIDE_SILVER_PER_TRIP }]) };
+
   if (dives === 1) {
     assert(
       s.profile.flags.has(ACEPHALUM_BLUEPRINT_FLAG),
@@ -583,9 +614,16 @@ assert(
   harvests > 0 && stakesPlaced > 0 && assembled > 0 && finalCleared,
   `3: 四个动作都该真的发生过（采矿 ${harvests} / 组装 ${assembled} / 钉桩 ${stakesPlaced} / 收官清空 ${finalCleared}）`,
 );
+// **割点优先**（2026-07-26 换轴·原断言是「每一台都必须在割点上」）：
+// 引擎从不限制装置只能钉割点（`installBlockedReason` 只看「清干净了没」），SPEC §7 的「切连通」说的是
+// **正解**——一台装置切下一整片最省。图密到割点不够用时（作者 2026-07-26 把洞改成密集房间后即如此），
+// 旧断言会把「玩家把剩下的普通节点也钉了」判成违规，等于用一条过窄的断言反推「洞不许变密」。
+// 现在守的是那条真的该守的性质：**只要还有没封的割点，就不许先去钉普通节点**（贪心必须先吃割点）。
+const nonArtSealed = sealedOf(s).filter((id) => id !== ENTRY && !ARTS.includes(id));
 assert(
-  sealedOf(s).filter((id) => id !== ENTRY).every((id) => ARTS.includes(id)),
-  '3: 玩家钉的每一台都应在割点上（SPEC §7「切连通」·这是它的正解·钉别处过不了这一关）',
+  nonArtSealed.length === 0 || ARTS.every((a) => sealedOf(s).includes(a)),
+  `3: 割点优先被破坏——钉了普通节点 ${nonArtSealed.join('/')}，但还有割点没封（SPEC §7「切连通」是正解：` +
+    '一台装置切下一整片最省；只有割点全封完、图仍未封住时才该往普通节点上补）',
 );
 L(
   `  3 完整循环：${dives} 潜 · 采银 ${harvests} 次（刻意留一份不采空）· 港口组装 ${assembled} 台 · ` +

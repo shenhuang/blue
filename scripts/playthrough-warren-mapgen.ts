@@ -28,8 +28,7 @@ import {
 import { isWarrenLastStand, warrenArrivalEncounterId, WARREN_ENC } from '../src/engine/warren-hunt';
 import { makeHarness, type PtAssert } from './lib/pt';
 import { deriveMapLayout } from '../src/ui/mapLayout';
-import { ROOM_BASE, ROOM_VAR, CH_BASE, CH_VAR, SMIN_K, WARP_AMP, SONAR_PX_PER_M, SONAR_COL_W } from '../src/engine/sonarGeometry';
-import { roomScale01 } from '../src/engine/sonar';
+import { roomRadius, CH_BASE, CH_VAR, SMIN_K, WARP_AMP, SONAR_PX_PER_M, SONAR_COL_W } from '../src/engine/sonarGeometry';
 
 const pt = makeHarness('The Warren 三角洞型 + 追猎态（蜂群 boss SPEC §4/§8）');
 const { L } = pt;
@@ -240,7 +239,8 @@ L('\n========== E. 到达路由决策（封口墙 / 女王阶段 · 空卵室↔
 // ============================================================
 L('\n========== F. 声呐洞穴诚实（非相邻不熔·隧道不穿房·守「无墙⟹可移动」） ==========');
 {
-  const rr = (id: string) => (id.startsWith('w.chamber.') ? (ROOM_BASE + ROOM_VAR) * 1.7 : ROOM_BASE + ROOM_VAR * roomScale01(id));
+  // 半径取 engine/sonarGeometry::roomRadius（2026-07-26 起渲染与本门共用同一函数·原先本文件抄了一份·会漂）。
+  const rr = roomRadius;
   const MERGE = 2 * WARP_AMP + SMIN_K + 4;
   const TUNR = CH_BASE + CH_VAR;
   const segD = (px: number, py: number, ax: number, ay: number, bx: number, by: number) => {

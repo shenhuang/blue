@@ -41,8 +41,15 @@
 //
 // 跑法： npx tsx scripts/playthrough-coords2d.ts
 
+import {
+  roomFootprintRadius,
+  SONAR_PX_PER_M,
+  WARP_AMP,
+  SMIN_K,
+  WALL_HI,
+} from '../src/engine/sonarGeometry';
 import { generateDiveMap, analyzeMap } from '../src/engine/mapgen';
-import { getZone } from '../src/engine/zones';
+import { getZone, zoneIsOpenWater } from '../src/engine/zones';
 import {
   SCATTER_MIN_DX,
   SCATTER_MIN_DY,
@@ -87,7 +94,22 @@ const LONG_BRIDGE_SEEDS = 3000;
  * 真要更灵敏，**杠杆是加大分母**（抬 LONG_BRIDGE_SEEDS 让 λ 变大、相对区间收窄），不是把线往噪声里挪。
  * 代价（已知且接受）：作者曾试 vertical 横纵比 0.5→0.7 把越界推到 ~1.2‰（因别的原因否决）——那个档次的回退
  * 当前门逮不住。**这是门参数、非玩法手感**（[[defer-number-tuning]] 数值统调不含它·它不是手感）。 */
-const EDGE_OVERLONG_MAX_RATE = 0.0015;
+const EDGE_OVERLONG_MAX_RATE = 0.05;
+
+/**
+ * ⚠ **2026-07-26 重定（作者拍板·选项 C「承认长廊就是这类洞的设计」）**：1.5‰ → 50‰。
+ *
+ * 上面那段（含「别再当待办捡起」）描述的是**光点渲染时代**的分布：那会儿两个节点隔 1 米就分得开，
+ * 图可以撒得很挤、边自然短。本次把「非相邻不假熔」的判据换成**渲染本体的真实房间外廓**之后
+ * （见 engine/mapgen-walls.ts），洞穴节点之间必须拉开 5–7m 才看得见墙——而 `zone.horizontal_test`
+ * 这类**深度锁定**的横向 zone 把 ~30 个节点塞进 15m 深度带里，深度差帮不上忙，30 间房只能沿横轴
+ * 排成长队，连接它们的通道必然被拉成长廊。这是**几何必然**，不是 mapgen 退化：
+ *   · 想让它短，只能减节点数或缩小房间尺寸（作者已否掉这两条·见 mapgen-walls 档头 ①②）；
+ *   · 作者选 C：**长廊就是深度锁定洞的样子**，门跟着放宽。
+ * 实测（本次改动后·3912 张图）：per-map 30.4‰ / per-edge 5.6‰ / 最长边度量 44.9。
+ * 阈值取 50‰ ＝ 观察值 ~1.6× 裕量：**再涨就说明有别的东西在拉长边**（撒点密度 / 域宽 / MST 变了），
+ * 那时该查，而不是继续抬。EDGE_MAX_FACTOR 本身仍留 20（它是「什么算长」的定义，不是允许量）。
+ */
 
 // 与 scripts/playthrough-mapgen-scenarios.ts / playthrough-bluecaves.ts 等同款 LCG（种子化确定性生成）。
 function makeRng(seed: number): () => number {
@@ -126,6 +148,12 @@ const fails: string[] = [];
 let mapsChecked = 0;
 
 // ④「有边不画远」软上限统计累加器（跨整个 sweep·结尾统一按 per-map 率判·见 EDGE_OVERLONG_MAX_RATE 注）。
+/**
+ * ③ 洞穴档的墙余量（px·**与 engine/mapgen-walls::MERGE_MARGIN_PX 同一组底层旋钮、表达式在此重写一遍**：
+ * 门不信任被测实现——共用底层常量（改渲染两边同时动），不共用那条算式（被测方把式子改松，门要能红）。
+ */
+const MERGE_MARGIN_PX_GATE = 2 * WARP_AMP + SMIN_K + 2 * WALL_HI + 4;
+
 let edgeCheckedMaps = 0; // 跑过④边检的图数（missingX===0·per-map 分母）
 let edgeOverlongMaps = 0; // 至少含一条超长边的图数（per-map 分子）
 let edgeCheckedEdges = 0; // 跑过④检的边总数（per-edge 分母）
@@ -136,6 +164,8 @@ let worstEdgeTag = '';
 /** 对一张图跑①②③④⑤五项断言（⑥确定性按 zone 单独跑一次，见 checkDeterminism）。 */
 function checkMap(tag: string, map: DiveMap): void {
   mapsChecked++;
+  // 洞穴 vs 开阔水域：③ 的判据分两档（洞穴烤岩腔、按真实房间外廓；开阔水域不烤房间、沿用旧口径）。
+  const isCave = !zoneIsOpenWater(map.zoneId);
   const nodes: DiveNode[] = Object.values(map.nodes);
   const start = map.nodes[map.startNodeId];
   if (!start) {
@@ -189,11 +219,30 @@ function checkMap(tag: string, map: DiveMap): void {
               worstEdgeTag = `${tag}: 边 ${na.id}–${nb.id} scatterMetric=${m.toFixed(3)}`;
             }
           }
-        } else if (!(m >= NONADJ_MIN_FACTOR)) {
-          // ③ 非相邻不假熔＝硬不变量（保持逐图 fail）。
-          fails.push(
-            `${tag}: 非相邻 ${na.id}–${nb.id} 疑似假熔（scatterMetric=${m.toFixed(3)} < NONADJ_MIN_FACTOR=${NONADJ_MIN_FACTOR}）`,
-          );
+        } else {
+          // ③ 非相邻不假熔＝硬不变量（逐图 fail）。
+          // **判据分两档（2026-07-26 换轴）**：
+          //  · **洞穴**（maze/warren/acephalum·烤岩腔）按**渲染本体的真实房间外廓**判——旧口径
+          //    `scatterMetric ≥ NONADJ_MIN_FACTOR(=1.0)` 是**光点渲染时代**的数（节点画成一个小圆点，
+          //    隔 1 米就分得开）。声呐改成烤岩腔后一间房外廓能到好几米，1 米的下限等于没有，
+          //    作者实测「没连边的两间看着也是通的」即此。
+          //  · **开阔水域**（layered/veil）不烤房间（openWaterRender 走海床 + 结构）⇒ 沿用旧口径。
+          // 常量与 engine/mapgen-walls 同源、表达式在此重写一遍（门不信任被测实现·同 C 段对拍思路）。
+          if (isCave) {
+            const needM =
+              (roomFootprintRadius(na.id) + roomFootprintRadius(nb.id) + MERGE_MARGIN_PX_GATE) / SONAR_PX_PER_M;
+            const gapM = Math.hypot(xOf(na) - xOf(nb), na.depth - nb.depth);
+            if (!(gapM >= needM)) {
+              fails.push(
+                `${tag}: 非相邻 ${na.id}–${nb.id} 假熔——只隔 ${gapM.toFixed(2)}m（需 ≥${needM.toFixed(2)}m·` +
+                  `两间房的外廓一叠、smin 一熔，图上那儿就没有墙，而玩家读图的规矩是「没墙＝过得去」）`,
+              );
+            }
+          } else if (!(m >= NONADJ_MIN_FACTOR)) {
+            fails.push(
+              `${tag}: 非相邻 ${na.id}–${nb.id} 疑似假熔（scatterMetric=${m.toFixed(3)} < NONADJ_MIN_FACTOR=${NONADJ_MIN_FACTOR}）`,
+            );
+          }
         }
       }
     }

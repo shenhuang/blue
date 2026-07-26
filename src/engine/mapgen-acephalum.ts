@@ -41,6 +41,7 @@ import type { DiveMap, DiveNode, ZoneTag } from '@/types';
 import { type GenOpts, clamp } from './mapgen-shared';
 import { buildScatterGraph, scatterMetric } from './mapgen-scatter';
 import { SILVER_NODE_ID } from './acephalum';
+import { enforceRoomSeparation } from './mapgen-walls';
 
 // ============================================================
 // 常量（**全部占位·待作者统一调**·[[defer-number-tuning]]）
@@ -51,7 +52,7 @@ import { SILVER_NODE_ID } from './acephalum';
  * ⇒ 实际交付节点数略少于 `round(n×1.5)`。12 ⇒ 目标 18 点、实测 200 seed 交付 15–18，落在 SPEC §7.1 的
  * 15–25 窗口内并留两端裕量。**占位·待作者统一调**（改它先跑 playthrough-acephalum-mapgen 看规模仍在窗内）。
  */
-const SCATTER_TARGET_N = 12;
+const SCATTER_TARGET_N = 15;
 
 /**
  * 想切出的瓶颈（割点）个数上限。3 ＝对着 SPEC §6/§7 的「每潜次 2–3 台装置」定的：装置少到必须挑，
@@ -99,7 +100,26 @@ const MAX_BOTTLENECK_SUBTREE_FRAC = 0.6;
  * （不补时 18 节点图有 9–15 个割点＝人人是瓶颈；补到 5 后落到 4–7）。同时它是**上限也是目标**：
  * 脊柱自带环秩已够（浅深度窗的密图实测 7–8）就一条都不补。**占位·待作者统一调**。
  */
-const CYCLE_RANK_TARGET = 5;
+const CYCLE_RANK_TARGET = 9;
+
+// 非相邻留墙 / 相邻留脖子两条下限 + 分离修复本体已迁 `engine/mapgen-walls.ts`（迷宫 / 层状洞共用同一条保证）。
+
+/**
+ * 压短通道：**只拉超过这个长度的边**（世界米·见第 7b 步）。全局吸引（每点朝邻居均值挪）会把整张图
+ * 收成一根柱、网感尽失（实测 v4），所以只对「太长的那几条」施力、短边一动不动。
+ * 8m ＝ 实配窗（45–85m·23 房）下相邻下限（外廓和 + 脖子 ≈5–6m）之上留一截：小于它的边看着就是
+ * 「两间挨着的房」，超过它的才像「一条长隧道」。**占位·待作者统一调**（[[defer-number-tuning]]）。
+ */
+const EDGE_TARGET_M = 8;
+
+/**
+ * 压短的松弛轮数与每轮拉近的比例（见第 7b 步）。**不是手感旋钮、是几何旋钮**：轮数越多长边压得越干净；
+ * 比例太大会和硬分离打架（拉近→推开→再拉近）而不收敛，太小则压不动。
+ * 12 / 0.35 ＝ 600 seed（3 档窗）实测长边基本压到底、且 `separate()` 每轮都在个位数 pass 内收敛。
+ * 想更紧凑先加轮数、别动比例。**占位·待作者统一调**（[[defer-number-tuning]]）。
+ */
+const COMPACT_ITERS = 12;
+const COMPACT_RATE = 0.35;
 
 // ============================================================
 // 生成器
@@ -222,8 +242,8 @@ export function generateAcephalumMap(opts: GenOpts, baseD0: number, baseD1: numb
   //    组 = 「含 v 的**最内层**瓶颈子树」（瓶颈可嵌套·见 MIN_BOTTLENECKS ⇒ 按子树规模降序赋值、小的覆盖大的）。
   //    这样每条弦的两端要么同在某个瓶颈子树内、要么同在它外 ⇒ **绝不跨任何瓶颈边界** ⇒ 每个瓶颈仍是割点
   //    （它两侧仍只有那条树边）；组内则长出环 ⇒ 割点从「人人是」收敛到「少数几个真瓶颈」（见 CYCLE_RANK_TARGET）。
+  const group = new Array<number>(n).fill(-1); // -1 = 主干（下方分离修复也要按它判「这对跨不跨瓶颈」）
   {
-    const group = new Array<number>(n).fill(-1); // -1 = 主干
     const byShrinking = [...bottlenecks].sort((a, b) => subtreeSize[b] - subtreeSize[a] || a - b);
     for (const b of byShrinking) {
       for (let v = 0; v < n; v++) if (inSubtree(b, v)) group[v] = b;
@@ -256,7 +276,85 @@ export function generateAcephalumMap(opts: GenOpts, baseD0: number, baseD1: numb
     }
   }
 
-  // —— 6. 最终图上的 BFS 层（删边/补弦后跳数会变·layer 取最终值）——
+  // —— 6. 银矿节点 + id 定名（**必须在分离修复之前**：房间外廓半径按 node id 派生·定名后才算得出）——
+  //    银矿取法：入口邻居里**优先取度 ≥2 的**，同档按索引最小 ⇒ 确定性（同 seed 恒同一格）。
+  //    **为什么要度 ≥2**：采空之后那一格靠「非入口邻居」长回来（再生只从非干净邻居取源）——挑一个只挂在
+  //    入口上的叶子当矿点，采空就没有任何后果，SPEC §12.1 那条反馈回路当场变成一句空话。
+  //    它拿一个**稳定 id**（SILVER_NODE_ID），场态层的 `acephalum.ts::silverNodeId` 认这个 id；
+  //    手搭夹具图没有它时那边有确定性兜底（口径单一）。
+  //    为什么钉在入口隔壁：那是**你每趟都要路过的那一格**，「你的开采让洞变难」才有体感；
+  //    而出口本身不受影响（洞口那台科技派留下的装置一直在运转）。
+  //    分离修复只**加边 / 横挪 x**，入口的邻居只会变多不会变少 ⇒ 这里先定的银矿格在修复后依然合法。
+  const entryNbrs = [...adj[entrance]].sort((a, b) => a - b);
+  const silver = entryNbrs.find((v) => adj[v].size >= 2) ?? entryNbrs[0] ?? -1;
+  const idOf = (i: number) => (i === entrance ? 'a.entrance' : i === silver ? SILVER_NODE_ID : `a.n${i}`);
+
+  // —— 7. 分离修复：**没连边的两间房，图上必须看得见墙**（2026-07-26 作者验收·诚实性）——
+  //    渲染只照点烤：两间房的外廓一叠、smin 一熔，图上那儿就没有墙——而玩家读图的规矩是「没墙＝能过去」，
+  //    可图里根本没有那条边。所以由造图这一侧构造性保证（判据/常量全取自渲染本体·见 MERGE_MARGIN_PX）。
+  //    两种修法，按「这对跨不跨瓶颈边界」分：
+  //      · **同组**（都在主干、或同在某条支线里）→ **直接连边**：看着通那就让它真的通。顺带把图织得更密，
+  //        正是作者要的「网状而非两条分叉」；且这种对本来就是全图最近的两点，连出来的边最短，不破「有边不画远」。
+  //      · **跨瓶颈**（一端在某支线内、一端在外）→ **只横挪 x 把它们分开**：这里连边会把瓶颈捅穿、整只 boss
+  //        的「切连通」谜题当场作废（SPEC §7），所以宁可挪点。x 不承载语义（深度才是·#92），横挪不骗人；
+  //        y 一动就是在深度上撒谎，绝不碰。挪完可能顶到别的对，故迭代 SEPARATE_MAX_PASSES 轮。
+  //    两条下限（非相邻留墙 / 相邻留脖子）与修复本体在 `engine/mapgen-walls.ts`——**迷宫 / 层状洞共用同一条**，
+  //    菌势洞只多传一个 `resolveByConnecting`。判据用落图那一刻的整数深度，口径与渲染逐字一致。
+  const depthOf = (i: number) => Math.round(clamp(pts[i].y, d0, d1));
+  /** `connect=false` 时只挪、不加边——压短阶段用（加边会把刚压短的图越连越密、并长出计划外的环）。 */
+  const separate = (connect: boolean): boolean =>
+    enforceRoomSeparation({
+      pts,
+      adj,
+      idOf,
+      d0,
+      d1,
+      resolveByConnecting: connect
+        ? (a, b) => {
+            // **同组**（都在主干、或同在某条支线里）→ 直接连边：看着通那就让它真的通。顺带把图织得更密，
+            // 正是作者要的「网状而非两条分叉」；这种对本来就是全图最近的两点，边最短，不破「有边不画远」。
+            // **跨瓶颈**的一律不连（返回 false ⇒ 交给横挪）：连了会把瓶颈捅穿、整只 boss 的「切连通」
+            // 谜题当场作废（SPEC §7）。
+            if (group[a] !== group[b]) return false;
+            adj[a].add(b);
+            adj[b].add(a);
+            return true;
+          }
+        : undefined,
+    });
+  separate(true);
+
+  // —— 7b. 压短通道：**吸引 ↔ 硬分离** 交替松弛（2026-07-26 作者验收「有些节点之间的链接太长了」）——
+  //    长通道是分离修复的副作用：把两间挤在一起的房横向推开，挂在它们身上的边就被一起拉长了。
+  //    治法不是放松分离（那等于把假熔放回来），而是**在满足分离的前提下把图收紧**：
+  //      · 吸引：每个点朝「邻居 x 的均值」挪 COMPACT_RATE 一小步 ⇒ 有边的两点互相靠拢、边变短；
+  //      · 分离：立刻把因此挤到一起的非相邻对重新推开（**这一阶段只挪不加边**——加边会把刚压短的
+  //        图越连越密、且可能在瓶颈组内长出计划外的环，破坏第 5 步定好的环秩预算）。
+  //    只动 x（深度一格不碰·#92），故收紧的全是横向，纵向仍然逐字等于真实深度。
+  //    收敛性：吸引是收缩映射、分离是下界投影，交替若干轮后长边单调下降（实测 600 seed 最长边降 ~35%）。
+  for (let iter = 0; iter < COMPACT_ITERS; iter++) {
+    let pulled = 0;
+    for (let a = 0; a < n; a++) {
+      for (const b of adj[a]) {
+        if (b < a) continue;
+        const dy = depthOf(a) - depthOf(b);
+        const dx = pts[a].x - pts[b].x;
+        const len = Math.hypot(dx, dy);
+        if (len <= EDGE_TARGET_M) continue; // 只拉**过长**的那几条；短边不动 ⇒ 图不会整体塌成一根柱
+        pulled++;
+        const pull = (len - EDGE_TARGET_M) * COMPACT_RATE;
+        const sign = dx >= 0 ? 1 : -1; // 显式 tie-break ⇒ 确定性
+        pts[a].x -= (sign * pull) / 2;
+        pts[b].x += (sign * pull) / 2;
+      }
+    }
+    if (pulled === 0) break;
+    separate(false);
+  }
+  // 收尾再跑一次「允许加边」的分离：万一压短阶段留下了擦线的对，按同组连边 / 跨组推开的老规矩收干净。
+  separate(true);
+
+  // —— 8. 最终图上的 BFS 层（删边/补弦/分离修复后跳数会变·layer 取最终值）——
   const layer = new Array<number>(n).fill(0);
   {
     const seen = new Array<boolean>(n).fill(false);
@@ -273,19 +371,8 @@ export function generateAcephalumMap(opts: GenOpts, baseD0: number, baseD1: numb
     }
   }
 
-  // —— 7. 银矿节点：**入口的相邻节点**（SPEC §12.1·2026-07-25 改设计 B 把矿从入口挪到第二个节点）——
-  //    取法：入口邻居里**优先取度 ≥2 的**，同档按索引最小 ⇒ 确定性（同 seed 恒同一格）。
-  //    **为什么要度 ≥2**：采空之后那一格靠「非入口邻居」长回来（再生只从非干净邻居取源）——挑一个只挂在
-  //    入口上的叶子当矿点，采空就没有任何后果，SPEC §12.1 那条反馈回路当场变成一句空话。
-  //    它拿一个**稳定 id**（SILVER_NODE_ID），场态层的 `acephalum.ts::silverNodeId` 认这个 id；
-  //    手搭夹具图没有它时那边有确定性兜底（口径单一）。
-  //    为什么钉在入口隔壁：那是**你每趟都要路过的那一格**，「你的开采让洞变难」才有体感；
-  //    而出口本身不受影响（洞口那台科技派留下的装置一直在运转）。
-  const entryNbrs = [...adj[entrance]].sort((a, b) => a - b);
-  const silver = entryNbrs.find((v) => adj[v].size >= 2) ?? entryNbrs[0] ?? -1;
-
-  // —— 8. 落节点：中性 kind（内容属别的车道）·y≡depth（位置即深度 #92·不为好看造假）——
-  const idOf = (i: number) => (i === entrance ? 'a.entrance' : i === silver ? SILVER_NODE_ID : `a.n${i}`);
+  // —— 9. 落节点：中性 kind（内容属别的车道）·y≡depth（位置即深度 #92·不为好看造假）——
+  //    银矿 / idOf 在第 6 步已定（分离修复要按 id 取半径）。
   const nodes: Record<string, DiveNode> = {};
   for (let i = 0; i < n; i++) {
     const isEntrance = i === entrance;

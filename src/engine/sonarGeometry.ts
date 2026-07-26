@@ -2,7 +2,10 @@
 // （历史上 hash01/roomScale01 已迁 engine/sonar.ts·这是那次「渲染兼职库出 ui」的下半截）。
 //
 // 边界：纯常量 + 纯函数，零 React/DOM（engine ↛ ui·check-boundaries 规则一）。
-// 消费方：ui/SonarScanPanel（SDF 渲染/取景）、ui/dev/SonarMapView（全图烤洞·原 MapDevPanel）、scripts/smoke-chart-ui（直测）。
+// 消费方：ui/SonarScanPanel（SDF 渲染/取景）、ui/dev/SonarMapView（全图烤洞·原 MapDevPanel）、scripts/smoke-chart-ui（直测）、
+//        engine/mapgen-acephalum（按 roomFootprintRadius 拦「非相邻却假熔」·2026-07-26）。
+
+import { roomScale01 } from './sonar';
 
 /**
  * 纯钳制 helper（smoke Q4 直测）：把取景窗（view 宽）中心夹进内容 [0,extent]——内容比取景窗还小（装得下）→
@@ -35,16 +38,39 @@ export const SONAR_COL_W = 32;
  * 全部确定性纯函数（按 node/edge id 派生·同地点同洞·守洞穴一致性 quirk #100）；不入存档·不 bump SAVE_VERSION。
  * 这些是作者验收/调参旋钮（绿≠画对·quirk #91/#93·线上 ?dev 肉眼）。SDF/路由本体在 ui/SonarScanPanel。
  */
-export const CH_BASE = 4; // 隧道基础半宽（窄·蜿蜒）
-export const CH_VAR = 4; // 隧道半宽随边浮动
-export const ROOM_BASE = 13; // 房间基础半径
-export const ROOM_VAR = 20; // 房间半径随节点浮动（大小不一的洞室）
-export const WARP_AMP = 14; // 域扭曲幅度（越大越蜿蜒/越不规则）
+export const CH_BASE = 3; // 隧道基础半宽（窄·蜿蜒）
+export const CH_VAR = 3; // 隧道半宽随边浮动
+export const ROOM_BASE = 12; // 房间基础半径
+export const ROOM_VAR = 14; // 房间半径随节点浮动（大小不一的洞室）
+export const WARP_AMP = 9; // 域扭曲幅度（越大越蜿蜒/越不规则）
 export const WARP_FREQ = 0.022; // 域扭曲频率
-export const SMIN_K = 7; // 平滑并集半径（越大越熔成一团·越小房间越分明）
+export const SMIN_K = 3; // 平滑并集半径（越大越熔成一团·越小房间越分明）
 export const CTRL_OFF = 48; // 隧道弯折的最大垂向偏移
 export const WALL_LO = -2; // SDF < WALL_LO ＝水道内（蓝）·导出给 smoke 断言投影闸
-export const WALL_HI = 2.2; // [WALL_LO, WALL_HI) ＝发光岩壁带（越大壁越厚）
+export const WALL_HI = 2.6; // [WALL_LO, WALL_HI) ＝发光岩壁带（越大壁越厚）
+
+/**
+ * 散瓣 / 壁龛的外伸系数（× 主房间半径·**外廓包络的单一来源**）——2026-07-26 作者反馈
+ * 「房间之间分隔太浅、有些节点不独立；没连边的两间看着也是通的」的根：房间不是一个圆，
+ * 主 blob 之外还随 id 长 1–2 个散瓣和一条壁龛，旧值最远伸到 1.8×半径 ⇒ 相邻两间的外廓早就叠在一起，
+ * 再经 smin 平滑并集熔成一间大洞——**图上看着通、图里没有边**，这是诚实性问题不是观感问题。
+ *
+ * 现在把外伸压进 `ROOM_FOOTPRINT_FACTOR`：散瓣中心 ≤ LOBE_DIST_MAX×R、瓣半径 ≤ LOBE_R_MAX×R，
+ * 壁龛长 ≤ ALCOVE_LEN_MAX×R（细·半宽只有 CH_BASE×0.8）⇒ 整间房的外廓半径 ≤ ROOM_FOOTPRINT_FACTOR×R。
+ * 消费方（渲染的 buildCaveGeometry、mapgen 侧的「非相邻别假熔」间距约束、CAVE_GEOM_MARGIN）**全从这里取**
+ * ——三处各写一份必漂（渲染改大了、间距约束还按旧值放行 ⇒ 假熔悄悄回来）。占位待调（[[defer-number-tuning]]）。
+ */
+export const LOBE_DIST_MIN = 0.35;
+export const LOBE_DIST_VAR = 0.35;
+export const LOBE_R_MIN = 0.28;
+export const LOBE_R_VAR = 0.22;
+export const ALCOVE_LEN_MIN = 0.7;
+export const ALCOVE_LEN_VAR = 0.6;
+/** 一间房的外廓半径 / 主房间半径。＝max(散瓣外沿, 壁龛长)，跟着上面六个数自动走·别手抄。 */
+export const ROOM_FOOTPRINT_FACTOR = Math.max(
+  LOBE_DIST_MIN + LOBE_DIST_VAR + LOBE_R_MIN + LOBE_R_VAR,
+  ALCOVE_LEN_MIN + ALCOVE_LEN_VAR,
+);
 
 // （旧「战争迷雾揭示圆」sonarRevealRadius/SONAR_REVEAL_R_BASE/_STEP 已随声呐无升级化删·2026-07-19：
 //   一记 ping 揭示整张图·迷雾成全图三态开关〔黑/亮/灰·SonarScanPanel〕·无 punch 圆无半径。）
@@ -77,11 +103,30 @@ export function shadeSonarSdf(out: Uint8ClampedArray, i: number, d: number, deep
  * 跟随上面的几何旋钮自动调整·别手抄数字。
  */
 export const CAVE_GEOM_MARGIN = Math.ceil(
-  1.8 * (ROOM_BASE + ROOM_VAR) + // 房间主 blob + 最远散瓣/壁龛（≤1.8×最大半径）
+  ROOM_FOOTPRINT_FACTOR * (ROOM_BASE + ROOM_VAR) + // 房间主 blob + 最远散瓣/壁龛（外廓包络单一来源）
     0.5 * WARP_AMP + // 域扭曲位移（±0.5×幅度）
     WALL_HI + // 发光岩壁带
     6, // SDF 噪声(±1.75) + 像素余量
 );
+
+/**
+ * 房间半径（按 node id 派生·大小不一·**世界单位**）——渲染（buildCaveGeometry / poiOffset）与
+ * mapgen 的「非相邻别假熔」间距约束**共用同一函数**。2026-07-26 自 ui/SonarScanPanel 迁来：
+ * 它是纯几何、engine 侧的 mapgen 也要用（`engine ↛ ui`·quirk #95 ⇒ 只能住在 engine）。
+ * 标度来自 sonar.ts::roomScale01（猎手 §5：游戏性「容得下多大」与画出来的房间大小**同一来源**——
+ * 你看到的最小那挡房间＝大型猎手钻不进的窄缝）；ROOM_BASE/ROOM_VAR 只做像素标度、不碰那条语义。
+ */
+export function roomRadius(id: string): number {
+  // 三卵室（蜂群 boss·SPEC §8）＝统一的大房间：三间同为主战场，别随 id hash 大小不一（否则中间那间可能偏小）。
+  // 纯渲染放大·不碰 roomScale01。
+  if (id.startsWith('w.chamber.')) return (ROOM_BASE + ROOM_VAR) * 1.7;
+  return ROOM_BASE + ROOM_VAR * roomScale01(id);
+}
+
+/** 一间房**含散瓣/壁龛**的外廓半径（世界单位）。两间房的外廓一叠上，烤出来就是一间——mapgen 据此拦。 */
+export function roomFootprintRadius(id: string): number {
+  return roomRadius(id) * ROOM_FOOTPRINT_FACTOR;
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 开阔水域几何旋钮（开阔水域 SPEC §2.4/§5·独立几何旋钮·作者 2026-07-13 定·quirk #252）。

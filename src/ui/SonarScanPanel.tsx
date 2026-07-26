@@ -26,15 +26,20 @@ import type { GameState, NodeChoice, RunState } from '@/types';
 import { deriveMapLayout, type MapLayout } from './mapLayout';
 import { moveToNode } from '@/engine/dive';
 import { stalkerSonarBlip } from '@/engine/stalker';
-import { hash01, roomScale01, distSeg, fbm } from '@/engine/sonar';
+import { hash01, distSeg, fbm } from '@/engine/sonar';
 import {
   clampViewToBox,
   SONAR_PX_PER_M,
   SONAR_COL_W,
   CH_BASE,
   CH_VAR,
-  ROOM_BASE,
-  ROOM_VAR,
+  roomRadius,
+  LOBE_DIST_MIN,
+  LOBE_DIST_VAR,
+  LOBE_R_MIN,
+  LOBE_R_VAR,
+  ALCOVE_LEN_MIN,
+  ALCOVE_LEN_VAR,
   WARP_AMP,
   WARP_FREQ,
   SMIN_K,
@@ -205,18 +210,7 @@ export const FOG_DIM = 0.4; // 「灰」层亮度（过期整图的残留·合�
 /** 取景包围盒「略微再大一圈」的世界余量（作者拍板）：盒＝扫过区域(点亮+暗) + 这点余量，边缘留一圈黑透气。 */
 const SONAR_BOX_PAD = 26;
 
-/**
- * 房间半径（按 node id 派生·大小不一）。buildCaveGeometry 与 poiOffset 共用＝标记落在房间内。
- * 标度来自 engine/sonar.ts::roomScale01（猎手 §5：游戏性「容得下多大」与画出来的房间大小**同一来源**——
- * 你看到的最小那挡房间＝大型猎手钻不进的窄缝）。
- */
-function roomRadius(id: string): number {
-  const base = ROOM_BASE + ROOM_VAR * roomScale01(id);
-  // 三卵室（蜂群 boss·SPEC §8）＝统一的大房间：三间同为主战场，别随 id hash 大小不一（否则中间那间可能偏小）。
-  // 纯渲染放大·不碰 roomScale01（那是猎手可通行的游戏语义单一来源）。
-  if (id.startsWith('w.chamber.')) return (ROOM_BASE + ROOM_VAR) * 1.7;
-  return base;
-}
+// roomRadius 2026-07-26 迁去 engine/sonarGeometry（mapgen 拦假熔要用同一个半径·engine↛ui·quirk #95）。
 
 /**
  * 有机洞穴剖面的「水/岩 SDF」：域扭曲后对隧道/房间取 smin 平滑并集 + 值噪声扰动。
@@ -340,15 +334,21 @@ export function buildCaveGeometry(layout: MapLayout): { tuns: CaveTun[]; rooms: 
     if (!p) continue;
     const R = roomRadius(id);
     rooms.push({ x: p.x, y: p.y, r: R });
+    // 散瓣/壁龛的外伸系数全取自 engine/sonarGeometry（ROOM_FOOTPRINT_FACTOR 的分量·单一来源·
+    // mapgen 按同一组数算外廓拦假熔；这里写死就会两边漂、假熔悄悄回来）。
     const nLobes = (hash01('lobes' + id) < 0.65 ? 1 : 0) + (hash01('lb2' + id) < 0.35 ? 1 : 0);
     for (let i = 0; i < nLobes; i++) {
       const a = hash01(`la${i}` + id) * Math.PI * 2;
-      const dist = (0.5 + 0.55 * hash01(`ld${i}` + id)) * R;
-      rooms.push({ x: p.x + Math.cos(a) * dist, y: p.y + Math.sin(a) * dist, r: (0.4 + 0.35 * hash01(`lr${i}` + id)) * R });
+      const dist = (LOBE_DIST_MIN + LOBE_DIST_VAR * hash01(`ld${i}` + id)) * R;
+      rooms.push({
+        x: p.x + Math.cos(a) * dist,
+        y: p.y + Math.sin(a) * dist,
+        r: (LOBE_R_MIN + LOBE_R_VAR * hash01(`lr${i}` + id)) * R,
+      });
     }
     if (hash01('alcove' + id) < 0.4) {
       const a = hash01('aa' + id) * Math.PI * 2;
-      const len = (0.9 + 0.9 * hash01('al' + id)) * R;
+      const len = (ALCOVE_LEN_MIN + ALCOVE_LEN_VAR * hash01('al' + id)) * R;
       tuns.push({ ax: p.x, ay: p.y, bx: p.x + Math.cos(a) * len, by: p.y + Math.sin(a) * len, r: CH_BASE * 0.8 });
     }
   }

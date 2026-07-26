@@ -21,6 +21,7 @@ import {
   placeCorpses,
 } from './mapgen-shared';
 import { buildScatterGraph, type ScatterDomain } from './mapgen-scatter';
+import { enforceRoomSeparation } from './mapgen-walls';
 
 // ============================================================
 // 迷路图（洞穴）—— 真 2D 撒点连图：环 + 死路 + 多个最深点
@@ -74,6 +75,16 @@ export function generateMazeMap(opts: GenOpts, baseD0: number, baseD1: number): 
   if (farExit !== undefined) protectedSet.add(farExit);
 
   const idOf = (i: number) => `node.${i}`;
+
+  // —— 「图上看得见的墙 ＝ 图里真的没有边」（2026-07-26·作者验收）——
+  // 声呐把每个节点烤成一间房、每条边烤成一条隧道；两个节点挨太近，两间房就熔成一间 ⇒ 图上没有墙，
+  // 而玩家读图的规矩是「没墙＝过得去」。构造性拦在这里（判据取自渲染本体·见 engine/mapgen-walls.ts）。
+  // **只横挪 x**：深度是语义（#92「位置即深度」）一个字节都不碰 ⇒ 上面已算好的 `depth` 不受影响；
+  // 也**不加边**（迷路的边有结构语义·擅自连会破自己的不变量），故拓扑逐字不变、只是横向摊开一点。
+  // 代价见 zones.json / playthrough-coords2d ④：深度锁定的横向 zone（如 horizontal_test）会被摊成长队、
+  // 通道拉成长廊——**作者 2026-07-26 拍板：那是这类洞的设计，不是缺陷**（④ 的阈值据此放宽）。
+  // layered（开阔水域）不接：那边根本不烤房间（openWaterRender 走海床 + 结构），接了只会白白摊宽。
+  enforceRoomSeparation({ pts, adj, idOf, d0, d1 });
 
   // —— 5. 节点类型 + 事件抽取 ——
   const triggeredFakeIds: string[] = [];
