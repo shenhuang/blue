@@ -63,9 +63,10 @@
       ],
       "generation": "random",
       "mapShape": "maze",
+      "scatterDomain": "serpentine",
       "layoutStyle": "serpentine",
       "canFreeAscend": false,
-      "_qa_fixture_doc": "2026-07-12 追改 depthRange [35,50]→[34,80]（同已删 zone.chamber_network 原值·同 layerCount 6/nodesPerLayer[2,3]/layoutStyle serpentine 的真实前身）：作者反馈初版太紧凑——serpentine 布局的折返次数 folds=round(depthSpan/18)（mapLayout.ts::layoutSerpentine），15m 窄窗只够 2 折，横向振幅(amp)固定不随节点数缩放 ⇒ ~20 个节点挤进 2 折里显挤；拉宽到 46m 窗（≈3 折）解决。此 zone 无 scenarios/mapgen baseline（现状·非本次改动引入），故无需连带更新 baseline。"
+      "_qa_fixture_doc": "2026-07-26 两轴分家（见 types/dive.ts::LayoutStyle 档头 ⚠）：本 zone 是**全仓唯一真正吃到 serpentine 撒点域**的现役 zone，分家前它是靠 layoutStyle='serpentine' 顺带把生成侧也带成蛇行的（撒点域 + 节点预算 ×3）。现在生成轴独立成 scatterDomain，故这里**两个字段都要写**：scatterDomain='serpentine' 管图（域形状 + 节点数·动它会改图 ⇒ 要重烤 baseline），layoutStyle='serpentine' 管画法（改它一个字节都不动图）。删掉 scatterDomain 这一行 ⇒ 本夹具的图退回竖向域 + 节点数 ×2/3，蛇形域从此无人覆盖。‖ 2026-07-12 追改 depthRange [35,50]→[34,80]（同已删 zone.chamber_network 原值·同 layerCount 6/nodesPerLayer[2,3]/layoutStyle serpentine 的真实前身）：作者反馈初版太紧凑——serpentine 布局的折返次数 folds=round(depthSpan/18)（mapLayout.ts::layoutSerpentine），15m 窄窗只够 2 折，横向振幅(amp)固定不随节点数缩放 ⇒ ~20 个节点挤进 2 折里显挤；拉宽到 46m 窗（≈3 折）解决。此 zone 无 scenarios/mapgen baseline（现状·非本次改动引入），故无需连带更新 baseline。"
     },
     {
       "id": "zone.warren",
@@ -243,6 +244,22 @@
       "mapShape": "layered",
       "canFreeAscend": true,
       "_qa_fixture_doc": "侧壁/峡谷 look-dev 夹具（开阔水域 SPEC §6·#330·关键 bake 路径）：side='both' + midwater(floorless) ⇒ 无底裂隙。测 bakeOpenWaterRGBA 的 floorless 短路必须仍渲染墙（geom.floored=false 时 openWaterSdf 被旁路成整窗水·墙 SDF 要绕过这条短路仍求值·SPEC §6.4/§6.2·quirk #255 的墙版）。见 zone.openwater_canyon_test 头注。"
+    },
+    {
+      "id": "zone.veil_curtain",
+      "name": "苍白水柱",
+      "description": "没有底，也没有壁。灯打出去只照到悬着的颗粒，再远一点横着一片苍白的东西，被水推得很慢地起伏。",
+      "depthRange": [95, 115],
+      "layerCount": 4,
+      "nodesPerLayer": [2, 3],
+      "zoneTagsByDepth": [
+        { "minDepth": 0, "tags": ["midwater"] }
+      ],
+      "regionId": "midwater",
+      "generation": "random",
+      "mapShape": "veil",
+      "canFreeAscend": false,
+      "_placeholder_doc": "苍白垂帘 / the Pallid Veil（Ch1 第四个 boss·科技派·中心主义·2026-07-26 Cowork·SPEC docs/spec/深海回响_垂帘boss_SPEC.md §8/§8.1/§8.2·车道⑤）。⚠ **zone 名「苍白水柱」/ POI 名「无底蓝水」是本 session 按名册 §4 的两层规则拟的·待作者拍**（名册要求 zone＝[色2]+[地形2] 四字、POI＝外头看得见的朴素地貌名；这只落在**开阔无底蓝水**里，是四只里唯一没有现成地貌词可用的一个——没有洞口、没有礁、没有宫）。**四条不是占位、动它就塌的**：① `mapShape:'veil'` ⇒ mapgen.ts 分流到 generateVeilMap（内部调 maze 生成器走 horizontal 口径 + 帘首放置后处理 + `hopField(帘首)[入口] >= 3` 硬断言·200-seed 门 scripts/playthrough-veil-mapgen.ts）——**≥3 跳那条不变量是整只 boss 的外圈**（SPEC §3「≥3 不复活」⇒ 图的外圈是普通遭遇区、内三环才是 boss，玩家才有安全集结区；少于 3 跳，SPEC §7 的「先削后割」根本组织不起来）。② `canFreeAscend:false` ⇒ SPEC §8.2「帘幕内不能直接上浮」——头顶就是它的干管和泳钟群，你得先横向退出帘幕才上得去（engine/ascent.ts 另对本 mapShape 关掉了『失保凿顶』出口）。**这条不是风味**：中层是开阔水，若不封口，玩家在终局任意回合都能零成本 beginAscent（combat-exit-semantics），SPEC §7 那句「既要维持收割窗口、又要腾出输出去打芽区和帘首」当场漏气。用生物本体把上浮口堵住，比加一条抽象禁令诚实。③ **`depthRange` 的 95 必须与 `poi.anchor.veil` 的 `modifier.depthRange[0]` 一致**——判定读 `modifier.depthRange[0] ?? zone.depthRange[0]`，改一处漏一处就是两套档（名册 §5 第 4 条）。95m 落中层浮标 caps `[50,100,300,600]` 的 **tier 1** ⇒ 门＝**建成中层浮标 ＋ 低频声呐 Lv.1**（作者拍「Lv.1 就要能去」：中层出厂档就是 50m，入口若 ≤50 会变成「建了浮标就能去」、这只 boss 就没有升级门了）。span 20m 与 SPEC §8「深度近似恒定（水平帘幕）」一致——**跨度只平移不改宽**。④ **不配 `gates`**：mapgen.ts::sprinkleGates 会往 `rest` 节点（＝帘幕全部内部节点）撒灯/声呐感知门，与 SPEC §4 的通行语法（清空才能推进 / 逃跑只退已清理邻居）直接打架。**同理不配 `ambushEncounters` / `hunts`**：帘幕里唯一的敌人就是它自己——撒别的 ambient 敌人会与车道④ 按 encounterId 前缀归属节点的回写判据打架（同菌势）。**这只与前三只的差别是「有没有发现 flag」**：前三条 boss anchor 都挂着一个无人置位的 `flag.*_discovered` ⇒ 正常游玩不可达（纯占位）；本条**刻意不挂**——作者 2026-07-26 拍「正常游玩可达」，门就是名册 §5 表里那两道（owner 灯塔 ＋ 声呐 Lv.1）。**别看见「没有发现 flag」就补一道回去**（同名册 §5「四条别再长回来」第 1 条的读法）。layerCount/nodesPerLayer 对本 mapShape 只经由 maze 影响**规模**（横向布局 ×3 ⇒ 4 层约 18–24 节点·200-seed 实测），拓扑由 generateVeilMap 定。危险轴＝**进来太远，回得去吗**，不是「太深了」（SPEC §8.1 不变量 4）。**数值一律占位·待作者统一调**（defer-number-tuning·SPEC §14.2）。落点表单一真相＝docs/spec/深海回响_Ch1四boss名册.md §5。"
     }
   ]
 }

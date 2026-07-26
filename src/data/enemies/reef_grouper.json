@@ -20,6 +20,7 @@
       "hostility": "territorial",
       "initialStance": "alerted",
       "aiPattern": "observer",
+      "retreatsAtLowHp": true,
       "attacks": [
         {
           "id": "grouper.gulp",

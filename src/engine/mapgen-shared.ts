@@ -3,10 +3,11 @@
 // 内容：小工具（randInt/pickFrom/clamp）、多事件房间（rollExtraFeatures/maybeMultiFeatureRoom）、
 // 确定性种子与洞型谱（fnv/makeSeededRng/caveSeededRng/caveHash/resolveDepthCurve/caveDepthCurveForPlace/
 // caveShapeBucket）、尸体 pass（placeCorpses 一族）、
-// 布局风格（resolveLayoutStyle/nodeCountMultiplier）、固定资源耗尽 pass（applyHarvestDepletion 一族）。
+// 两根轴的解析器（渲染 resolveLayoutStyle / 生成 resolveScatterDomain + nodeCountMultiplier）、
+// 固定资源耗尽 pass（applyHarvestDepletion 一族）。
 // 生成器本体在 mapgen-layered / mapgen-maze / mapgen-cave；对外门面在 mapgen.ts（re-export·import 面不破）。
 
-import type { DiveMap, DiveNode, NodeFeature, ZoneDef, DeathRecord, LayoutStyle } from '@/types';
+import type { DiveMap, DiveNode, NodeFeature, ZoneDef, DeathRecord, LayoutStyle, ScatterDomain } from '@/types';
 import { buildEventPool, eventLootItemIds, pickWeighted } from './zones';
 import { findRecoverableCorpse, isRecoverableCorpse } from './death';
 
@@ -247,6 +248,26 @@ export function resolveDepthCurve(opts: GenOpts): number {
  * 保证「图上写的洞型」与「潜下去的洞型」永远同源（海图=诚实轴·quirk #113 同理）。
  * pinned（POI modifier.depthCurve）> zone.depthCurveRange 内按 seedKey log-uniform 派生 > 1。
  */
+/**
+ * **洞型剖面曲线 k 到底生不生效**——生成侧与海图情报侧的**单一判据**（2026-07-26 抽出）。
+ *
+ * 判据有**两半**：`mapShape === 'maze'` **且非 horizontal**。后半条以前只活在三处散落的注释里
+ * （`types/dive.ts` 的 `depthCurveRange` 档头、`mapgen-scatter.ts` 的「horizontal 域忽略（深度锁带）」、
+ * `mapgen-maze.ts` 的 domain 分流），而 `chart.ts::describeCaveShape` 只抄了前半条 ⇒ 给横向洞的 POI
+ * 报了一条**关于深度剖面的话术**，可那种洞的深度是锁在带里的。
+ *
+ * ⚠ 那是「碰巧成立的代理」一类：今天恒不触发，只因为**现役 4 条 anchor POI 一条 maze zone 都没挂**
+ * （warren / layered / acephalum / veil），而唯一填了 `depthCurveRange` 的 maze zone 恰好是竖向的。
+ * 作者重建洞穴内容时给一条 `orientation:'horizontal'` 的 maze zone 挂 POI——而横向洞正是「危险轴从
+ * 『太深了』换成『进来太远』」那条设计——**海图就会第一次撒谎**（标签照出、不报错、门也不会红），
+ * 撞穿「海图是诚实轴、欺骗只留给声呐」那条不变量。
+ *
+ * 两侧共用它 ⇒ 判据只有一份，改一处两边同时正确。
+ */
+export function depthCurveApplies(zone: ZoneDef): boolean {
+  return zone.mapShape === 'maze' && zone.orientation !== 'horizontal';
+}
+
 export function caveDepthCurveForPlace(zone: ZoneDef, seedKey: string | undefined, pinned?: number): number {
   if (pinned !== undefined && pinned > 0) return pinned;
   const range = zone.depthCurveRange;
@@ -360,11 +381,6 @@ export function placeCorpses(
   }
 }
 
-/**
- * 解析一张图的渲染布局风格（**单一来源**·渲染铺点与 POI 数都读它·见 types `LayoutStyle`）：
- * 显式 `zone.layoutStyle` 优先；否则 `orientation==='horizontal'` → 'horizontal'；再否则 'vertical'。
- * 纯函数·零 rng（绝不移动任何 seed 的生成顺序）。
- */
 // ============================================================
 // 感知门撒布（感知门 SPEC §6·FNV 确定性·零 rng·缺省 no-op·byte-identical）
 // ============================================================
@@ -425,17 +441,56 @@ export function sprinkleGates(map: DiveMap, zone: ZoneDef, seedKey?: string): vo
   }
 }
 
+// ============================================================
+// 两根轴的解析器（**渲染 = layoutStyle** / **生成 = scatterDomain**·2026-07-26 分家·见 types/dive.ts 两个档头）
+// ============================================================
+// 分家前是一根：`resolveLayoutStyle` 同时喂渲染铺点、撒点域形状和节点预算 ⇒ 一行「纯渲染」的
+// `layoutStyle` 声明会静默改图（节点数 ±50%·同 seedKey 不再同图）。现在**生成侧一律走
+// `resolveScatterDomain`、一次都不再读 `layoutStyle`**；`playthrough-layoutstyle-render-only.ts` 焊死。
+
+/**
+ * 解析一张图的**渲染**布局风格（**单一来源**·只喂渲染/盖章 `DiveMap.layoutStyle`·见 types `LayoutStyle`）：
+ * 显式 `zone.layoutStyle` 优先；否则 `orientation==='horizontal'` → 'horizontal'；再否则 'vertical'。
+ * 纯函数·零 rng。**生成侧禁止调用本函数**（要域/节点预算 → `resolveScatterDomain`）。
+ */
 export function resolveLayoutStyle(zone: ZoneDef): LayoutStyle {
   return zone.layoutStyle ?? (zone.orientation === 'horizontal' ? 'horizontal' : 'vertical');
 }
 
 /**
- * 节点数（POI）随布局「宽度」缩放（作者 2026-06-27：**宽的洞穴 POI 普遍比竖着的多**）：
- * 竖向 ×2（＝历史公式·**逐字节复现旧图**）；非竖向（横/蛇行/环/螺旋＝横向铺得开的洞）×3。
- * 只读 style ⇒ 竖向 zone 的 N 公式与 rng 消耗一字不差（不破 mapgen 场景快照）。
+ * 解析一张图的**撒点域**（**单一来源**·生成侧唯一入口·见 types `ScatterDomain`）：
+ * 显式 `zone.scatterDomain` 优先；否则从 `orientation` 派生。
+ *
+ * 「否则」那一支**不是迁移期兼容垫片、也不是第二个真相**，而是 `orientation` 本来就是一根**拓扑**轴
+ * （types/dive.ts::orientation 明写「拓扑上被 mapShape='maze' 与 'veil' 读」——横向口径＝深度锁带，
+ * 危险轴从「太深」换成「进来太远」）：域形状是它的**直接后果**，不是巧合代理。所以这里保留它，
+ * 而分家掉的是另一支——旧代码里的 `layoutStyle==='serpentine' → serpentine 域`。那一支**不留兼容回退**：
+ * 留了就等于把刚拆开的耦合又焊回去。代价是 `zone.serpentine_test` 必须显式补 `scatterDomain:'serpentine'`
+ * （已补·全仓唯一真正吃到 serpentine 域的现役 zone），换来的是「声明渲染字段绝不改图」这条硬性质。
+ *
+ * 纯函数·零 rng（绝不移动任何 seed 的生成顺序）。
  */
-export function nodeCountMultiplier(style: LayoutStyle): number {
-  return style === 'vertical' ? 2 : 3;
+export function resolveScatterDomain(zone: ZoneDef): ScatterDomain {
+  return zone.scatterDomain ?? (zone.orientation === 'horizontal' ? 'horizontal' : 'vertical');
+}
+
+/**
+ * 节点数（POI）随**撒点域**宽度缩放（作者 2026-06-27：**宽的洞穴 POI 普遍比竖着的多**）：
+ * 竖向 ×2（＝历史公式·**逐字节复现旧图**）；横/蛇行 ×3（横向铺得开的洞）。
+ *
+ * 穷举 `Record` 而非 `style === 'vertical' ? 2 : 3` 三元式（先例 `engine/zones.ts::OPEN_WATER_BY_MAP_SHAPE`）：
+ * 加一档 `ScatterDomain` 时不填这张表就是**类型错误**（tsc 当场红）⇒「新域的图该多大」被强制当场表态，
+ * 而不是默默落进那个 `: 3` 的 else 里（CLAUDE.md 元准则：能变成会失败的检查就别写成散文）。
+ * 数值占位·待作者统一调（[[defer-number-tuning]]）。
+ */
+const NODE_COUNT_MULTIPLIER_BY_DOMAIN: Record<ScatterDomain, number> = {
+  vertical: 2, // 竖条域＝历史规模（所有不声明的 zone 走这条·逐字节不变）
+  horizontal: 3, // 横条锁带·铺得开
+  serpentine: 3, // 折返带·同上
+};
+
+export function nodeCountMultiplier(domain: ScatterDomain): number {
+  return NODE_COUNT_MULTIPLIER_BY_DOMAIN[domain];
 }
 
 // ============================================================

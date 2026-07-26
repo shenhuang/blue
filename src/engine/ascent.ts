@@ -86,6 +86,10 @@ export function isAscentBlocked(run: RunState): boolean {
  */
 export function isCombatAscentBlocked(state: GameState): boolean {
   if (!state.run) return true;
+  // ⚠ **垂帘刻意不在这里加一条**（2026-07-26 作者拍·别再长回来）：它落在**开阔水**里，
+  // §8.2 要的是**位置**语义（在帘子底下 ⇒ 挡；退到外缘 ⇒ 放行），而那正是 `isZoneAscentBlocked`
+  // 已经做的事——照菌势再加一条「脚下没清干净」会让第一场遭遇变成零出口（逃不掉又浮不上去）。
+  // 完整论证见 `veil-run.ts` 的「上浮门整条已删」那段。
   return isAscentBlocked(state.run) || acephalumAscentBlockReason(state) !== null;
 }
 
@@ -209,10 +213,17 @@ export function executeAscent(state: GameState, mode: AscentMode): AscentResult 
   //     于是入口一旦失守（§12.1 采空后入口也长菌），「回到入口→自动开战→立刻弃战上浮」就能零成本跳过它。
   //     `acephalumAscentBlockReason` 补的就是这一格：脚下没清干净 ⇒ 浮不上去。**不会锁死**的论证见该函数档头。
   // 两条都不上浮、不结算，把玩家放回水里（不是死按钮——那才是真卡死）。非菌势 zone 逐字节不变。
+  // 垂帘只走**上面两条里的第一条**（SPEC §8.2）：关掉「失保凿顶 emergency」——中层虽是开阔水，
+  // 但帘幕底下头顶不是水面、是它的干管和泳钟群，「凿穿洞顶」这个动作在这儿根本不存在。
+  // **它没有第二条门**（不照菌势加「脚下没清干净」——理由见 veil-run.ts「上浮门整条已删」那段）：
+  // 退到外缘 `ascent_point` 就该放行，那一格打没打干净与头顶有没有帘子无关。非垂帘 zone 逐字节不变。
   const acephalumBlock =
     acephalumAscentBlockReason(s) ??
     (isZoneAscentBlocked(run) && getZone(run.zoneId)?.mapShape === 'acephalum'
       ? '头顶是实心的岩。这洞只有一个口，你得原路游回去。'
+      : null) ??
+    (isZoneAscentBlocked(run) && getZone(run.zoneId)?.mapShape === 'veil'
+      ? '头顶不是水面，是它。你得先横着退出帘幕，才浮得上去。'
       : null);
   if (acephalumBlock) {
     // ⚠ **战斗态下被直呼时原样返回**（2026-07-25 复审）：下面那句会把 phase 换成 `dive/rest`，若入参 phase

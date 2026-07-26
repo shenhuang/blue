@@ -45,17 +45,45 @@ export interface ZoneGates {
 }
 
 /**
- * 地图布局风格（**纯渲染**·决定节点图怎么"铺"·不改拓扑/深度/存档）。**三者纵轴 Y 都＝真实深度**
+ * 地图布局风格（**纯渲染**·决定节点图怎么"铺"·不改拓扑/深度/节点数/rng 流/存档）。**三者纵轴 Y 都＝真实深度**
  * （#92「位置即深度」·绝不脱钩·2026-06-27 作者拍），只是横轴 X 用法不同。
  * 单一来源在渲染层 `ui/mapLayout.ts`（按此分派铺点）；engine 只「盖章」到 DiveMap.layoutStyle 让渲染自描述。
  *  - 'vertical'（默认）：X＝同深兄弟摊开（#92 历史行为·所有不声明的 zone 走这条·逐字节不变）。
  *  - 'horizontal'：X＝进洞树距(layer)·铺宽。仅深度锁带(orientation='horizontal')的洞才呈横向条带；
  *    深度爬升的洞用它会如实呈斜（故那种洞不该横）。
  *  - 'serpentine'：X 随深度三角波左右折返＝下行 switchback（横→下降→反向横·Y 仍是真实深度）。
+ *  - 'warren'：蜂群巢（三卵室三角·mapgen-warren 自带坐标）。
  * （radial / spiral 已废——它们把深度塞进半径/角度、违反「位置即深度」。）
- * 「宽」布局（非 vertical）POI 普遍更多——见 mapgen `nodeCountMultiplier`。
+ *
+ * ⚠ **2026-07-26 分家：生成侧的那一半已搬去 `ScatterDomain`（见下）**。在那之前，上面这句「纯渲染」
+ * 是**假的**：`mapgen-maze.ts` 拿 `resolveLayoutStyle(zone)` 同时选**撒点域形状**与**节点预算**
+ * （非竖向 ×3），`mapgen-cave.ts` 拿它选深度模型（flat）。于是照本注释那句字面邀请（「想让某 zone 在
+ * 调试器/声呐图里长成特定形状＝在这里声明一条」）给一条竖向 maze zone 加一行 `layoutStyle:'serpentine'`，
+ * 会让节点数 ±50%、撒点域换形状、同 seedKey 不再同图、氧气预算与可探索时长全变——而形状门
+ * （`playthrough-mapshape`）断的是形状指标的**量级**（不退化成一条线），不同规模照样绿 ⇒ **静默**。
+ * 之所以一直没炸，只是因为现役声明非竖向 `layoutStyle` 的只有 `zone.serpentine_test`（QA 夹具）与
+ * `zone.warren`（走自己的 mapgen、不经 maze）——**碰巧成立的代理**（同 `zoneIsOpenWater` 那次分家）。
+ * 现在两根轴各归各：**渲染＝本类型**，**生成＝ `ScatterDomain`**；
+ * 由 `scripts/playthrough-layoutstyle-render-only.ts` 焊死（换任一 layoutStyle 取值，图必须逐字节不变）。
  */
 export type LayoutStyle = 'vertical' | 'horizontal' | 'serpentine' | 'warren';
+
+/**
+ * 撒点域形状（**纯生成**·地图2D坐标 SPEC·`engine/mapgen-scatter.ts` 消费）——一张图的点撒在**什么形状的域**里，
+ * 以及由此派生的**节点预算**（域越宽 POI 越多·作者 2026-06-27）。与 `LayoutStyle` **正交**：
+ * 这根轴改的是图**本身**（拓扑 / 深度 / 节点数 / rng 流 ⇒ 动它必重烤 mapgen baseline）；那根轴只改**同一张图怎么画**。
+ *  - 'vertical'（默认）：竖条域·深度随行进递增（下潜图）。节点预算 ×2＝历史规模。
+ *  - 'horizontal'：横条域·深度锁在 depthRange 窄带里（危险轴＝「进来太远，回得去吗」）。节点预算 ×3。
+ *  - 'serpentine'：随深度左右折返的带状域（下行 switchback）。节点预算 ×3。
+ * 只有**走撒点脊柱且读 zone** 的生成器认它：`mapgen-maze`（含由它派生的 `mapShape:'veil'`）与持久多口洞
+ * `mapgen-cave`。`mapgen-layered` / `mapgen-acephalum` 各自硬传 'vertical'（自己的形状是设计死的·不看 zone）。
+ *
+ * 类型定义放在 types 而不是 `mapgen-scatter.ts`：`ZoneDef.scatterDomain` 要引用它，而 types ↛ engine。
+ * 那边从这里 re-export ⇒ **仍是一处真相**；加一档 kind ⇒ `mapgen-scatter.ts::DOMAIN_ASPECT_FLOOR` 与
+ * `mapgen-shared.ts::NODE_COUNT_MULTIPLIER_BY_DOMAIN` 两张穷举 `Record` 当场 tsc 红（少一个键＝类型错误·
+ * 先例 `engine/zones.ts::OPEN_WATER_BY_MAP_SHAPE`）。
+ */
+export type ScatterDomain = 'vertical' | 'horizontal' | 'serpentine';
 
 /**
  * 海图大区 id（单一来源 data/chart_regions.json 的 5 个 owner-anchored 区·engine/regions.ts::allRegions）。
@@ -122,11 +150,21 @@ export interface ZoneDef {
    *    入口唯一（portalKind:'entrance'），拓扑硬保证「存在多个割点 + 支线整片挂在少数瓶颈上 + 最深节点
    *    到入口必经割点」。割点＝抑菌装置该装的地方（SPEC §7 的谜题动词是「切连通」而非平推）。
    *    → mapgen-acephalum.ts。配 canFreeAscend=false（SPEC §9：离洞必须走回入口门户）。
+   *  - 'veil'（垂帘 boss·SPEC 深海回响_垂帘boss_SPEC §8.1）：**水柱中的一片水平帘幕**——没有底也没有壁。
+   *    内部调 maze 生成器走 **horizontal 口径**（见下方 orientation）：深度近似恒定（锁在 depthRange 这条
+   *    窄带里）、节点沿水平轴铺开，**危险轴＝「进来太远，回得去吗」而不是「太深了」**。双向连通（能退回来
+   *    ——SPEC §4.3 逃跑只能退进已清理的相邻节点 ⇒ 回头是核心动词）。硬保证：**帘首（`v.helm`）到入口
+   *    ≥3 跳**（＝`veil.ts::VEIL_REVIVE_DELAY_BY_HOPS` 的表长·不是另一个旋钮）——复活等待是到帘首跳数的
+   *    纯函数，≥3 跳不复活 ⇒ 外圈才是普通遭遇区、玩家才有安全集结区。
+   *    → mapgen-veil.ts。配 canFreeAscend=false（SPEC §8.2：帘幕内不能直接上浮·头顶就是它的干管；
+   *    生成器侧只把**入口**标 ascent_point，其余节点一律不标）。
    * 注：mapShape 只决定拓扑；上浮语义仍由 canFreeAscend 单独控制（解耦，便于未来组合）。
    */
-  mapShape?: 'layered' | 'maze' | 'warren' | 'acephalum';
+  mapShape?: 'layered' | 'maze' | 'warren' | 'acephalum' | 'veil';
   /**
-   * 地图朝向（仅 mapShape='maze' 生效）：
+   * 地图朝向（**拓扑上被 mapShape='maze' 与 'veil' 读**——'veil' 由 mapgen-veil.ts 在内部把它钉成
+   * 'horizontal' 后再交给 maze 生成器，故 veil zone 自己填什么都不改拓扑；其余 mapShape 不读它。
+   * 另：mapgen.ts **无条件**把本字段回写进 `map.orientation` 供渲染/布局层用，与 mapShape 无关）：
    *  - 'vertical'（默认）：深度随树距递增，危险轴 = 「太深了」（现有行为）。
    *  - 'horizontal'：深度锁在 depthRange 中值 ± (span/2) 小幅浮动，节点沿水平轴延伸；
    *    危险轴从「太深」换成「进来太远——回得去吗」（探索距离替代深度成为主要压力）。
@@ -134,13 +172,26 @@ export interface ZoneDef {
    */
   orientation?: 'vertical' | 'horizontal';
   /**
-   * 地图布局风格（纯渲染·见 LayoutStyle）。缺省时由渲染层兜底：
-   * `layoutStyle ?? (orientation==='horizontal' ? 'horizontal' : 'vertical')`。
-   * 想让某 zone 在调试器/声呐图里长成特定形状＝在这里声明一条，别改渲染码。
+   * 地图布局风格（**纯渲染**·见 LayoutStyle）。缺省时兜底：
+   * `layoutStyle ?? (orientation==='horizontal' ? 'horizontal' : 'vertical')`（`mapgen-shared.ts::resolveLayoutStyle`）。
+   * 想让某 zone 在调试器/声呐图里长成特定形状＝在这里声明一条，别改渲染码——**这句从 2026-07-26 起才是真的**
+   * （在那之前它还偷偷决定节点数与撒点域·见 LayoutStyle 档头 ⚠）。改它**不会**改图：
+   * 节点数 / 拓扑 / 深度 / rng 流一个字节都不动 ⇒ 不必重烤任何 mapgen baseline。
+   * 要改**图**（域形状 + 节点预算）＝ `scatterDomain`。
    */
   layoutStyle?: LayoutStyle;
   /**
-   * 洞穴剖面曲线指数 k 的派生区间（仅 mapShape='maze' 生效·洞型谱机制）：
+   * 撒点域（**生成轴**·见 ScatterDomain）。缺省 → `mapgen-shared.ts::resolveScatterDomain`（**唯一**派生点）：
+   * `orientation==='horizontal'` → 'horizontal'，否则 'vertical'。
+   * ⚠ **缺省刻意不看 `layoutStyle`**（2026-07-26 两轴分家）——想要蛇行域必须在这里显式声明一行
+   * （`zone.serpentine_test` 已随分家补上；那是全仓唯一真正吃到 serpentine 域的现役 zone）。
+   * 动它＝动图（节点数 / 坐标 / rng 流全变）⇒ 配了 `scenarios/mapgen/*` baseline 的 zone 要连带重烤。
+   */
+  scatterDomain?: ScatterDomain;
+  /**
+   * 洞穴剖面曲线指数 k 的派生区间（仅 mapShape='maze' **且竖向/蛇行**时生效·洞型谱机制。横向口径
+   * ——含 orientation='horizontal' 的 maze zone 与整个 mapShape='veil'——深度锁在窄带里，撒点脊柱
+   * 一律传 k=1 忽略本字段，见 mapgen-scatter.ts::buildScatterGraph）：
    * 迷路图深度按 depth = d0 + span·frac^k 赋值（frac=树距比例），k 决定「落差发生在行进的哪一段」：
    *  - k<1：进洞先掉竖井、深处横向铺开（井+廊）
    *  - k≈1：匀速下行（旧线性剖面）

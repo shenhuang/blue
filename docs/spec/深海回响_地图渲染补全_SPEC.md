@@ -2,6 +2,7 @@
 
 > 状态：**v2（2026-06-27）· P1+P2+POI 已落地（沙箱全绿·待 Mac build/nightly）**——布局风格框架 + 横向渲染 + 宽洞 POI 增量已实装（见 quirk #196）；P3 部分（serpentine/radial/spiral 布局已可视化·镜廊真·对称欺骗 + 蜂巢真·网状拓扑仍待）。下方诊断/分层现状保留作参考。
 > **已落地**：`LayoutStyle`（vertical/horizontal/serpentine/radial/spiral）· `deriveMapLayout` 策略分派（vertical byte-identical·其余 `normalize` 保证不裁切）· mapgen 盖章 `DiveMap.layoutStyle` + `nodeCountMultiplier`（非竖向 ×3 POI）· MapDevPanel 风格下拉 + `CAVE_GEOM_MARGIN` 接入 · 8 zone 配 layoutStyle。
+> ⚠ **2026-07-26 更正（两轴分家）**：本 SPEC 当年把 `nodeCountMultiplier`（节点预算）与撒点域形状一并挂在 `LayoutStyle` 上 ⇒ 一个自称「纯渲染」的字段实际会改图（节点数 ±50%·同 seedKey 不再同图），而形状门只断量级、不会红。生成侧已搬到新字段 **`ZoneDef.scatterDomain`**（`types/dive.ts::ScatterDomain` + `mapgen-shared.ts::resolveScatterDomain`·穷举 `Record` 定倍率）；`layoutStyle` 从此**真的**只管画法。焊点＝`scripts/playthrough-layoutstyle-render-only.ts`（换任一 `layoutStyle` 取值 ⇒ 图逐字节不变）。读下方 §4.4 时按新口径理解。
 > 真相源上游：渲染管线＝`src/ui/mapLayout.ts`（单一来源）；形状数据＝`src/data/zones.json`；朝向/深度赋值＝`src/engine/mapgen.ts`。
 > 关联 quirk：#92「位置即深度·垂直化」· #98「同地点同 seed」· #100「洞穴一致性」· #114/#115「洞型谱/平廊」· #176「orientation 横向」· #95「engine ↛ ui 边界」· #99「未发布不写迁移」。
 > 关联 SPEC：`cave_zones_spec.md`（设计章·形状清单）· `深海回响_多口持久洞_SPEC.md`（T2/T2b）· `cave_roadmap.md`（排期）。
@@ -96,7 +97,8 @@ Demo 期作者被展示过**多种地图视觉风格**；早期那版洞穴图�
 1. **布局只有一个来源**：所有「在哪画」走 `deriveMapLayout`；消费者（MapDevPanel/SonarScanPanel/blip）不得自铺点（#116 红线）。
 2. **横向 margin 单一来源**：`CAVE_LATERAL_MARGIN` 从 `SonarScanPanel` 导出·烤图侧引用·别各写各的。
 3. **每种 LayoutStyle ＝确定性纯函数**：同 seed/同地点同图（#98/#100）·可单测·零 RNG。
-4. **竖向是缺省、必须逐字节稳定**：新分支只在显式 `orientation/layoutStyle ≠ vertical` 时生效；所有不传的脚本/回归路径不受影响（仿 #114「无 seedKey → k=1 复现旧图」）。
+4. **竖向是缺省、必须逐字节稳定**：新分支只在显式 `orientation/scatterDomain ≠ vertical` 时生效；所有不传的脚本/回归路径不受影响（仿 #114「无 seedKey → k=1 复现旧图」）。
+   ⚠ **2026-07-26 更正**：原文这里写的是 `orientation/layoutStyle`——`layoutStyle` 已与生成侧分家（见档头 ⚠），**改它不再改图**；要动图（域形状 + 节点预算）走 `scatterDomain`。别再把渲染字段接回生成器（`playthrough-layoutstyle-render-only.ts` 会红）。
 5. **engine ↛ ui 不破**（#95）：深度/拓扑在 engine、几何在 ui、形状声明在数据。
 6. **回归门**：`scenarios/mapgen/` 每新增 orientation/style 配一条 baseline；形状回归信号沿用 `analyzeMap`（横向→`width>height`；竖向 `meanDepthFrac` 不变）。能落成 `npm run regress` 里会失败的检查的，就别只写进文档。
 

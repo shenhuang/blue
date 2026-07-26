@@ -494,6 +494,24 @@ export interface RunState {
    */
   acephalumSteps?: number;
   /**
+   * 垂帘 boss 的**已清空节点集**（the Pallid Veil·SPEC 深海回响_垂帘boss_SPEC §4.1「清空即永久」/§12.4·车道④）：
+   * 本次下潜内已经被打空的节点 id。**只增棘轮**（唯一写法＝`engine/veil.ts::withVeilNodeCleared`·
+   * 刻意没有反向的「取消清空」）。推进门（§4.2）与逃跑候选门（§4.3）共读它。
+   *
+   * **生命周期＝run 级、刻意不跨潜次**（SPEC §12.4「清空进度只到本次上浮为止」）——比菌势简单一整层：
+   * 不需要 `PersistentDiveMap` 就地改写、不需要 `refillBetweenDives`、不需要跨潜次结转钩子。
+   * 重来即从头（SPEC §11「打不过就是打不过·不给任何动态放水」）。
+   *
+   * ⚠ SPEC §4.4「中途逃离 ⇒ 该节点回满」**不需要代码**：没打完就退的节点压根没进过这个集合，
+   * 而遭遇是每次到站现构的 ⇒ 下次进来自然满编。**这条在保核心动词**（不许把「一个窗口内同时杀死」
+   * 拆成几次分期付款＝蚕食刷），别为它加一个「部分记忆」字段。
+   *
+   * 真条件字段（quirk #106 同族·acephalumSteps?/warrenHunt?/scarletWave?）：`createNewRun` 不种、
+   * `hydrateGameState` 不补——缺席有语义（＝不在帘幕里 / 一格都没清），随 `run: null` 一并丢弃。
+   * additive·不 bump `SAVE_VERSION`（#99·string[] 原生 round-trip）。
+   */
+  veilCleared?: string[];
+  /**
    * **来时的那个节点**（菌势 boss·SPEC §5.2.1 逃跑落点第 1 优先级）：玩家进入 `currentNodeId` 时所来自的节点。
    * 逃跑落点＝候选集（当前节点的**已清理**相邻节点）内按序取「来时节点 → 离入口更近 → 随机」
    * （决策纯函数＝`engine/acephalum.ts::fleeLandingNode`·回写归通行层）。它**可能已经不在候选集里**

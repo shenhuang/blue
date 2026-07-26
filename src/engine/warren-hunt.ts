@@ -23,6 +23,7 @@
 
 import type { DiveMap, RunState } from '@/types';
 import { hopField } from './graph';
+import { WARREN_CHAMBERS } from './mapgen-warren'; // 卵室 id 单一真相（见 warrenChambers 档头「别改回 kind==='boss'」）
 
 /**
  * 密度查表：`WARREN_DENSITY_BY_HOPS[阶段][跳数] → Spawn 权重`。**表长即热度作用半径**——
@@ -56,12 +57,24 @@ export const WARREN_ENC = {
   brood: 'combat.warren_brood_chamber',
 } as const;
 
-/** 三间卵室（从地图读·`kind==='boss'`·排序保证确定性）。非 warren 图 ⇒ 空数组 ⇒ 一切调用点自然 no-op。 */
+/**
+ * 三间卵室（认 mapgen 钉下的**稳定 id**·排序保证确定性）。非 warren 图 ⇒ 空数组 ⇒ 一切调用点自然 no-op。
+ *
+ * ⚠ **别改回 `n.kind === 'boss'`**（2026-07-26 修·「碰巧成立的代理」一类）：`NodeKind` 的 `'boss'`
+ * 在 `types/dive.ts` 里是**给任何 zone 用的通用节点类型**（「区域 BOSS」），而这里要答的是
+ * **Warren 的身份**（「这一格是三间卵室之一」）。两者今天重合，只因为全仓 `kind:'boss'` 的唯一生产者
+ * 就是 `mapgen-warren.ts`（菌势用 `rest`、垂帘用 `rest`/`ascent_point`）。
+ *
+ * 掰开它只需要下一只 boss 的 mapgen 里出现**任何一个** `kind:'boss'` 节点——而那正是那个 kind 的
+ * 类型注释在邀请你做的事。届时 `ensureQueenPlaced`（`dive-start` **每次下潜无条件调**）会把 Warren 女王
+ * 随机落位到别人的地盘、给它种 3 颗卵、**消耗一次 rng**（打乱该 zone 的整条随机序列），到站还会路由到
+ * `combat.warren_wall_spawn` —— **蜂群封口墙在别的 boss 地盘上开打**。全程不报错、门也不会红。
+ *
+ * 认稳定 id 之后，「谁是卵室」由 `mapgen-warren.ts::WARREN_CHAMBERS` 单点决定
+ * （同 `acephalum.ts::SILVER_NODE_ID` / `veil.ts::VEIL_HELM_NODE_ID` 的房规）。
+ */
 export function warrenChambers(map: DiveMap): string[] {
-  return Object.values(map.nodes)
-    .filter((n) => n.kind === 'boss')
-    .map((n) => n.id)
-    .sort();
+  return (WARREN_CHAMBERS as readonly string[]).filter((id) => map.nodes[id] != null).sort();
 }
 
 /**

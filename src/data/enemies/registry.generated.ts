@@ -22,6 +22,7 @@ import scarlet_tyrant from './scarlet_tyrant.json';
 import scavenger from './scavenger.json';
 import slope_patrol from './slope_patrol.json';
 import slope_spider_crab from './slope_spider_crab.json';
+import veil from './veil.json';
 import warren from './warren.json';
 
 /** 单个敌人 JSON 文件的形状：enemies[] + 可选 combatEncounters[]。具体类型在 combat.ts 收口断言。 */
@@ -47,5 +48,6 @@ export const ENEMY_FILE_MODULES: EnemyFileModule[] = [
   scavenger,
   slope_patrol,
   slope_spider_crab,
+  veil,
   warren,
 ] as unknown as EnemyFileModule[];

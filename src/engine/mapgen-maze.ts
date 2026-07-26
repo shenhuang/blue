@@ -2,7 +2,8 @@
 // 真 2D 坐标版（地图2D坐标 SPEC·Phase 2·2026-07-20）：**先撒点、后连边**——节点位置由 Poisson-disk 撒点产出、
 // y≡depth（「位置即深度」构造保证）、连边＝Gabriel∪MST 邻近图（近而无边⇒中间必隔点或墙）。撒点脊柱见
 // mapgen-scatter.ts（与 layered 共用）；本文件只做上层：节点类型 / 事件抽取 / 地标 / corpse / 双向 connectsTo。
-// 剖面曲线 k（洞型谱）与横向廊模式（orientation/serpentine）经 domain + curveK 传给脊柱。公共工具见 mapgen-shared。
+// 剖面曲线 k（洞型谱）与域形状（zone.scatterDomain / orientation·**生成轴**·不是渲染的 layoutStyle）
+// 经 domain + curveK 传给脊柱。公共工具见 mapgen-shared。
 
 import type { DiveMap, DiveNode, NodeFeature, NodeKind, ZoneTag } from '@/types';
 import { buildEventPool, pickWeighted, tagsForDepth } from './zones';
@@ -12,7 +13,8 @@ import {
   pickFrom,
   clamp,
   resolveDepthCurve,
-  resolveLayoutStyle,
+  depthCurveApplies,
+  resolveScatterDomain,
   nodeCountMultiplier,
   maybeMultiFeatureRoom,
   roomPreview,
@@ -25,7 +27,7 @@ import { buildScatterGraph, type ScatterDomain } from './mapgen-scatter';
 // ============================================================
 //
 // 生成步骤（因果倒置：先位置、后边——SPEC §0/§2）：
-//   1. 节点数 N：从 zone 派生（layerCount × 布局倍率）；opts.layerCount 可覆盖（平廊拉长图）。
+//   1. 撒点域 domain（zone 生成轴）+ 节点数 N：从 zone 派生（layerCount × 域倍率）；opts.layerCount 可覆盖（平廊拉长图）。
 //   2. buildScatterGraph（撒点脊柱·mapgen-scatter.ts）：分层撒点（最终空间·洞型谱 k 进采样）→ Gabriel∪MST 连边 →
 //      结构编排（entrance 钉最浅 / 2–3 最深点钉 d1 成 degree-1 叶 / far exit 叶 / 补环）→ BFS 树距。
 //      （无「分离修复」pass——分层 minDist + 只删边不动点已构造性保住分离·SPEC §2③ 实装修正。）
@@ -42,18 +44,24 @@ export function generateMazeMap(opts: GenOpts, baseD0: number, baseD1: number): 
   const d1 = baseD1;
   const canFreeAscend = zone.canFreeAscend !== false;
 
-  // —— 1. 节点数：从 zone 派生（layerCount × 布局倍率）；opts.layerCount 可覆盖（平廊拉长图）。
-  // 竖向 ×2（历史规模）；宽布局（横/蛇行）×3＝POI 更多（作者 2026-06-27·见 nodeCountMultiplier）。——
+  // —— 1. 撒点域（**生成轴**·横向锁带 / 蛇行折返 / 竖向下行）+ 由它派生的节点数 ——
+  // 域的单一来源＝ `resolveScatterDomain`（zone.scatterDomain ?? 由 orientation 派生）。**刻意不看
+  // `zone.layoutStyle`**：那是纯渲染轴，2026-07-26 与本轴分家（见 types/dive.ts::LayoutStyle 档头 ⚠ 与
+  // mapgen-shared 的两个解析器）——分家前这一行读的是 layoutStyle，于是一句「纯渲染」的声明会静默改图。
+  const domain: ScatterDomain = resolveScatterDomain(zone);
+  // 节点数：从 zone 派生（layerCount × 域倍率）；opts.layerCount 可覆盖（平廊拉长图）。
+  // 竖向 ×2（历史规模）；宽域（横/蛇行）×3＝POI 更多（作者 2026-06-27·见 nodeCountMultiplier 的穷举表）。——
   // 下限 12（复审 fuzz 实证 N<10 撒点脊柱不安全：MST 边免修剪→边长超上限 / 不足两死路等）——经 layerCount POI 覆盖
   // 可把节点数压到低值故须防御（现役 zone 本就 ≥12·此地板对它们 no-op·只兜低 layerCount 覆盖）。
-  const minN = Math.max(12, (opts.layerCount ?? zone.layerCount) * nodeCountMultiplier(resolveLayoutStyle(zone)));
+  const minN = Math.max(12, (opts.layerCount ?? zone.layerCount) * nodeCountMultiplier(domain));
   const maxN = minN + 4;
   const N = randInt(minN, maxN, rng);
 
-  // —— 2. 撒点脊柱：domain 按朝向/布局分流（横向锁带 / 蛇行折返 / 竖向下行）；curveK 走洞型谱链（照旧）——
-  const domain: ScatterDomain =
-    zone.orientation === 'horizontal' ? 'horizontal' : resolveLayoutStyle(zone) === 'serpentine' ? 'serpentine' : 'vertical';
-  const curveK = resolveDepthCurve(opts);
+  // —— 2. 撒点脊柱：curveK 走洞型谱链（照旧）——
+  // 与海图情报侧共用同一条「k 生不生效」判据（`depthCurveApplies`·2026-07-26 抽出）。
+  // 行为零变化：horizontal 域本来就在撒点脊柱里忽略 curveK（深度锁带）——这里显式化，是为了让
+  // **两侧真的调同一个谓词**，而不是各自在注释里重复一遍（`chart.ts::describeCaveShape` 就是漏抄了一半）。
+  const curveK = depthCurveApplies(zone) ? resolveDepthCurve(opts) : 1;
   const { pts, adj, dist, entrance, deepPoints, farExit } = buildScatterGraph({ rng, n: N, d0, d1, curveK, domain });
   // 实际节点数（撒点自适应间距下可能略少于目标 N·内容预算近似即可）——以下全用它，别用目标 N。
   const nodeCount = pts.length;

@@ -14,6 +14,8 @@
 //       ⇒ 真实击杀次数恒 ≡ hp，而 CombatView 的格数取 def.hitsToKill。二者不等＝血条与真实次数脱节。
 //   (g) scenario 必带 seed  —— 每份 scenarios/combat/*.json 须有数字 seed，否则该场景会消耗 runner 的单一
 //       全局连续 RNG 流 ⇒ 其**后面所有** scenario 的 baseline 集体静默漂移。
+//   (h) 枚举字段拼写       —— threatTier / role / hostility 只能取合法值（JSON 侧 tsc 一个字都不管）。
+//   (i) retreatsAtLowHp    —— 低血自撤退声明：布尔 + 可达（非死声明）+ 不与 role:'boss' 同场。
 //
 // 这是 §5 两条自动化入库工作流（描述→实装 / 定时生成）的"绿门"：绿才算"完成"。
 
@@ -84,7 +86,10 @@ for (const f of enemyFiles) {
       biomes: Array.isArray(e.biomes) ? e.biomes : [],
       role: typeof e.role === 'string' ? e.role : undefined,
       threat: typeof e.threat === 'number' ? e.threat : 0,
-      threatTier: typeof e.threatTier === 'string' ? e.threatTier : undefined,
+      // 枚举三兄弟（门 h）：**原样收**，不做 typeof 过滤——写成数字/布尔也该红，过滤掉就静默放行了
+      // （同下方 hitsToKill 的理由）。
+      threatTier: e.threatTier,
+      hostility: e.hostility,
       // 次数血条（门 f）：**原样收**，不做 typeof 过滤——写成字符串 "3" 也该红，过滤掉就静默放行了。
       hp: e.hp,
       hitsToKill: e.hitsToKill,
@@ -94,6 +99,14 @@ for (const f of enemyFiles) {
       loot: e.loot,
       defaultSkin: e.defaultSkin,
       headEnrage: e.headEnrage,
+      // 低血自撤退（门 i·2026-07-26 从 victoryConditions 拆出来的 AI 行为轴）：**原样收**（不做 typeof
+      // 过滤——写成 "true" 字符串也该红），连同判「这只到底走不走得到撤退分支」所需的全部前置字段。
+      retreatsAtLowHp: e.retreatsAtLowHp,
+      attacks: Array.isArray(e.attacks) ? e.attacks : [],
+      metamorphosis: e.metamorphosis,
+      selfDestruct: e.selfDestruct,
+      corpseEating: e.corpseEating,
+      maternalBehavior: e.maternalBehavior,
       // 动态产出的 defId（warrenReinforce.eggDefId·lay 产卵）：被覆盖的产出者会在战斗中生成它们 ⇒
       // baseline 覆盖到产出者即传递覆盖到产物（见下 (d) 传递闭包）。droneReplenish 已退役（#271→繁殖储备节流）。
       spawnChildren: [
@@ -367,6 +380,102 @@ for (const e of enemyDefs) {
   }
 }
 
+// —— (h) 枚举字段拼写（`threatTier` / `role` / `hostility`）——
+//
+// 为什么要有这条：敌人 JSON 在 `registry.generated.ts` 里被声明成 `unknown[]`，**tsc 一个字都不管**
+// ⇒ 枚举写错是纯静默的。2026-07-26 实抓：`warren_warden` / `warren_guard` / `warren_puffer` 三只的
+// `threatTier` 写的是 `"medium"`（合法值只有 `low|mid|high`），后果是它们**永远匹配不上任何
+// `enemyRef.threatTier` 过滤**（`enemyLibrary.ts::matchEnemies` 做的是字符串相等）——不报错、不崩、
+// 只是那三只从检索池里静静消失了。枚举值的单一真相在 `src/types/enemies.ts`（`ThreatTier` / `EnemyRole` /
+// `Hostility`）；这里抄一份是**刻意的**：JSON 侧没有类型系统可借，只能靠门。**改类型时记得同步这三行。**
+const ENUM_FIELDS = {
+  threatTier: ['low', 'mid', 'high'],
+  role: ['predator', 'gatekeeper', 'swarm', 'ambusher', 'boss', 'miniboss'],
+  hostility: ['aggressive', 'territorial', 'predatory', 'passive', 'curious', 'reverent'],
+};
+for (const e of enemyDefs) {
+  for (const [field, allowed] of Object.entries(ENUM_FIELDS)) {
+    const v = e[field];
+    if (v === undefined || v === null) continue; // 可选字段·缺省合法
+    if (!allowed.includes(v)) {
+      errors.push(
+        `[enum] ${e.id}（${e.file}）${field}="${v}" 不是合法值（只能是 ${allowed.join(' | ')}）` +
+          `——JSON 侧 tsc 管不到，写错会静默地把这只从检索/过滤里摘掉`,
+      );
+    }
+  }
+}
+
+// —— (i) 低血自撤退 `retreatsAtLowHp` 声明门（AI 行为轴·2026-07-26 从 victoryConditions 拆出来）——
+//
+// 背景（完整版在 `src/types/enemies.ts::EnemyDef.retreatsAtLowHp` 档头）：撤退分支的判据原本是
+// `hostility∈{territorial,passive} && victoryConditions.includes('flee')`。那条 `victoryConditions`
+// 是**结算轴**（玩家能用哪些路径赢下这只），拿它当「这只会不会自己转身游走」的代理只是碰巧成立——
+// 当时真正能走到那条分支的 7 只野生动物恰好全写了 'flee'，而 `enemy.veil_bract` / `enemy.cocooned_resident`
+// 不脱逃**全靠它们没写 'flee'**。给护卫体加一条 'scare' 取胜路径（纯玩家侧的内容决定）会顺手打开自撤退，
+// 而逃走＝hp 0 + 记 fledInstanceIds ⇒ `combat-veil.ts::maybeVeilRevivalTurnEnd` 的「存活敌人==0」把
+// 那一格**静默判 cleared**。字段拆开之后，散文层面的约定要落成这里三条会红的检查：
+//
+//   (i1) 类型      —— 只能是布尔（JSON 侧没有类型系统·`"true"` / 1 会被 `=== true` 静默当假）。
+//   (i2) 可达      —— 标了 true 却**永远走不到**撤退分支＝死声明（作者以为改了行为，其实什么都没发生）。
+//        走不到的两类（镜像 `combat.ts::runEnemyTurn` 里排在撤退分支**之前**的 continue 链）：
+//          · 自爆体（`selfDestruct`）：`pufferArmed` 一真就先 `detonateSelfDestruct` 并 continue
+//            （无 metamorphosis ⇒ 恒 armed；有 ⇒ adult 才 armed，而 larva/cocoon 两态在更前面就被跳掉）；
+//          · 恒空攻击表的 passive 存在体：`(phaseAttacksOverride ?? attacks).length===0 && !absorbedAttacks`
+//            那条 continue（女王 / 菌团 / 生殖体 / 帘首都在此列）——「恒空」＝ attacks 空且全库找不到任何
+//            能给它写 phaseAttacksOverride / absorbedAttacks 的来源。
+//   (i3) boss 同场 —— 与 `role:'boss'` 成员同场的 encounter，**所有**成员一律不许自撤退。
+//        因为 `finalizeVictory` / 各 boss 的清空判据读的都是「存活敌人 == 0」而**逃走的算死**：
+//        capstone 战里只要组件能自己走光，这一场就会被静默判成「打赢了」。这条正是垂帘那个失败模式的
+//        数据侧死判据（`combat.veil_helm_chamber` 里给护卫体标 true ⇒ 当场红）。
+//        ⚠ 刻意**不**含 miniboss：`enemy.cave_grouper_boss` 是有意为之的「打不过会跑掉的独居守卫」
+//        （solo miniboss·自己就是那场的全部）——把它一起禁掉会误伤既有设计。
+const defById = new Map(enemyDefs.map((d) => [d.id, d]));
+/** 这只是否**永远**走不到撤退分支（镜像 combat.ts 排在它之前的 continue 链）。 */
+function neverReachesRetreat(d) {
+  if (d.selfDestruct) return true; // armed 时先自爆 continue；未 armed 的两态（larva/cocoon）更早被跳掉
+  if (d.attacks.length > 0) return false;
+  // attacks 空：只有拿得到 phaseAttacksOverride / absorbedAttacks 才可能出手
+  const hasOverrideSource =
+    (Array.isArray(d.metamorphosis?.adultAttacksOverride) && d.metamorphosis.adultAttacksOverride.length > 0) ||
+    (Array.isArray(d.phases) && d.phases.some((p) => Array.isArray(p?.attacksOverride) && p.attacksOverride.length > 0)) ||
+    (Array.isArray(d.headEnrage?.attacksOverride) && d.headEnrage.attacksOverride.length > 0) ||
+    (Array.isArray(d.maternalBehavior?.enragedAttacks) && d.maternalBehavior.enragedAttacks.length > 0) ||
+    d.corpseEating != null;
+  return !hasOverrideSource;
+}
+for (const e of enemyDefs) {
+  const v = e.retreatsAtLowHp;
+  if (v === undefined || v === null) continue; // 缺省＝死战到底·绝大多数敌人
+  if (typeof v !== 'boolean') {
+    errors.push(
+      `[retreat] ${e.id}（${e.file}）retreatsAtLowHp=${JSON.stringify(v)} 须为布尔` +
+        `——引擎判的是 \`=== true\`，写成字符串/数字会被静默当假（JSON 侧 tsc 管不到）`,
+    );
+    continue;
+  }
+  if (v === true && neverReachesRetreat(e)) {
+    errors.push(
+      `[retreat] ${e.id}（${e.file}）标了 retreatsAtLowHp 却永远走不到撤退分支` +
+        `（${e.selfDestruct ? '自爆体：自己的回合先引爆并 continue' : '恒空攻击表：passive 存在体在更前面就 continue'}）` +
+        `——死声明。要么给它出手的路径，要么删掉这个字段`,
+    );
+  }
+}
+for (const enc of encounters) {
+  const memberIds = [...new Set(enc.refIds)];
+  if (!memberIds.some((id) => defById.get(id)?.role === 'boss')) continue;
+  for (const id of memberIds) {
+    if (defById.get(id)?.retreatsAtLowHp === true) {
+      errors.push(
+        `[retreat] encounter ${enc.id}（${enc.file}）与 role:'boss' 同场的 ${id} 标了 retreatsAtLowHp` +
+          `——逃走＝hp 0 且记入 fledInstanceIds，而胜负/清空判据读的是「存活敌人==0」⇒ ` +
+          `这一场会被组件「自己走光」静默判成打赢（垂帘 SPEC §7 的原始失败模式）`,
+      );
+    }
+  }
+}
+
 // —— 汇报 ——
 if (errors.length) {
   console.error(`✗ check-enemy-refs：${errors.length} 处问题`);
@@ -376,5 +485,7 @@ if (errors.length) {
 console.log(
   `✓ check-enemy-refs：${enemyDefs.length} 敌人 / ${encounters.length} encounter · 引用完整 · 无孤儿 · boss 阶段降序 · 水鬼 skinLoot 合规 · 链鳗按序节序合规 · 全有 baseline · flee/scare 零掉落 · 次数血条 hitsToKill≡hp（${
     enemyDefs.filter((e) => e.hitsToKill !== undefined && e.hitsToKill !== null).length
-  } 只）· ${scenFiles.length} 份 combat scenario 全带 seed（RNG 流隔离）· registry 最新`,
+  } 只）· 低血自撤退声明合规（${
+    enemyDefs.filter((e) => e.retreatsAtLowHp === true).length
+  } 只标 true·全可达·不与 boss 同场）· ${scenFiles.length} 份 combat scenario 全带 seed（RNG 流隔离）· registry 最新`,
 );

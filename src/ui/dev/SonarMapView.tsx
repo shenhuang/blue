@@ -10,7 +10,7 @@
 
 import { useMemo, useRef, useEffect } from 'react';
 import './map-panel.css';
-import { zoneAllowsBacktrack } from '@/engine/zones';
+import { zoneIsOpenWater } from '@/engine/zones';
 import { deriveMapLayout } from '../mapLayout';
 import { buildCaveGeometry, bakeCaveRGBA } from '../SonarScanPanel';
 import { buildOpenWaterGeometry, bakeOpenWaterRGBA, owFloorBottom } from '../openWaterRender';
@@ -60,7 +60,8 @@ export function SonarMapView({ map, zone }: SonarMapViewProps) {
     () => deriveMapLayout(map, { pxPerMeter: SONAR_PX_PER_M, colW: SONAR_COL_W }),
     [map],
   );
-  const isOpenWater = !zoneAllowsBacktrack(zone.id);
+  // 见 `zones.ts::zoneIsOpenWater` 档头：环境轴（岩 vs 水）与拓扑轴（能不能回头）2026-07-26 分家。
+  const isOpenWater = zoneIsOpenWater(zone.id);
 
   // 声呐几何（二选一·互斥）：洞穴 → buildCaveGeometry；开阔水域 → buildOpenWaterGeometry。
   // 三层解耦后 buildCaveGeometry 本就整图恒完整（背景层不吃揭示）——dev 概览天然「全揭」。

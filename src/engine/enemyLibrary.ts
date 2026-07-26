@@ -106,6 +106,47 @@ export function hasSeenEnemy(flags: ReadonlySet<string>, defId: string): boolean
   return flags.has(enemySeenFlag(defId));
 }
 
+/**
+ * **首杀解锁门**（垂帘 SPEC §10「规则不明牌·首杀后进图鉴」·先例＝蓝图里「暖涌」的周期提示词条）：
+ * `profile.flags` 里「已亲手打死过此敌人」的标记前缀。与 `enemy_seen:` 是**两个不同的事实**——
+ * 见过它 ≠ 打赢过它，而垂帘那条规则（越靠近中枢长得越快）的解锁条件恰恰是**首次击杀帘首**，
+ * 等于「你已经赢了，现在才知道自己当时在读什么」。
+ *
+ * 唯一写者＝`combat.ts::finalizeVictory`（`markEnemiesSlain`）；读者＝`BestiaryView`（`codex.slainNote`）。
+ * ⚠ **只记真被打死的**（`hp <= 0`）——自行离场 / 被吓退的不算（同 #244「逃跑不给材料」的口径）。
+ * 纯 flag 串进既有 Set——不改存档形状·不 bump `SAVE_VERSION`（quirk #99）。
+ */
+export const ENEMY_SLAIN_FLAG_PREFIX = 'enemy_slain:';
+export function enemySlainFlag(defId: string): string {
+  return ENEMY_SLAIN_FLAG_PREFIX + defId;
+}
+export function hasSlainEnemy(flags: ReadonlySet<string>, defId: string): boolean {
+  return flags.has(enemySlainFlag(defId));
+}
+
+/**
+ * 把本场**真被打死**的敌人记进首杀集（幂等·无新击杀时返回**同一个** profile ⇒ 逐字节不变）。
+ * 收 `{defId, hp}` 的最小形状而不是 `EnemyInstance`，是为了让 scenario / 门不必造整只实例。
+ */
+export function markEnemiesSlain<P extends { flags: ReadonlySet<string> }>(
+  profile: P,
+  enemies: ReadonlyArray<{ defId: string; hp: number }>,
+  excludeInstanceless?: ReadonlySet<string>,
+): P {
+  const next = new Set(profile.flags);
+  let added = false;
+  for (const e of enemies) {
+    if (e.hp > 0) continue;
+    if (excludeInstanceless?.has(e.defId)) continue;
+    const key = enemySlainFlag(e.defId);
+    if (!next.has(key)) {
+      next.add(key);
+      added = true;
+    }
+  }
+  return added ? { ...profile, flags: next } : profile;
+}
+
 /** 校验一个 party 成员可解析（**不掷 RNG**·供回归/校验用）：defId 已注册，或 enemyRef 至少匹配一只。 */
 export function canResolveMember(member: EnemyPartyMemberDef): boolean {
   if (member.defId) return DEF_BY_ID.has(member.defId);

@@ -698,7 +698,7 @@ export interface EnemyDescription {
   attackSummary: EnemyAttackSummary[];
   victoryConditions: VictoryPath[];
   loot: { guaranteed: LootEntry[]; rolls: LootEntry[]; rollCount: number };
-  /** 主动撤退阈值描述（territorial / passive 类敌人 hp ≤ 30% 时 50% 撤退） */
+  /** 主动撤退阈值描述（`retreatsAtLowHp: true` 的敌人 hp ≤ 30% 时 50% 撤退·AI 行为轴·与 victoryConditions 无关） */
   fleeThresholdDescription: string;
 }
 
@@ -757,11 +757,13 @@ export function describeEnemy(enemyId: string): EnemyDescription | null {
     weight: a.weight ?? 1,
     description: a.description,
   }));
+  // 镜像 `combat.ts::runEnemyTurn` 的撤退分支判据——**两边必须逐字一致**，否则 dev 面板 / scenario
+  // 里读到的说明与真实战斗分叉。2026-07-26 起唯一判据＝ `def.retreatsAtLowHp`（原 `victoryConditions
+  // .includes('flee')` 是结算轴的碰巧代理·`types/enemies.ts::EnemyDef.retreatsAtLowHp` 档头写了原委）。
   const flees =
-    def.victoryConditions.includes('flee') &&
-    (def.hostility === 'territorial' || def.hostility === 'passive')
-      ? `hp ≤ 30% 时 50% 概率撤退（hostility=${def.hostility}）`
-      : '无主动撤退（hostility=' + def.hostility + '）';
+    def.retreatsAtLowHp === true
+      ? `hp ≤ 30% 时 50% 概率撤退（retreatsAtLowHp=true·hostility=${def.hostility}）`
+      : `无主动撤退（retreatsAtLowHp 未声明·hostility=${def.hostility}）`;
   return {
     def,
     attackSummary,

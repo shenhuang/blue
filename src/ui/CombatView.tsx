@@ -3,6 +3,10 @@ import type { GameState, EnemyInstance, CombatAction } from '@/types';
 import { applyPlayerAction, listAvailableActions, getEnemyDef, type ActionAvailability } from '@/engine/combat';
 import { frontmostLivingSegment } from '@/engine/chain-eel';
 import { getAffixMeta } from '@/engine/affixes';
+// 垂帘 boss 的敌人栏读点（SPEC §12.3）：倒计时圈是**这只 boss 唯一的明牌信息**——缺了它玩家
+// 没法规划「一个窗口内一次收割」的收割窗口，§7 那个核心动词直接不成立。判据全走引擎侧的只读
+// 小助手（守 engine↛ui·quirk #95：UI 不自己解读 combat.veil 的内部形状）。
+import { veilRevivalFor, isVeilBud } from '@/engine/combat-veil';
 import { beginAscent } from '@/engine/transitions';
 import { isCombatAscentBlocked } from '@/engine/ascent';
 import { StatusBar } from './StatusBar';
@@ -103,6 +107,19 @@ export function CombatView({ state, onStateChange }: Props) {
 
   // 敌人卡片列表＋日志行（手机合并 tab／桌面独立右栏共用同一份数据，只是外层分组不同——
   // 避免同一段渲染逻辑抄两份）。
+  /**
+   * 垂帘敌人栏的三条明牌（SPEC §12.3 的三条 UI 硬要求）：**倒计时圈**（正在复活的位置还剩几回合）、
+   * **芽体可辨**（第 2 次复活长出来的半透明货色·打法完全不同）、**帘首/芽区与功能体可辨**
+   * （它们是不同的目标类别——芽区决定「哪一类不再回来」，帘首决定终局）。
+   * 非垂帘战斗（`combat.veil` 缺席）⇒ 恒 null ⇒ 敌人卡 DOM 逐字节不变。
+   */
+  const veilBadgeFor = (e: EnemyInstance) => {
+    if (!combat.veil) return null;
+    const revival = veilRevivalFor(combat, e.instanceId);
+    const role: 'helm' | 'budZone' | null =
+      getEnemyDef(e.defId)?.role === 'boss' ? 'helm' : combat.veil.budZones?.[e.instanceId] ? 'budZone' : null;
+    return { turnsLeft: revival?.turnsLeft, bud: isVeilBud(combat, e.instanceId), role };
+  };
   const enemyCards = combat.enemies.map((e) => {
     // 链鳗：活着但不是最前存活节 → 被挡住（不可选·给提示）；非按序遭遇恒可达。
     const reachable = !attackInOrder || e.instanceId === frontSeg?.instanceId;
@@ -110,6 +127,7 @@ export function CombatView({ state, onStateChange }: Props) {
       <EnemyCard
         key={e.instanceId}
         enemy={e}
+        veil={veilBadgeFor(e)}
         selected={currentTarget?.instanceId === e.instanceId}
         reachable={reachable}
         onSelect={() => {
@@ -190,7 +208,11 @@ export function CombatView({ state, onStateChange }: Props) {
             // 展开详情卡时整块盖掉敌人栅格（省空间·作者要求 2026-07-25）——关掉详情卡
             // 才重新露出栅格，不是栅格+详情卡一起堆叠。
             expandedEnemy ? (
-              <EnemyDetailCard enemy={expandedEnemy} onClose={() => setExpandedEnemyId(null)} />
+              <EnemyDetailCard
+                enemy={expandedEnemy}
+                veil={veilBadgeFor(expandedEnemy)}
+                onClose={() => setExpandedEnemyId(null)}
+              />
             ) : (
               enemyList
             )
@@ -249,13 +271,33 @@ export function CombatView({ state, onStateChange }: Props) {
   );
 }
 
+/**
+ * 垂帘敌人栏徽标（SPEC §12.3·由 `CombatView` 的 `veilBadgeFor` 从引擎只读助手算出）。
+ * `null` ＝非垂帘战斗 ⇒ 下面全部分支短路 ⇒ 敌人卡 DOM 与既有逐字节不变。
+ */
+type VeilBadge = { turnsLeft?: number; bud: boolean; role: 'helm' | 'budZone' | null } | null;
+
+/** 倒计时圈（§12.3「这是这只 boss 唯一的明牌信息」）+ 类别/芽体标签。非垂帘 ⇒ 什么都不渲染。 */
+function VeilMarks({ veil }: { veil: VeilBadge }) {
+  if (!veil) return null;
+  return (
+    <>
+      {veil.role === 'helm' && <span className="veil-tag veil-tag-helm"> · 中枢</span>}
+      {veil.role === 'budZone' && <span className="veil-tag veil-tag-bud-zone"> · 芽区</span>}
+      {veil.bud && <span className="veil-tag veil-tag-bud"> · 芽体</span>}
+    </>
+  );
+}
+
 function EnemyCard({
   enemy,
+  veil,
   selected,
   reachable,
   onSelect,
 }: {
   enemy: EnemyInstance;
+  veil?: VeilBadge;
   selected: boolean;
   reachable: boolean;
   onSelect: () => void;
@@ -281,15 +323,23 @@ function EnemyCard({
       {/* 手机（≤480px·styles.css 同断点）：名字/姿态隐藏、血条改画成头像四周的圆环——
           --hp-pct 只是喂给圆环 conic-gradient 的变量，宽屏下这条变量没人读、零视觉影响。 */}
       <div
-        className={`enemy-portrait-ring ${cells ? 'hp-ring-grid' : ''}`}
+        className={`enemy-portrait-ring ${cells ? 'hp-ring-grid' : ''} ${veil?.turnsLeft != null ? 'veil-reviving' : ''}`}
         style={{ '--hp-pct': `${hpPct}%`, ...(cells ? { '--hp-cells': cells } : {}) } as CSSProperties}
       >
         <EnemyPortrait def={def} size={40} />
+        {/* 倒计时圈（SPEC §12.3）：这个位置几回合后会长回来。**唯一的明牌信息**——没有它，
+            §7 的「削而不杀、一个窗口内一次收割」玩家规划不出来。 */}
+        {veil?.turnsLeft != null && (
+          <span className="veil-revive-badge" aria-label={`${veil.turnsLeft} 回合后长回来`}>
+            {veil.turnsLeft}
+          </span>
+        )}
       </div>
       <div className="enemy-card-body">
         <div className="enemy-name">
           <span>
             {def.name}
+            <VeilMarks veil={veil ?? null} />
             {(enemy.affixes ?? []).length > 0 && (
               <span className="enemy-affix-tags">
                 {(enemy.affixes ?? []).map((affixId) => {
@@ -334,7 +384,7 @@ function EnemyCard({
 // EnemyCard 常驻显示的一样（词条/姿态/血条），带独立关闭按钮。故意不复用 EnemyCard 本体——
 // 那是个 <button>，关闭按钮不能再嵌一个 <button> 进去（无效 HTML）；这里整块只读展示 + 一个
 // 平级关闭按钮，逻辑上更干净，也不用动已经在跑的 EnemyCard。
-function EnemyDetailCard({ enemy, onClose }: { enemy: EnemyInstance; onClose: () => void }) {
+function EnemyDetailCard({ enemy, veil, onClose }: { enemy: EnemyInstance; veil?: VeilBadge; onClose: () => void }) {
   const def = getEnemyDef(enemy.defId);
   if (!def) return null;
   const dead = enemy.hp <= 0;
@@ -353,15 +403,21 @@ function EnemyDetailCard({ enemy, onClose }: { enemy: EnemyInstance; onClose: ()
         ×
       </button>
       <div
-        className={`enemy-portrait-ring ${cells ? 'hp-ring-grid' : ''}`}
+        className={`enemy-portrait-ring ${cells ? 'hp-ring-grid' : ''} ${veil?.turnsLeft != null ? 'veil-reviving' : ''}`}
         style={{ '--hp-pct': `${hpPct}%`, ...(cells ? { '--hp-cells': cells } : {}) } as CSSProperties}
       >
         <EnemyPortrait def={def} size={40} />
+        {veil?.turnsLeft != null && (
+          <span className="veil-revive-badge" aria-label={`${veil.turnsLeft} 回合后长回来`}>
+            {veil.turnsLeft}
+          </span>
+        )}
       </div>
       <div className="enemy-card-body">
         <div className="enemy-name">
           <span>
             {def.name}
+            <VeilMarks veil={veil ?? null} />
             {(enemy.affixes ?? []).length > 0 && (
               <span className="enemy-affix-tags">
                 {(enemy.affixes ?? []).map((affixId) => {

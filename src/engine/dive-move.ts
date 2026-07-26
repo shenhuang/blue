@@ -30,6 +30,10 @@ import {
   acephalumMoveBlockReason,
   acephalumTransitPatch,
 } from './acephalum-run';
+// 垂帘 boss 的通行层接线（SPEC §4.2·车道④）：推进门 / 到站开战。**没有第三条**——
+// 时钟挂战斗回合而不是移动回合（与菌势镜像），所以这只 boss 一个 transit patch 都不需要。
+// 两者在非垂帘 run 上恒短路成 no-op（见 veil-run.ts 档头）⇒ 其它 zone 的移动语义逐字节不变。
+import { veilArrivalCombat, veilMoveBlockReason } from './veil-run';
 
 /** 编译期穷尽性检查：将来新增 NodeKind 却忘了在 moveToNode 里处理时，这里会直接报类型错误。 */
 function assertNever(x: never): never {
@@ -116,6 +120,11 @@ export function moveToNode(state: GameState, nodeId: string): GameState {
   const acephalumBlocked = acephalumMoveBlockReason(state);
   if (acephalumBlocked) return appendLog(state, { tone: 'system', text: acephalumBlocked });
 
+  // 垂帘推进门（SPEC §4.2「推进要求当前节点清空」）：同上一条的形状——两只 boss 刻意复用同一套通行语法，
+  // 只换里面的时钟。⇒ 玩家不能留着活的功能体一路冲到帘首。非垂帘 run ⇒ 恒 null ⇒ 逐字节不变。
+  const veilBlocked = veilMoveBlockReason(state);
+  if (veilBlocked) return appendLog(state, { tone: 'system', text: veilBlocked });
+
   // 迷路图：重访已到过的节点时事件不重播（用 append-only 的 visitedNodeIds 判定，首次到达尚不在表里）
   const isRevisit = run.visitedNodeIds.includes(target.id);
 
@@ -142,6 +151,12 @@ export function moveToNode(state: GameState, nodeId: string): GameState {
   // 这洞里唯一的敌人就是菌团（SPEC §8），不该再叠一层追猎。目标已清空 / 非菌势 ⇒ null ⇒ fall through 旧路径。
   const acephalumEnc = acephalumArrivalEncounter(s, target);
   if (acephalumEnc) return startCombat(s, acephalumEnc);
+
+  // 垂帘到站开战（SPEC §4.2「有活物则自动开战」）：**开战 + 补场态收成一步**（`CombatState.veil` 要在
+  // startCombat 造出实例之后才填得了·见 veil-run.ts::veilArrivalCombat 档头）——所以这里返回的是
+  // 已经开好的 state 而不是一个 encounter。同样摆在猎手/伏击分发之前：帘幕里唯一的敌人就是它自己。
+  const veilCombat = veilArrivalCombat(s, target);
+  if (veilCombat) return veilCombat;
 
   // 高警觉 + 该 zone 有潜伏捕食者 → 遭遇（先于节点 kind 分发；摸黑可避免）。四条路径：
   //   - 猩红暴君 boss（zone.scarlet_tyrant_grounds·engine/scarlet-hunt.ts·猩红暴君boss SPEC §4/§7/§8）→

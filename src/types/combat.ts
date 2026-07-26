@@ -207,6 +207,36 @@ export interface CombatState {
    * run.warrenHunt.wallDown（下次到达她那间＝女王阶段遭遇·非再一道墙）。缺省 ⇒ 无 ⇒ 逐字节不变。
    */
   warrenWall?: boolean;
+
+  /**
+   * 垂帘 boss 战场态（垂帘boss SPEC §3/§5/§12.2·**仅垂帘遭遇写入**）：被杀死的功能体在若干战斗回合后
+   * 重新长一个出来，等待回合数是 `f(hops)` 的纯函数（§3 第一律·唯一输入＝本节点到帘首的跳数）。
+   *
+   * **整队一个字段、不挂在 EnemyInstance 上**（§12.2）：一场垂帘战里「谁在排队回来」是**队级**事实，
+   * 挂到每只身上会逼所有敌人都长出这几个键。缺省 `undefined` ⇒ 普通战斗里不带该字段的敌人与
+   * CombatState 形状**逐字节不变**（既有 53 条 scenarios/combat/*.json baseline 零 re-bless·SPEC §13.2）。
+   * 唯一写者＝ engine/combat-veil.ts（开战构造 veilCombatStateFor + 回合末结算 maybeVeilRevivalTurnEnd）。
+   * 可选 additive 字段的背书＝ quirk #99（未发布期不做存档迁移·纯加字段不 bump SAVE_VERSION）；
+   * 且 CombatState 本就是战斗内作用域、设计上不跨战斗存在 ⇒ 零存档影响。
+   */
+  veil?: {
+    /** 本节点到帘首的跳数（唯一的复活时距输入·§3 第一律：不看装备/进度/难度/玩家血量）。 */
+    hops: number;
+    /** 待复活队列（形态不存这里·到点由 `revived[slotKey]` 现推 ⇒ 无第二份代数真相）。 */
+    revivals: Array<{ slotKey: string; defId: string; turnsLeft: number }>;
+    /** instanceId → 该位置的 slotKey，恒指向该位置**当前**的占用者（复活出来的是新 instance·§5）。 */
+    slots: Record<string, string>;
+    /** slotKey → 该位置**已复活次数**（0=原始体·1=完整复活体·2=芽体·到顶后不再复活·§5）。 */
+    revived: Record<string, number>;
+    /**
+     * §6 中枢那一格专属：**生殖体（芽区）instanceId → 它负责长的功能体 defId**。
+     * 「每个芽区只长一类功能体」——打掉「长捕食体的那个芽区」⇒ 捕食体不再复活。
+     * 配对**按摆放顺序**由一局接缝（`veil-run.ts::attachVeilCombatState`）在开战后填，
+     * 不写进 JSON（芽区在数据上是同一个 def 的 N 份·数量 defer·把配对钉进数据等于把数量也钉死）。
+     * 缺省 `undefined` ＝这一格没有芽区（＝所有非终局节点）⇒ 复活不受抑制。
+     */
+    budZones?: Record<string, string>;
+  };
 }
 
 export interface CombatLogEntry {

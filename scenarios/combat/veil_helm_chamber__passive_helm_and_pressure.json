@@ -1,0 +1,44 @@
+{
+  "_comment": "垂帘 §6 终局那一格（帘首 + 三芽区 + 三类功能体）——**帘首与生殖体两个 def 的唯一 baseline**。本条钉两件与 SPEC 直接对应的事：① **帘首不攻击**（attacks=[] ⇒ 走 combat.ts 既有『无攻击表 passive 守栏』·女王/菌团同款·**不为它加引擎分支**），生殖体同理 ⇒ 这一格全部的还手都来自三只功能体；② **帘首独占 `environmentalPressure`**（oxygenDrainBonus·帘幕内的水是它的·SPEC §2.1/§7/§11）——它是「顶着压力集火中枢」那一幕的全部机制来源，也是本条 oxygen 读数明显快于 veil_inner_node 的原因。⚠ **applyEnvironmentalPressure 不看 role**（combat-mechanics.ts）：它遍历全部存活敌人、凡带该字段就**线性叠加**——哪天有人顺手给护卫体也挂一份，本条的耗氧会当场翻倍变红。这正是要有这条 baseline 的理由。**它刻意不带 `CombatState.veil`** ⇒ 无芽区↔功能体配对、无 §6 崩解（那两条由 scripts/playthrough-veil-combat.ts 守）——本条只守数据层。seed 1。",
+  "combatId": "combat.veil_helm_chamber",
+  "seed": 1,
+  "bonuses": { "staminaMaxBonus": 400, "oxygenMaxBonus": 300 },
+  "equipment": {
+    "ranged": { "itemId": "item.weapon.harpoon_rifle", "slot": "ranged", "level": 1 }
+  },
+  "inventory": [
+    { "itemId": "item.ammo.harpoon", "qty": 24 }
+  ],
+  "actions": [
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 }
+  ],
+  "expect": {
+    "outcome": "victory",
+    "turnsElapsed": 9,
+    "survived": true,
+    "enemiesAlive": 0,
+    "finalHp": 25,
+    "finalOxygen": 336,
+    "lootGained": { "item.manganese_nodule": 8 },
+    "notes": "终局那一格的数据层读数。帘首 role='boss' 但**不出手**：还手全部来自三只功能体；耗氧比内环节点快，差额＝帘首那份 environmentalPressure。"
+  }
+}

@@ -52,8 +52,39 @@ export function zoneAllowsBacktrack(zoneId: string): boolean {
   // 此前漏纳这里 ⇒ 巢窟被当开阔水域（无声呐图 + NodeSelectView 误标单向）·本次补正。
   // acephalum（菌势 boss 割点洞）同样双向：SPEC 深海回响_菌势boss_SPEC §5.1「清空当前节点后可去任意
   // 相邻节点，不限方向不限深浅」——回头是这只 boss 的**核心动词**（退路会长回来），必须归双向这侧。
+  // veil（垂帘 boss 帘幕图）同样双向：SPEC 深海回响_垂帘boss_SPEC §8.1 不变量 1 明写「双向连通图（能退
+  // 回来），非层状 DAG」，而 §4.3「逃跑只能退进**已清理的**相邻节点」把回头做成了这只 boss 的核心动词
+  // ——能退的方向永远在身后（往里逃不是合法选项）。漏纳这里 ⇒ 帘幕被 NodeSelectView 误标「单向下潜」，
+  // 与整场战术形状（SPEC §7）直接矛盾。
   const shape = getZone(zoneId)?.mapShape;
-  return shape === 'maze' || shape === 'warren' || shape === 'acephalum';
+  return shape === 'maze' || shape === 'warren' || shape === 'acephalum' || shape === 'veil';
+}
+
+/**
+ * 这个 zone 是**开阔水**还是**岩里**（＝声呐图该烤成无底蓝水 + 海床，还是烤成隧道 + 房间的洞）。
+ *
+ * ⚠ **这是与 `zoneAllowsBacktrack` 正交的第二根轴，别再拿那个当代理**（2026-07-26 垂帘实装时分家）。
+ * 在垂帘之前，渲染层一直写的是 `isOpenWater = !zoneAllowsBacktrack(zoneId)`——那当时**碰巧**成立，
+ * 因为现役 zone 只有两种：层状开阔水（单向下潜）和洞（双向）。垂帘是全仓**第一条「双向连通 ＋ 开阔水」**
+ * 的 zone（SPEC 深海回响_垂帘boss_SPEC.md §8.1 不变量 1 要双向〔逃跑只能退进已清理的相邻节点〕，
+ * §8 又明写它住在**中层水柱·无底无壁**），两根轴第一次分开 ⇒ 帘幕在 `?editor` 里被烤成了一个洞。
+ * **拓扑轴**（能不能回头·`NodeSelectView` 的「单向下潜」预告）继续走 `zoneAllowsBacktrack`；
+ * **环境轴**（岩 vs 水）走本函数。两处别再互相借用。
+ *
+ * 判据用 `mapShape` 的**穷举表**而不是 if 链：加新 mapShape 时不填这张表就是**类型错误**
+ * （`Record<NonNullable<...>>` 少一个键 tsc 当场红）⇒「新地图是洞还是开阔水」被强制当场表态，
+ * 不会像这次一样默默继承一个碰巧成立的代理（CLAUDE.md 元准则：能变成会失败的检查就别写成散文）。
+ */
+const OPEN_WATER_BY_MAP_SHAPE: Record<NonNullable<ZoneDef['mapShape']>, boolean> = {
+  layered: true, // 层状开阔水域（reef / slope / 临渊·缺省形状）
+  maze: false, // 蓝洞群「迷路」——岩里
+  warren: false, // 玄青深宫（蜂群巢）——岩里
+  acephalum: false, // 明黄岩窟（菌势割点洞）——岩里
+  veil: true, // 苍白垂帘——**中层水柱·无底无壁**（唯一「双向 ＋ 开阔水」的一条·见档头）
+};
+
+export function zoneIsOpenWater(zoneId: string): boolean {
+  return OPEN_WATER_BY_MAP_SHAPE[getZone(zoneId)?.mapShape ?? 'layered'];
 }
 
 export function getEventById(id: string): DiveEvent | undefined {

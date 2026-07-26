@@ -82,6 +82,7 @@
       "hostility": "territorial",
       "initialStance": "alerted",
       "aiPattern": "flanker",
+      "retreatsAtLowHp": true,
       "scent": true,
       "attacks": [
         {

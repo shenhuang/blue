@@ -12,7 +12,7 @@
 
 import type { GameState, EnemyDef, EnemyRole, ThreatTier } from '@/types';
 import { listAllEnemyDefs } from '@/engine/combat';
-import { enemyThreatTier, hasSeenEnemy } from '@/engine/enemyLibrary';
+import { enemyThreatTier, hasSeenEnemy, hasSlainEnemy } from '@/engine/enemyLibrary';
 import { getZone } from '@/engine/zones';
 import { PanelShell } from './PanelShell';
 
@@ -40,6 +40,9 @@ const BIOME_LABEL: Record<string, string> = {
   polar_under_ice: '极地冰下',
   mangrove: '红树林',
   hydrothermal_vent: '热液场',
+  midwater: '中层水柱',
+  trench: '海沟',
+  atoll: '环礁',
 };
 
 function bandLabel(id: string): string {
@@ -78,7 +81,7 @@ export function BestiaryView({ state, onClose }: Props) {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           {seen.map((d) => (
-            <EnemyCard key={d.id} def={d} />
+            <EnemyCard key={d.id} def={d} slain={hasSlainEnemy(flags, d.id)} />
           ))}
         </div>
       )}
@@ -86,7 +89,7 @@ export function BestiaryView({ state, onClose }: Props) {
   );
 }
 
-function EnemyCard({ def }: { def: EnemyDef }) {
+function EnemyCard({ def, slain }: { def: EnemyDef; slain: boolean }) {
   const tier = enemyThreatTier(def);
   const codex = def.codex;
   return (
@@ -131,6 +134,10 @@ function EnemyCard({ def }: { def: EnemyDef }) {
       {codex?.habitat && <CodexLine label="栖息" text={codex.habitat} />}
       {codex?.behavior && <CodexLine label="习性" text={codex.behavior} />}
       {codex?.appearance && <CodexLine label="形貌" text={codex.appearance} />}
+      {/* 首杀解锁的那一段（垂帘 SPEC §10）：**两级揭示**——见过只给上面几栏，打赢了才交底。
+          「你已经赢了，现在才知道自己当时在读什么。」没打赢时**连这一栏存在都不提示**：
+          留一句「未解锁」等于把「这里还有东西」明牌出去，那就不是不明牌了。 */}
+      {slain && codex?.slainNote && <CodexLine label="手记" text={codex.slainNote} />}
       {!codex && (
         <p style={{ margin: 0, color: 'var(--text-faint)' }}>（手记未及——只记得交手的那几下。）</p>
       )}

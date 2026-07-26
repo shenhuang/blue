@@ -50,7 +50,7 @@ import { buildOpenWaterGeometry, bakeOpenWaterRGBA, owFloorY } from './openWater
 
 /** SSR 安全的 useLayoutEffect：renderToString 对 useLayoutEffect 有 dev 告警（smoke 走 SSR），服务端退化为 useEffect（都不跑·无行为差）。 */
 const useIsoLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
-import { zoneAllowsBacktrack, getZone } from '@/engine/zones';
+import { zoneIsOpenWater, getZone } from '@/engine/zones';
 import { persistentExploredForRun } from '@/engine/caves';
 import { acephalumMarkPoints, acephalumSonarMarks, sonarInfestedSnapshot, sonarScanKey } from './sonarAcephalum';
 
@@ -583,7 +583,7 @@ export function SonarScanPanel({ state, choices, onStateChange, pendingNodeId, o
       return { dx: tx - h0.x, dy: ty - h0.y, z: c.z };
     });
   }, [pendingNodeId]);
-  const isOpenWater = run ? !zoneAllowsBacktrack(run.zoneId) : false;
+  const isOpenWater = run ? zoneIsOpenWater(run.zoneId) : false; // ⚠ 环境轴·**不是** `!zoneAllowsBacktrack`（那是拓扑轴·2026-07-26 分家·理由见 zones.ts::zoneIsOpenWater 档头）
   // 最近一记 ping 的 turn（run 字段直读·声呐无升级化）→ 迷雾黑/非黑 + 波重播 key；-1＝本潜没 ping 过。
   const lastScanTurn = run?.lastScanTurn ?? -1;
   // 全图迷雾三态（见 FOG_DIM 注）：黑＝没 ping 过 / 亮＝这一站 ping 过（fresh）/ 灰＝ping 过但移动了（stale）。

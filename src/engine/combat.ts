@@ -31,7 +31,7 @@ import {
 import { executeDeath } from './death';
 import { settleStatusesAtTurnStart, isStatusImmune } from './status';
 import { getItemDef } from './items';
-import { resolveEncounterMember, enemySeenFlag } from './enemyLibrary';
+import { resolveEncounterMember, enemySeenFlag, markEnemiesSlain } from './enemyLibrary';
 // 敌人词条系统试点（2026-07-12·#298 拆分守 file-budget）：元数据在 src/data/affixes.json，效果常量 +
 // hasAffix 判定 + 纯函数（rollAffixes/resolveDodge）在 affixes.ts；状态可变钩子（berserk/regen/venom）
 // 外移进 combat-affixes.ts（见下方 import）；hardshell 防御力乘数因贴 applyAttack 伤害管线仍留在本文件内联。
@@ -47,7 +47,6 @@ import {
   maybeEnemySplit,
   maybeCorpseEat,
   maybeMetamorphosis,
-  maybeCocoonCountdown,
   maybeInterceptJuvenile,
   maybeConsumeJuvenile,
   applyMaternalEnrageIfAlone,
@@ -63,10 +62,12 @@ import { isWarrenLastStand } from './warren-hunt';
 import { applyScarletVictory } from './scarlet-hunt'; // 猩红暴君追猎波次编排（run 级·非机制层·见 scarlet-hunt.ts 头注）
 import { fleeBlockedReason, fleeEngagedSurcharge, finalizeFlee } from './combat-flee'; // 脱离一族（代价/能不能/落到哪·外移守 file-budget）
 import { applyAcephalumVictory } from './acephalum-run'; // 菌势胜利回写（节点归 0·SPEC §5.1）
+import { applyVeilVictory } from './veil-run'; // 垂帘胜利回写（节点标 cleared·SPEC §4.1）
 // 敌人词条系统试点·状态可变钩子（berserk 二次攻击 / regen 回合开头回血 / venom 命中挂毒·2026-07-12 #298
 // 从本文件外移·守 file-budget）：同 combat-mechanics.ts 的互为静态 import 约定，模块顶层互不调用。
 import { applyBerserkExtraAttacks, applyRegenAtTurnStart, applyVenomOnHit } from './combat-affixes';
 import { maybeScarletAct, distributeScarletWaveAffixes, maybeScarletFinaleInterception } from './combat-scarlet'; // 猩红暴君 boss（§2/§3/§5·外移守 file-budget·顶层互不调用不入环）
+import { runTurnEndHooks } from './combat-turnend'; // 回合末钩子链（链鳗 enrage / 茧化倒计时 / 垂帘复活·整条外移守 file-budget）
 
 // ——— 数据索引 ———
 
@@ -935,13 +936,16 @@ function runEnemyTurn(state: GameState): GameState {
       }));
       continue;
     }
-    // 低血主动撤退（territorial / passive 类敌人）：用 cur.hp（本回合已结算 DoT + 结算钩子之后的当前值）——
-    // 状态结算挪到回合开头后，这一判定自然吃到「本回合刚落的 DoT」，无需特判（§2.3 时点变化的自然结果）。
+    // 低血主动撤退（**只读 `def.retreatsAtLowHp` 一根轴**）：用 cur.hp（本回合已结算 DoT + 结算钩子之后的当
+    // 前值）——状态结算挪到回合开头后，这一判定自然吃到「本回合刚落的 DoT」，无需特判（§2.3 的自然结果）。
+    // ⚠ 旧判据 `hostility∈{territorial,passive} && victoryConditions.includes('flee')` 已整条删掉（2026-07-26）：
+    // 后半条是**结算轴**冒充行为轴的碰巧代理（`enemy.veil_bract` 不脱逃全靠它没写 'flee'），前半条如今纯冗余、
+    // 只会让「我标了却不生效」又一次静默。原委 + 垂帘那个失败模式见 `types/enemies.ts` 的 `retreatsAtLowHp`
+    // 档头（单一文档）·数据侧 check-enemy-refs 门 (i) 守·RNG 契约不变（`&&` 短路 ⇒ 每回合至多掷一次）。
     if (
       cur.hp <= def.hp * 0.3 &&
       cur.stance !== 'enraged' &&
-      (def.hostility === 'territorial' || def.hostility === 'passive') &&
-      def.victoryConditions.includes('flee') &&
+      def.retreatsAtLowHp === true &&
       Math.random() < 0.5
     ) {
       s = pushCombatLog(s, { actor: 'enemy', text: `${def.name} 转身向深处游去。` });
@@ -966,17 +970,10 @@ function runEnemyTurn(state: GameState): GameState {
     s = applyBerserkExtraAttacks(s, cur);
   }
 
-  // 旧「回合末」全局 DoT tick + 状态衰减两块已删（战斗状态系统 SPEC §2.3）：改在循环内每个敌人
-  // 自己回合开头结算（settleStatusesAtTurnStart，见上）——order 快照覆盖本回合全部活敌，逐一结算，
-  // 覆盖面与旧全局块等价，只是判定点从「回合末」挪到「自己回合开头」。
-
-  // 链鳗（分节实体）头节 enrage：DoT 可能杀掉最后一节体节 → 头节成为最前存活节（守 attackInOrder·非链鳗逐字节不变）。
-  s = maybeChainEelEnrage(s);
-
-  // 茧化居民茧化倒计时：每轮结束后递减（归零时下一个 maybeMetamorphosis 触发羽化成体）。
-  s = maybeCocoonCountdown(s);
-
-  return s;
+  // 回合末钩子链（链鳗头节 enrage / 茧化倒计时 / 垂帘复活结算）整条外移进 combat-turnend.ts——
+  // 成员与先后逐字节不变，细节注释随代码搬过去了（旧「回合末」全局 DoT tick + 状态衰减两块早已
+  // 随战斗状态系统 SPEC §2.3 改到每个敌人自己回合开头结算·见上方循环内 settleStatusesAtTurnStart）。
+  return runTurnEndHooks(s);
 }
 
 export function enemyAttackPlayer(state: GameState, enemy: EnemyInstance): GameState {
@@ -1080,6 +1077,7 @@ function finalizeVictory(state: GameState): CombatTurnResult {
   s = applyScarletVictory(s);
   // 菌势胜利回写（SPEC §5.1）：这一格的菌团数归 0——「路径上每个节点都是他亲手清出来的」。回写落在持久感染态上。
   s = applyAcephalumVictory(s);
+  s = applyVeilVictory(s); // 垂帘胜利回写（SPEC §4.1「清空即永久」）：这一格进 run 级清空集——推进门与逃跑候选门共读它
 
   // 战利品（水鬼按 wornSkin 替换 loot·普通敌人 effectiveLoot 恒回 def.loot ⇒ 逐字节不变）
   const looted: InventoryItem[] = []; // 本次战斗所有掉落·收齐后批量一格弹「获得物品」（enqueuePickup·见 state.ts）
@@ -1100,6 +1098,8 @@ function finalizeVictory(state: GameState): CombatTurnResult {
     }
   }
   s = enqueuePickup(s, looted, '战利品');
+  // 首杀解锁（垂帘 SPEC §10「规则不明牌·首杀后进图鉴」）：只记**真被打死**的（自行离场者按 #244 同口径排除）。
+  s = { ...s, profile: markEnemiesSlain(s.profile, combat.enemies.filter((e) => !fled.has(e.instanceId))) };
 
   s = appendLog(s, { tone: 'realistic', text: `战斗结束。` });
 

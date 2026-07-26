@@ -1,0 +1,224 @@
+{
+  "_comment": "苍白垂帘 / the Pallid Veil（Ch1 第四个 boss·科技派·中心主义·SPEC docs/spec/深海回响_垂帘boss_SPEC.md·2026-07-26·车道⑤ 数据层）。**刺胞动物·管水母 *Apolemia velaria*——非菌、非头足、非古文明造物、非「尸体复活」**（SPEC §1 的定调收窄四条硬护栏·图鉴口径必须守住）。生物由头：管水母在现实里就是「它到底是一只还是一群」的教科书案例——群体里的『个体』（zooid）是**高度分化的器官，单独活不了**。三层命名（俗名 苍白垂帘 / 单位名 捕食体·泳钟体·护卫体·生殖体 / 学名 *Apolemia velaria*）的单一真相＝ docs/spec/深海回响_Ch1四boss名册.md（quirk #283）；**code id 一律走 engine/veil.ts::VEIL_UNIT_IDS**，别在别处抄字面量。⚠ **`role:'boss'` 只给帘首**，其余全 gatekeeper、**别给 miniboss**（quirk #236 boss 收窄到 ch1 四分支 capstone·同菌势处理）。⚠⚠ **`environmentalPressure` 只许挂帘首**：applyEnvironmentalPressure（combat-mechanics.ts）**不看 role**——它遍历全部存活敌人、凡带该字段就**线性叠加**，给护卫体也挂一份就会叠成两倍氧耗（SPEC §2.1 的 ⚠）。**这只不走次数血条**（那是菌势那只）：垂帘走现行战斗底盘·resolveDamage 单点·伤害＝max(0,攻−防)·命中骰已删；且**一个目标侧变换都不声明**（无 nimble/无 hitsToKill）⇒ 逐字节不受 resolveDodge/capHitDamage 影响（SPEC §1.3——这也是复活不许写成「攻击侧」逻辑的理由）。**不是毒、不是 debuff**：黄汤纯演出，无中毒/无减益/无 scent 联动（SPEC §1.5·同菌势已砍并写进「别再长回来」清单的毒与孢子，同一根轴）。bands=band.veil＝专属占位 band·无 zone 引用 ⇒ 永不被随机 pickEnemy 选中（照 band.acephalum / band.scarlet_tyrant_boss 先例·同时满足孤儿门 c）；真实落点走 zone.veil_curtain + poi.anchor.veil 的固定遭遇构造（engine/veil.ts::buildVeilEncounter）。⚠⚠⚠ **掉落：器官一件不给，全部收在帘首头上**（作者 2026-07-26 拍·**别再长回来**）。四个功能体/生殖体的 `loot.guaranteed` 是**空数组**，这不是漏填。三条理由：① **它们不是动物、是器官**（SPEC §2「单独活不了、也没有自己」）——从一条被割下来的触手身上取料，与整只 boss 的定调直接冲突；② **堵死复活刷**：同一位置最多复活 2 次（§5 封顶）、清空即永久（§4.1），本来就有上界，但只要器官掉料，「削而不杀 → 反复收割」就多了一条与 §7 那个动词方向相反的诱因；③ **让回报与动词对齐**——这只 boss 教的是「一次干净的击杀终结全场」，那么回报也该只在**那一次**发生。帘首那份 `[8,12]` 是把整片帘子的料合进中枢的占位数（defer-number-tuning）。**数值一律占位·待作者统一调**（defer-number-tuning·SPEC §14.2：各功能体属性与攻击表、芽体削弱幅度、芽区数量与 HP、帘首 oxygenDrainBonus 全在此列）。**注册表**：改本文件须跑 `npm run gen:enemies` 重生 registry.generated.ts。",
+  "enemies": [
+    {
+      "_comment": "捕食体（dactylozooid）＝主要伤害源。**垂帘会真打**——这是它与菌势在体感上的第二层区分（菌势不还手＝纯支出；SPEC §11）。两条攻击表是给芽体截断留的：VEIL_BUD_ATTACK_KEEP=1 ⇒ 芽体只剩第一条（弱的那条），「攻击表大幅缩水」由此落地而不必另开一个 def。",
+      "id": "enemy.veil_dactylozooid",
+      "name": "捕食体",
+      "tier": "uncanny",
+      "bands": ["band.veil"],
+      "biomes": ["midwater"],
+      "role": "gatekeeper",
+      "threatTier": "mid",
+      "hp": 14,
+      "defense": 1,
+      "speed": 6,
+      "threat": 6,
+      "hostility": "aggressive",
+      "initialStance": "attacking",
+      "aiPattern": "aggressor",
+      "attacks": [
+        {
+          "id": "veil.tentacle_brush",
+          "name": "触手拂过",
+          "damageType": "physical",
+          "damage": [4, 7],
+          "description": "一条细长的触手贴着你扫过去，接触过的地方过了两秒才开始烧。",
+          "weight": 3
+        },
+        {
+          "id": "veil.sting_coil",
+          "name": "缠绕刺击",
+          "damageType": "physical",
+          "damage": [8, 12],
+          "description": "触手绕上小臂收紧，整条上面密布的刺胞同时放电——它不咬，它只是贴着你。",
+          "weight": 1
+        }
+      ],
+      "loot": {
+        "guaranteed": [],
+        "rolls": [],
+        "rollCount": 0,
+        "victoryModifier": { "kill": 1.0 }
+      },
+      "victoryConditions": ["kill"],
+      "codex": {
+        "habitat": "挂在帘幕靠外的一面，一条挨一条，长度不齐。",
+        "behavior": "它不追你，也不需要追——它够得着的范围就是它的全部世界，你进来了就是你的事。",
+        "appearance": "半透明的长条，里面有一道白色的芯子一直通到根部。断掉的地方不流什么，只是慢慢缩回去。"
+      }
+    },
+    {
+      "_comment": "护卫体（bract）＝高 defense·挡在前面·自身几乎不输出。它是「削而不杀」这个技术的教具：伤害＝max(0,攻−防) 且下限 0 ⇒ 轻武器对它可能一下都削不动，玩家被逼着换手段而不是换数字。**没有第二条攻击表** ⇒ 芽体截断对它是 no-op（那正确：一个更薄的盾还是盾）。",
+      "id": "enemy.veil_bract",
+      "name": "护卫体",
+      "tier": "uncanny",
+      "bands": ["band.veil"],
+      "biomes": ["midwater"],
+      "role": "gatekeeper",
+      "threatTier": "mid",
+      "hp": 18,
+      "defense": 5,
+      "speed": 3,
+      "threat": 4,
+      "hostility": "territorial",
+      "initialStance": "attacking",
+      "aiPattern": "defender",
+      "attacks": [
+        {
+          "id": "veil.bract_shove",
+          "name": "硬缘推挤",
+          "damageType": "physical",
+          "damage": [1, 3],
+          "description": "一片厚而硬的透明叶状体横过来顶开你，与其说是打，不如说是挡。",
+          "weight": 1
+        }
+      ],
+      "loot": {
+        "guaranteed": [],
+        "rolls": [],
+        "rollCount": 0,
+        "victoryModifier": { "kill": 1.0 }
+      },
+      "victoryConditions": ["kill"],
+      "codex": {
+        "habitat": "覆在干管与生殖体外侧，一片压着一片，像屋瓦。",
+        "behavior": "它挡在能挡的一切前面。你把它撬开，下面那些还在照常干自己的活。",
+        "appearance": "厚实的透明叶片，边缘发白，捏上去像软骨。"
+      }
+    },
+    {
+      "_comment": "泳钟体（nectophore）＝群体收缩／位移（SPEC §2.1「把你往帘里带」）。占位实现＝一条弱攻击 + 高 speed；「具体招表 impl 定」且已在 SPEC §14.2 列为 defer ⇒ **不为它开引擎分支**（真正的位移语义等作者拍·quirk：别为一句职能描述现在就发明一套新机制）。",
+      "id": "enemy.veil_nectophore",
+      "name": "泳钟体",
+      "tier": "uncanny",
+      "bands": ["band.veil"],
+      "biomes": ["midwater"],
+      "role": "gatekeeper",
+      "threatTier": "low",
+      "hp": 10,
+      "defense": 0,
+      "speed": 9,
+      "threat": 3,
+      "hostility": "aggressive",
+      "initialStance": "attacking",
+      "aiPattern": "aggressor",
+      "attacks": [
+        {
+          "id": "veil.jet_pull",
+          "name": "喷水牵引",
+          "damageType": "physical",
+          "damage": [2, 5],
+          "description": "一整排钟形体同时收缩，帘子往里一收——水把你带过去半步，那半步不是你走的。",
+          "weight": 1
+        }
+      ],
+      "loot": {
+        "guaranteed": [],
+        "rolls": [],
+        "rollCount": 0,
+        "victoryModifier": { "kill": 1.0 }
+      },
+      "victoryConditions": ["kill"],
+      "codex": {
+        "habitat": "成排长在干管上段，是整片帘子唯一会主动移动的部分。",
+        "behavior": "它们收缩得很齐。齐到你会开始怀疑是谁在数拍子——没有谁，它们本来就是一个东西。",
+        "appearance": "透明的钟形体，一收一放，内壁上能看见水被推出去的纹路。"
+      }
+    },
+    {
+      "_comment": "生殖体（gonozooid）＝中枢那一格里的**芽区**（SPEC §6）。**不作为普通遭遇出现**——buildVeilEncounter 只在 hops===0 那一格摆它。**每个芽区只长一类功能体**（配对按摆放顺序由 veil-run.ts::attachVeilCombatState 填进 CombatState.veil.budZones·**不写进 JSON**：芽区在数据上是同一个 def 的 N 份，数量 defer，把配对钉进数据等于把数量也钉死）。**不攻击**（attacks=[] ⇒ 走 combat.ts 既有「无攻击表 passive 守栏」·女王/菌团同款·不为它加引擎分支）：它是终局那一格的**进度条**，不是第四个伤害源——§6 之所以是芽区群而不是一根 HP 条，就是为了让进度看得见（「哪一类不再回来了」）。",
+      "id": "enemy.veil_gonozooid",
+      "name": "生殖体",
+      "tier": "uncanny",
+      "bands": ["band.veil"],
+      "biomes": ["midwater"],
+      "role": "gatekeeper",
+      "threatTier": "mid",
+      "hp": 22,
+      "defense": 2,
+      "speed": 1,
+      "threat": 5,
+      "hostility": "passive",
+      "initialStance": "unaware",
+      "aiPattern": "observer",
+      "attacks": [],
+      "loot": {
+        "guaranteed": [],
+        "rolls": [],
+        "rollCount": 0,
+        "victoryModifier": { "kill": 1.0 }
+      },
+      "victoryConditions": ["kill"],
+      "codex": {
+        "habitat": "簇生在干管最里侧，被护卫体压在下面。",
+        "behavior": "它什么也不做——它只是一直在长。你割掉外面那些，缺口就是从这儿补上的。",
+        "appearance": "一串半透明的小囊，靠近了能看见里面已经成形的、缩着的东西。"
+      }
+    },
+    {
+      "_comment": "帘首＝中枢（干管顶端的气囊体＋神经集中处）·**唯一能被永久杀死的东西**·**全库唯一标 role:'boss' 的垂帘单位**。**不动、不攻击**（attacks=[] ⇒ 同上那条 passive 守栏）——它的防御不是攻击力，是「你得先把路上的器官全部同时清掉」。**独占 environmentalPressure**（帘幕内的水是它的·见文件头 ⚠⚠）：这是「顶着压力集火中枢」那一幕的全部机制来源（SPEC §7.4/§11）。**不用 phases**（SPEC §14.3③ v0 拍板）——它不逃、不换位、不回血、不变身，**这正是它与 Warren 女王的分界**（女王是被巢一节节抬向更深的生殖机器、有 relocate；帘首是中心主义，跑不了也不需要跑）。",
+      "id": "enemy.veil_helm",
+      "name": "帘首",
+      "tier": "uncanny",
+      "bands": ["band.veil"],
+      "biomes": ["midwater"],
+      "role": "boss",
+      "threatTier": "high",
+      "hp": 60,
+      "defense": 4,
+      "speed": 1,
+      "threat": 12,
+      "hostility": "passive",
+      "initialStance": "unaware",
+      "aiPattern": "observer",
+      "attacks": [],
+      "environmentalPressure": { "oxygenDrainBonus": 2 },
+      "loot": {
+        "guaranteed": [{ "itemId": "item.manganese_nodule", "qty": [8, 12], "weight": 1 }],
+        "rolls": [],
+        "rollCount": 0,
+        "victoryModifier": { "kill": 1.0 }
+      },
+      "victoryConditions": ["kill"],
+      "codex": {
+        "habitat": "干管的顶端，帘子的所有部分最后都通到这里。",
+        "behavior": "它一动不动，也从不朝你伸出任何东西。这一整片今天要做什么，是在这儿定下来的。",
+        "appearance": "一枚发白的气囊，比想象中小得多。表面下有一层看不清的、密的东西在缓慢地移动。",
+        "slainNote": "一群器官，没有一个是它自己。你割掉的那一条会长回来——离干管越近，长得越快。打捞队管它叫飞天螺蛳粉怪。第一个这么叫的人还补了一句：越往后汤越稀、粉越来越少——跟那些吆喝无限续粉的店一个路数。他没说错。那锅汤是它的体液，粉是它自己。它续得起几回，就是几回。水里你只看得见浑黄，闻不到什么。味道是上船脱装备的时候才来的，洗不掉。"
+      }
+    }
+  ],
+  "combatEncounters": [
+    {
+      "_comment": "内环节点（占位·三类功能体各一）：SPEC §7 那个把整只 boss 讲清楚的例子。**真实落点不读这条**（走 buildVeilEncounter 现构·id 里编进 nodeId 当回写凭据）——它在这里是给 combat baseline / dev 面板一个稳定的可打样本。",
+      "id": "combat.veil_inner_node",
+      "party": {
+        "members": [
+          { "defId": "enemy.veil_dactylozooid" },
+          { "defId": "enemy.veil_bract" },
+          { "defId": "enemy.veil_nectophore" }
+        ]
+      },
+      "showIntro": false,
+      "introText": "一片苍白的帘幕横在水里，被你搅起的水推得慢慢起伏。它上面的东西转过来对着你。"
+    },
+    {
+      "_comment": "终局那一格（占位·帘首 + 三芽区 + 三类功能体各一）：§6 的完整形状。**全部芽区毁掉 + 帘首死 ⇒ 全场同时永久死亡**（combat-veil.ts::maybeVeilCollapse）。同上：真实落点走现构，这条给 baseline / dev 用。",
+      "id": "combat.veil_helm_chamber",
+      "party": {
+        "members": [
+          { "defId": "enemy.veil_helm" },
+          { "defId": "enemy.veil_gonozooid" },
+          { "defId": "enemy.veil_gonozooid" },
+          { "defId": "enemy.veil_gonozooid" },
+          { "defId": "enemy.veil_dactylozooid" },
+          { "defId": "enemy.veil_bract" },
+          { "defId": "enemy.veil_nectophore" }
+        ]
+      },
+      "showIntro": true,
+      "introText": "帘子在这里收拢成一束。头顶那截干管一直通到看不见的地方，上面挂满了正在动的东西。"
+    }
+  ]
+}

@@ -18,6 +18,10 @@ import type { EnemyInstance, GameState } from '@/types';
 import type { CombatTurnResult } from './combat';
 import { appendLog } from './state';
 import { acephalumFleeBlockedReason, applyAcephalumFlee } from './acephalum-run';
+// 垂帘走同一条缝（SPEC §4.3「逃跑只能退进已清理的相邻节点」·非垂帘 run 上两者恒短路 ⇒ 逐字节不变）。
+// 两只 boss 的落点优先级刻意逐字相同（来时节点 → 离入口更近 → 随机），差别只在「什么算已清理」：
+// 菌势的退路**会长回来**，垂帘的清空集是**只增棘轮** ⇒ 同一句规则在两只身上给出相反的体感。
+import { veilFleeBlockedReason, applyVeilFlee } from './veil-run';
 
 /**
  * 屏息潜逃的「纠缠代价」体力加成（机制·playtest 报告①「对警戒鲨 0 体力直接脱逃·无风险脱战」）：
@@ -38,7 +42,7 @@ export function fleeEngagedSurcharge(enemies: readonly EnemyInstance[] | undefin
  * 其它水域恒 null ⇒ 逐字节不变。
  */
 export function fleeBlockedReason(state: GameState): string | null {
-  return acephalumFleeBlockedReason(state);
+  return acephalumFleeBlockedReason(state) ?? veilFleeBlockedReason(state);
 }
 
 /**
@@ -52,7 +56,7 @@ export function fleeBlockedReason(state: GameState): string | null {
 export function finalizeFlee(state: GameState): CombatTurnResult {
   if (state.phase.kind !== 'combat') return { state, outcome: 'flee' };
   const sourceCorpseId = state.phase.combat.sourceCorpseId;
-  let s = appendLog(applyAcephalumFlee(state), { tone: 'realistic', text: `你脱离了战斗。` });
+  let s = appendLog(applyVeilFlee(applyAcephalumFlee(state)), { tone: 'realistic', text: `你脱离了战斗。` });
   if (sourceCorpseId) {
     s = { ...s, phase: { kind: 'dive', subPhase: { kind: 'corpse', deathRecordId: sourceCorpseId } } };
   } else {

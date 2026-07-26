@@ -9,7 +9,7 @@ import type { ChartPoi, PoiModifier, PlayerProfile, SeaChart, ChartConditions, P
 import chartData from '@/data/chart_pois.json';
 import { getUpgradeDef } from './upgrades';
 import { hasSonarEquipped } from './equipment';
-import { caveDepthCurveForPlace, caveShapeBucket } from './mapgen';
+import { caveDepthCurveForPlace, caveShapeBucket, depthCurveApplies } from './mapgen';
 import { getZone } from './zones';
 import {
   distanceBetween,
@@ -664,7 +664,10 @@ export function describeModifier(mod?: PoiModifier): string[] {
  */
 export function describeCaveShape(poi: ChartPoi): string | null {
   const zone = getZone(poi.zoneId);
-  if (!zone || zone.mapShape !== 'maze') return null;
+  // ⚠ 判据走 `depthCurveApplies`（生成侧同一个·2026-07-26 抽出），**别只写 `mapShape !== 'maze'`**：
+  // 判据还有第二半「非 horizontal」——横向洞的深度锁在带里，对它报一条深度剖面话术就是海图在撒谎。
+  // 完整理由见该函数档头。（横向洞将来若要有自己的情报标签，在这里加一条**新**分流，别放松这道判据。）
+  if (!zone || !depthCurveApplies(zone)) return null;
   const k = caveDepthCurveForPlace(zone, poi.id, poi.modifier?.depthCurve);
   switch (caveShapeBucket(k)) {
     case 'shaft':

@@ -18,6 +18,7 @@ import { generateDiveMap, generatePersistentCaveMap, applyCaveOverlays, cavePort
 import { ensureQueenPlaced } from './warren-hunt';
 import { acephalumArrivalEncounter, applyAcephalumBetweenDives } from './acephalum-run';
 import { acephalumClearedFlag } from './acephalum';
+import { veilArrivalCombat } from './veil-run'; // 垂帘起手落点开战（SPEC §4.2·非垂帘 run 恒 null）
 import { startCombat } from './combat'; // 菌势起手遭遇（顶层互不调用 ⇒ 不入环·同 dive-move 的用法）
 import { getZone, getEventById } from './zones';
 import { getCave } from './caves';
@@ -268,6 +269,12 @@ export function startDive(
   const s0: GameState = { ...state, run };
   const acephalumStart = acephalumArrivalEncounter(s0, startNode);
   if (acephalumStart) return startCombat(s0, acephalumStart);
+
+  // 垂帘同款纵深防御（SPEC §4.2·理由与上一条逐字相同：起手没有「到站」，而推进门要求脚下已清空
+  // ⇒ 起手那格若还挂着活的就会变砖）。⚠ 与菌势不同，**这条在现行地图上是会真触发的**：
+  // `mapgen-veil.ts` 的入口是普通外缘节点、没有任何东西替玩家把它清干净。非垂帘 run ⇒ null ⇒ 逐字节不变。
+  const veilStart = veilArrivalCombat(s0, startNode);
+  if (veilStart) return veilStart;
 
   // 否则直接显示下一节点选择
   return enterNodeSelection(s0);

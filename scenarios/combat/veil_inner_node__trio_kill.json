@@ -1,0 +1,32 @@
+{
+  "_comment": "垂帘 §7 内环节点的三只功能体（捕食体 / 护卫体 / 泳钟体）——这只 boss 的战斗底盘 baseline。**它刻意不带 `CombatState.veil`**（scenario 直呼 startCombat ⇒ 无复活队列）：本条守的是**数据层**（三个 def 的 HP / 防御 / 攻击表 / 掉落在现行结算下的真实读数），复活与回合末顺序由 scripts/playthrough-veil-combat.ts 守。**顺带是零影响红线的活证据**（SPEC §13.2）：垂帘的敌人在没有 `veil` 字段时与任何普通遭遇走同一条路径，一次多余的骰子都不掷。⚠ 护卫体 defense=5 是本条最值得盯的一格——伤害＝max(0,攻−防) 且下限 0（CHANGELOG #290），它是「削而不杀」那个技术的教具；哪天防御被改成别的算法，这条的 turnsElapsed 会先动。seed 1。",
+  "combatId": "combat.veil_inner_node",
+  "seed": 1,
+  "bonuses": { "staminaMaxBonus": 300, "oxygenMaxBonus": 100 },
+  "equipment": {
+    "ranged": { "itemId": "item.weapon.harpoon_rifle", "slot": "ranged", "level": 1 }
+  },
+  "inventory": [
+    { "itemId": "item.ammo.harpoon", "qty": 12 }
+  ],
+  "actions": [
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 }
+  ],
+  "expect": {
+    "outcome": "victory",
+    "turnsElapsed": 3,
+    "survived": true,
+    "enemiesAlive": 0,
+    "finalHp": 95,
+    "finalOxygen": 154,
+    "lootGained": {},
+    "notes": "三只功能体三回合全清（鱼叉 18–26 对 hp 14/18/10 ⇒ 一发一只·护卫体 defense=5 吃掉一截）。finalHp=95 ＝**它真的还了手**——这是垂帘与菌势在体感上的第二层区分（菌势一次也不还手＝纯支出；SPEC §11）；数字小是因为这套占位配装对内环节点严重超模，不是因为它不打人。真正的压力在终局那一格（见 veil_helm_chamber__passive_helm_and_pressure：finalHp=25）。数值待作者统一调（defer-number-tuning）。**`lootGained` 为空是设计不是漏配**（作者 2026-07-26 拍）：器官一件料都不给，全部收在帘首头上——它们不是动物、是器官（SPEC §2），而且器官掉料会给「削而不杀 → 反复收割」加一条与 §7 那个动词方向相反的诱因。这条空断言就是那条规则的看门人。"
+  }
+}

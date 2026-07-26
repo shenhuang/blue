@@ -10,6 +10,10 @@
 //   - 'acephalum'（菌势 boss·SPEC 深海回响_菌势boss_SPEC §7.1）：割点洞——借同一套撒点脊柱产坐标，
 //     再按「生成树 + 只删非树跨界弦」切出多个瓶颈（割点），支线整片挂在少数瓶颈后面。入口唯一。
 //     → mapgen-acephalum.ts
+//   - 'veil'（垂帘 boss·SPEC 深海回响_垂帘boss_SPEC §8.1）：水柱中的**水平帘幕**——内部调 maze 生成器走
+//     horizontal 口径（深度近似恒定、节点沿水平轴铺开、危险轴＝「进来太远」），再做帘首放置后处理：
+//     取最里面那格钉成 `v.helm`、硬保证它到入口 ≥3 跳（＝复活时距表长度）。入口唯一且是唯一上浮口。
+//     → mapgen-veil.ts
 // 另有持久多口洞专用入口 generatePersistentCaveMap（→ mapgen-cave.ts·仅 caveEntry 下潜走）。
 //
 // 不论哪种拓扑：depthOffset（海图 POI 修正）都先平移 depthRange 再生成；corpse pass 仍按
@@ -23,13 +27,16 @@ import { generateLayeredMap } from './mapgen-layered';
 import { generateMazeMap } from './mapgen-maze';
 import { generateWarrenMap } from './mapgen-warren';
 import { generateAcephalumMap } from './mapgen-acephalum';
+import { generateVeilMap } from './mapgen-veil';
 
 export {
   caveSeededRng,
   caveHash,
   caveDepthCurveForPlace,
   caveShapeBucket,
+  depthCurveApplies,
   resolveLayoutStyle,
+  resolveScatterDomain,
 } from './mapgen-shared';
 export type { CaveShapeBucket } from './mapgen-shared';
 export {
@@ -97,13 +104,25 @@ export function generateDiveMap(opts: GenOpts): DiveMap {
       ? generateWarrenMap(genOpts, baseD0, baseD1)
       : zone.mapShape === 'acephalum'
         ? generateAcephalumMap(genOpts, baseD0, baseD1)
-        : zone.mapShape === 'maze'
-          ? generateMazeMap(genOpts, baseD0, baseD1)
-          : generateLayeredMap(genOpts, baseD0, baseD1);
-  // 渲染自描述盖章（纯渲染·不入存档·不影响拓扑/rng）：让 deriveMapLayout 与所有消费者无需拿 zone 即知形状。
+        : zone.mapShape === 'veil'
+          ? generateVeilMap(genOpts, baseD0, baseD1)
+          : zone.mapShape === 'maze'
+            ? generateMazeMap(genOpts, baseD0, baseD1)
+            : generateLayeredMap(genOpts, baseD0, baseD1);
+  // 渲染自描述盖章（**纯渲染**·不入存档·不影响拓扑/深度/节点数/rng——2026-07-26 两轴分家后这句才真·
+  // 生成轴是 `ZoneDef.scatterDomain`/`resolveScatterDomain`）：让 deriveMapLayout 与所有消费者无需拿 zone 即知形状。
   // 层状开阔水域天然走 vertical（resolveLayoutStyle 兜底）；只有声明了 layoutStyle/orientation 的 zone 变形。
+  // 本行**在生成之后**执行也无所谓——图已经出完了，盖的只是「怎么画」。
   map.layoutStyle = resolveLayoutStyle(zone);
   map.orientation = zone.orientation;
+  // veil 例外：横向口径的**单一真相在 mapgen-veil.ts 内部**（它把 orientation + scatterDomain 都钉成
+  // horizontal 后才交给 maze 生成器·不看 zone 填了什么）⇒ 渲染自描述必须跟着钉，否则落点车道漏填
+  // `orientation` 时会长出「拓扑横向、渲染竖向」两套口径，且**不报错、图照出、门照绿**。zone 显式声明的
+  // layoutStyle 仍优先（作者要给帘幕换个渲染风格时不必绕过这里·换了也不会动图）。
+  if (zone.mapShape === 'veil') {
+    map.orientation = 'horizontal';
+    map.layoutStyle = zone.layoutStyle ?? 'horizontal';
+  }
   // 不可信声呐失真 pass（曾给深 band 内部节点挂 spoof/evade 表象）：**感知重做已删**（声呐诚实·SPEC §2.2/§3）。
   // 固定资源耗尽（POI 固定资源耗尽·2026-06-25）：把已采尽的资源点抹平成空节点（确定性·零 rng·gated·post-pass）。
   // 两集都空（缺省）→ no-op、逐字节复现旧图（不破现有 mapgen 场景快照）。

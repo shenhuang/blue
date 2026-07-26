@@ -812,6 +812,10 @@ L(
   // §5 那条门加在 `isCombatAscentBlocked` 上，它是 CombatView 那颗「弃战上浮」的唯一判据。
   // 若它在别处也开始返 true，全游戏的战斗脱离出口就被悄悄关掉了 —— 这一节把「非菌势 run 上与旧判据
   // 逐字节等价」钉死（含一个**真的会出按钮**的正例，避免「全 true 也能全绿」的空对照）。
+  // ⚠ 本节曾在 2026-07-26 因垂帘短暂变红（那只当时照抄了一条同款「脚下没清干净 ⇒ 上不去」的门）。
+  // **修的是垂帘、不是这条断言**：垂帘落在开阔水，§8.2 要的是位置语义（`isZoneAscentBlocked` 已经在做），
+  // 照抄洞穴语义会让它的第一场遭遇零出口。⇒ 这里**照旧只排除菌势自己**，别为了让新 boss 过关而把
+  // 断言改松成白名单——它是「谁往 `isCombatAscentBlocked` 上加东西，谁就要先证明那不是洞穴语义」的看门人。
   const anchors = listChartAnchors().filter((p) => p.zoneId !== ZONE_ID);
   assert(anchors.length > 0, '7: 应有别的 anchor 可作对照');
   let sawAvailable = false;

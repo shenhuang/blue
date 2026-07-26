@@ -96,6 +96,16 @@ export interface CodexEntry {
   appearance?: string;
   /** 初见提示（可选）。 */
   firstSeenHint?: string;
+  /**
+   * **首杀后才解锁**的那一段（垂帘 SPEC §10·先例＝蓝图里「暖涌」的周期提示词条）。
+   * 门＝`profile.flags` 的 `enemy_slain:<id>`（`enemyLibrary.ts::hasSlainEnemy`·`finalizeVictory` 唯一写者），
+   * 而其余 codex 字段只要 `enemy_seen:<id>` 就露 ⇒ **两级揭示**。
+   *
+   * 用途不是「多写一段风味」，是**把一条对玩家不明牌的规则放在赢了之后才交底**——
+   * 「你已经赢了，现在才知道自己当时在读什么」。所以这里适合写**机制性**的话（垂帘：越靠近中枢长得越快），
+   * 而不是又一段景物描写。缺省 ⇒ 图鉴不渲染这一栏（既有敌人逐字节不变）。
+   */
+  slainNote?: string;
 }
 
 /** 遭遇里"取一只合适的已有敌人"的描述符（敌人库 SPEC §4·由 pickEnemy 解析·route B 加法接入）。 */
@@ -187,6 +197,42 @@ export interface EnemyDef {
   aiPattern: AiPattern;
 
   /**
+   * **低血自撤退**（AI 行为轴·2026-07-26 从 `victoryConditions` 拆出来的显式字段）：这只在自己的敌人
+   * 回合、HP ≤ 30%、且非 `enraged` 时，有 50% 概率转身游走——`stance:'fleeing'` → 下一次它的回合
+   * `hp=0` 离场并记进 `CombatState.fledInstanceIds`（**没被打死·不掉料**·#244）。
+   * 单一读者＝ `engine/combat.ts::runEnemyTurn` 的撤退分支（镜像描述在 `engine/combatScenario.ts::describeEnemy`）。
+   * 缺省 / `false` ⇒ 死战到底（**绝大多数敌人**·零成本跳过·守既有 53 条 combat baseline 与 #99）。
+   *
+   * ⚠ **与 `victoryConditions` 正交·别再把两者混着读**：
+   * - `victoryConditions`（「结算」段·与 `loot.victoryModifier` 并列）答的是**玩家能用哪些路径赢下这只**
+   *   （kill / flee / scare / tame / commune）＝**玩家侧的内容决定**；
+   * - 本字段答的是**这只自己会不会走**＝**敌人侧的 AI 行为**。
+   *   一只可以被「吓退」的怪完全可以死战到底；一只不给任何非击杀取胜路径的怪也完全可以自己溜走。
+   *
+   * **为什么 2026-07-26 分家**：在此之前撤退分支的判据是
+   * `hostility∈{territorial,passive} && victoryConditions.includes('flee')`——那条 `victoryConditions`
+   * 是个**碰巧成立的代理**。当时全库真正「territorial ＋ 有攻击表」的 7 只野生动物**恰好全都**写了
+   * `['kill','flee',…]`（作者本来就想让它们跑），`passive` 那批攻击表为空、在上一条 `continue` 就被跳掉，
+   * 于是代理与真值处处重合、看不出问题。**唯二的例外靠「没写 'flee'」挡着**：
+   * `enemy.veil_bract`（垂帘护卫体）与 `enemy.cocooned_resident`（成体态）——它们不临阵脱逃**只是因为
+   * 那个字段名义上说的是别的事**。
+   *
+   * **掰开的后果（垂帘·具体失败模式）**：给护卫体加一条 `'scare'`/`'flee'` 取胜路径是个纯玩家侧决定
+   * （「它挡在前面几乎不输出，应该可以被吓退」），作者不会想到那**同时**打开了敌人自撤退。而垂帘 SPEC §7
+   * 的正解**就是**把全部功能体按在 ≤30% HP 上等一个窗口一起收割——那正是撤退分支的触发条件。护卫体每回合
+   * 50% 自己 `hp=0` 离场，而 `combat-veil.ts::maybeVeilRevivalTurnEnd` 第 1 步判的是「存活敌人 == 0」
+   * （**逃走的算死**）⇒ 这一格被**静默判 cleared**、`applyVeilVictory` 落进 `run.veilCleared`。
+   * 全程不报错、门也不会红。所以这根轴必须自己有名字。
+   *
+   * **机制守卫**（散文会随 session 丢失·检查不会）：
+   * - `scripts/check-enemy-refs.mjs` 门 (i)：类型必须是布尔；标了 `true` 却**永远走不到**撤退分支
+   *   （恒空攻击表的 passive 存在体 / 恒 armed 的自爆体）＝死声明 → 红；**与 `role:'boss'` 同场**的成员
+   *   一律不许 `true`（逃走算死 ⇒ 一场 boss 战会被组件「走光」静默判成通关）。
+   * - `scripts/playthrough-veil-run.ts` §G：垂帘全部单位（尤其护卫体）不得走进撤退分支——静态 + 实跑双查。
+   */
+  retreatsAtLowHp?: boolean;
+
+  /**
    * 嗅觉系敌种（负伤 SPEC §6.1 scent 第三感官·鲨/梭鱼类天然候选 true·管水母类 false/缺省）。
    * 玩家流血·重（modifiers.scentTrail）时对它光声纪律全部失效：迷彩/关灯/闭声呐照常只管 light/sound，
    * scent 通道直接判「已锁定」（stalker.ts 旁路·sensesBy 矩阵不重写）；战斗里 unaware 直接 alerted。
@@ -209,6 +255,12 @@ export interface EnemyDef {
 
   // —— 结算 ——
   loot: LootTable;
+  /**
+   * **玩家能用哪些路径赢下这只**（kill / flee / scare / tame / commune）＝纯结算轴，配套
+   * `loot.victoryModifier` 给各路径奖励系数（flee/scare 恒 0·#244·门 (e) 守）。
+   * ⚠ **它不管敌人的 AI**——「这只低血时会不会自己转身游走」在 `retreatsAtLowHp`（行为段·2026-07-26
+   * 从这里拆走·档头写了来龙去脉）。改这个数组不会再动敌人行为，反之亦然。
+   */
   victoryConditions: VictoryPath[];
   loreEntry?: string;
 

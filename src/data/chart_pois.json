@@ -43,6 +43,20 @@
         "persistent": true,
         "requiresFlags": ["flag.acephalum_discovered"],
         "seaEntry": { "seaId": "sea.acephalum" }
+      },
+      {
+        "_doc": "anchor（苍白垂帘 / the Pallid Veil·Ch1 第四个 boss·科技派·中心主义·2026-07-26 Cowork·SPEC docs/spec/深海回响_垂帘boss_SPEC.md §8·车道⑤）。**落点＝中层区**（作者 2026-07-25 拍·四 boss 落点表单一真相＝docs/spec/深海回响_Ch1四boss名册.md §5）：owner=lighthouse.ch1_midwater_outpost（caps [50,100,300,600]·_ch1MaxTier=2），入口深度 **95m ⇒ depthTierForDepth 落 tier 1** ⇒ 门＝**建成中层浮标 ＋ 低频声呐 Lv.1**。**四只里唯一 owner 天然没有歧义的一条**（它本来就住中层水柱），故不进 check-depth-tiers.mjs 的 ACKNOWLEDGED_OWNER_GAPS 白名单。⚠ **这条与前三条 boss anchor 的关键差别：没有 `requiresFlags`**——作者 2026-07-26 拍「正常游玩可达」。前三条各挂一个**无人置位**的发现 flag（纯占位、正常游玩不出现），本条刻意不挂：拦它的就是名册 §5 表里那两道真实的门（owner 灯塔在 profile.lighthouses 里 POI 才出现·chart.ts::isLit；再叠深度档 tier 1）。**别看见「没有发现 flag」就补一道回去**（名册 §5「四条别再长回来」第 1 条的同款读法）。**`modifier.depthRange` 必须与 zone.veil_curtain 的 depthRange 同步**——判定读 `modifier.depthRange[0] ?? zone.depthRange[0]`，改一处漏一处就是两套档。**不带 story 块**（quirk #258：带 story ＝ check-mainline-reachable 认的主线 beat，要求 beatFlag/marksPois/chainTail 整套契约，#300 空主线框架下必红——同 scarlet / acephalum 的路线 P）。⚠ **必须绑 `seaEntry`、不能用 `caveEntry`**（quirk #279）：caveEntry 走 generatePersistentCaveMap，那条**从头到尾不读 `mapShape`** ⇒ 新的 'veil' 生成器一次都不会被调用，**而且不报错、地图照出、regress 照绿**——菌势正因此被迫用 sea.acephalum。⚠ **但垂帘的场态并不住持久图**（SPEC §12.4：清空进度只到本次上浮为止 ⇒ run 级 `run.veilCleared`）——seaEntry 在这里是为了**走对生成器**，不是为了挂持久态；别照菌势的档头推断这只也需要 PersistentDiveMap。mapX/mapY 是**相对 owner 的偏移**：(+0.12,-0.09) ⇒ 绝对 (0.686,0.423)，距中层浮标 0.150 < 中层区 radius 0.275（POI 须落在 owner 区圈内才被揭示）。distance 占位（defer-number-tuning）。POI 名「无底蓝水」＝名册 §4 的第二层（外头看得见的朴素地貌名·不带色·「垂帘」是潜下去才成立的名字·同「巢窟→玄青深宫」「黄壁洞口→明黄岩窟」那一手）——**待作者拍**。",
+        "id": "poi.anchor.veil",
+        "zoneId": "zone.veil_curtain",
+        "name": "无底蓝水",
+        "blurb": "海图上这一格什么都没有：没有礁、没有沉船、没有等深线。只有前一任测绘员在边上补了一句——这儿的声呐回得很慢。",
+        "distance": 7,
+        "owner": "lighthouse.ch1_midwater_outpost",
+        "mapX": 0.12,
+        "mapY": -0.09,
+        "persistent": true,
+        "modifier": { "depthRange": [95, 115] },
+        "seaEntry": { "seaId": "sea.veil" }
       }
     ],
     "roamingTemplates": []

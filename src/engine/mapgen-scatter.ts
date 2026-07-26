@@ -29,7 +29,10 @@
 // 单调（frac_u^k 逐层单调·聚合档差由「域按容量推宽」腾出的横向空间保住）·②极端 k 不破迷路·③缺省=k1。
 // horizontal 深度锁带传 k=1（忽略洞型谱）。决策见 SPEC §3③ / §2① 注。
 //
-// 全流程只用传入 `rng`（禁 Math.random/Date·守 #98 同地同图）；迭代顺序显式确定。本文件自足·不依赖 mapgen-shared。
+// 全流程只用传入 `rng`（禁 Math.random/Date·守 #98 同地同图）；迭代顺序显式确定。
+// 本文件自足·不依赖 mapgen-shared（唯一 import 是一个 type-only 的域 kind·编译期擦除）。
+
+import type { ScatterDomain } from '@/types';
 
 // ============================================================
 // 常量（**全部占位待调**·[[defer-number-tuning]]·作者末期统调）
@@ -88,7 +91,10 @@ const NODE_BUDGET_SCALE = 1.5;
 // 类型
 // ============================================================
 
-export type ScatterDomain = 'vertical' | 'horizontal' | 'serpentine';
+// 撒点域 kind 的**类型定义在 `types/dive.ts`**（`ZoneDef.scatterDomain` 要引用它、而 types ↛ engine·
+// 2026-07-26 渲染/生成两轴分家）；这里 re-export 只为让既有 import 面（`from './mapgen-scatter'`）不变
+// ——**别在这儿另写一份 union**，那就是第二个真相。
+export type { ScatterDomain };
 
 /**
  * 撒点域**横纵比地板**（per-kind·数据驱动·2026-07-21 修「一条线走到底」）——域宽 ≥ 深度跨度 × 本表比例。

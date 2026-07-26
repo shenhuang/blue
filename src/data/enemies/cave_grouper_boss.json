@@ -21,6 +21,7 @@
       "hostility": "territorial",
       "initialStance": "alerted",
       "aiPattern": "aggressor",
+      "retreatsAtLowHp": true,
       "attacks": [
         {
           "id": "cave_grouper_boss.charge",

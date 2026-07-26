@@ -11,6 +11,7 @@ import {
   clamp,
   caveDepthCurveForPlace,
   resolveLayoutStyle,
+  resolveScatterDomain,
   maybeMultiFeatureRoom,
   roomPreview,
   placeCorpses,
@@ -84,7 +85,10 @@ export function generatePersistentCaveMap(opts: GenOpts, params: CaveGenParams):
   //   索引分配：0=核心(d1·唯一最深)；1..nE=入口；nE+1..nE+nX=出口；其余=内部。
   const depth = new Array<number>(N).fill(d0);
   depth[0] = d1;
-  const flat = resolveLayoutStyle(zone) === 'horizontal';
+  // 生成轴（**不是**渲染的 layoutStyle·2026-07-26 两轴分家·见 types/dive.ts::LayoutStyle 档头 ⚠）：
+  // 深度模型选哪套是图本身的事，读 `resolveScatterDomain`（本文件下方 `layoutStyle: resolveLayoutStyle(zone)`
+  // 那一处才是渲染轴——它只影响怎么画，不影响这里的 depth/连边）。
+  const flat = resolveScatterDomain(zone) === 'horizontal';
   if (flat) {
     // 横向洞：深度在 [d0,d1] 带内**随机散布**（与 generateMazeMap 的 isHorizontal 同算法·作者验好看·图 51–54）。
     // **不强制核心独占 d1**——那会把一个节点吊到底、拖出一条斜下去的长隧道（作者「奇怪的斜向」·图 82）。
