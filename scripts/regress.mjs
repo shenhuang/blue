@@ -155,6 +155,10 @@ tasks.push({ name: 'check-harness-resolveoption', cmd: ['node', join('scripts', 
 // 敌人库四条门（纯 node·registry 不过期 + 引用完整 + 无孤儿 + 有 baseline，见 scripts/check-enemy-refs.mjs）
 tasks.push({ name: 'check-enemy-refs', cmd: ['node', join('scripts', 'check-enemy-refs.mjs')] });
 
+// 图鉴「整体条目」四条门（纯 node·id ⊆ BOSS_IDS + 成员 defId 在册 + 文案无空栏 + capstone 在册
+// ·2026-07-26 boss 击败收口·见 scripts/check-boss-codex.mjs）
+tasks.push({ name: 'check-boss-codex', cmd: ['node', join('scripts', 'check-boss-codex.mjs')] });
+
 // 灯塔深度上限门（纯 node·caps 严格单调 / lighthouseId 在册 / 派生 id 不撞 / _ch1MaxTier 注解不腐烂
 // + POI owner 归属软警告·2026-07-25 深度门重做·取代随深度柱一起删掉的旧 check-dive-refs·见 scripts/check-depth-tiers.mjs）
 tasks.push({ name: 'check-depth-tiers', cmd: ['node', join('scripts', 'check-depth-tiers.mjs')] });

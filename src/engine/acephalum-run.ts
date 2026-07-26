@@ -26,6 +26,7 @@
 
 import type { CombatEncounterDef, DiveNode, GameState, PersistentDiveMap, RunState } from '@/types';
 import { getZone } from './zones';
+import { markBossDefeated } from './bossDefeat';
 import { countInInventory } from './state';
 import { evalCondition } from './events';
 import {
@@ -263,7 +264,16 @@ export function acephalumEndingTrigger(state: GameState, via: 'combat' | 'node')
   const field = readAcephalumField(ctx.pmap);
   if (!isFieldFullyContained(ctx.pmap.map, field.infestation, field.clean)) return state;
 
-  const profile = { ...state.profile, flags: new Set([...state.profile.flags, clearedFlag]) };
+  // 两条 flag **并存不替换**（CHANGELOG #340）：
+  //  · `clearedFlag`＝`flag.acephalum_cleared.<diveMapId>`——**这张图**打通了（按图分·dive-start.ts
+  //    据它决定重进这张图时的开局态·它有自己的活，别拿 boss_defeated 顶掉）。
+  //  · `boss_defeated:acephalum`——**这只 boss** 打过了（跨图·跨 run·图鉴/月相窗/章节推进的问法）。
+  // 明黄这一支正是 bossDefeat.ts 存在的理由：它没有可杀的东西 ⇒ 证据只能是"装置钉满全图那一刻"，
+  // 也就是此处；`BOSS_CAPSTONE_DEF_ID.acephalum` 因此恒为 null，不走战斗识别那条。
+  const profile = markBossDefeated(
+    { ...state.profile, flags: new Set([...state.profile.flags, clearedFlag]) },
+    'acephalum',
+  );
   if (via === 'combat') {
     if (state.phase.kind !== 'combat') return state;
     return {

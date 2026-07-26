@@ -10,6 +10,7 @@
 
 import type { EnemyDef, EnemyRole, ThreatTier, EnemyPartyMemberDef } from '@/types';
 import { ENEMY_FILE_MODULES } from '@/data/enemies/registry.generated';
+import { markBossesDefeatedFromVictory } from './bossDefeat';
 
 const DEFS: EnemyDef[] = [];
 const DEF_BY_ID = new Map<string, EnemyDef>();
@@ -145,6 +146,24 @@ export function markEnemiesSlain<P extends { flags: ReadonlySet<string> }>(
     }
   }
   return added ? { ...profile, flags: next } : profile;
+}
+
+/**
+ * 胜利结算的两条 profile 记账，收口成一次调用（`combat.ts::finalizeVictory` 的一行·外移是为了
+ * 守 file-budget——combat.ts 已顶在预算线上，照 combat-warren.ts / combat-mechanics.ts 的先例外移）：
+ *   ① **首杀解锁** `enemy_slain:<defId>`（垂帘 SPEC §10「规则不明牌·首杀后进图鉴」）
+ *   ② **boss 被击败** `boss_defeated:<BossId>`（engine/bossDefeat.ts·跨 run 跨图的单一真相）
+ * 两条都只认**真被打死**的（自行离场者按 #244 由调用点先摘掉）。
+ *
+ * ⚠ 挨在一起**不代表二者同义**：`boss_defeated:` **不是** `enemy_slain:` 的别名——明黄胥吏没有
+ * 可杀的东西，它的证据在 `acephalum-run.ts::acephalumEndingTrigger`，根本不经过这里。识别规则
+ * （哪只 defId 死了算哪只 boss 被击败、以及明黄那条恒为 null）**全部住 bossDefeat.ts**，本函数只是调用点。
+ */
+export function markVictoryRecords<P extends { flags: ReadonlySet<string> }>(
+  profile: P,
+  trulyDead: ReadonlyArray<{ defId: string; hp: number }>,
+): P {
+  return markBossesDefeatedFromVictory(markEnemiesSlain(profile, trulyDead), trulyDead);
 }
 
 /** 校验一个 party 成员可解析（**不掷 RNG**·供回归/校验用）：defId 已注册，或 enemyRef 至少匹配一只。 */

@@ -31,7 +31,7 @@ import {
 import { executeDeath } from './death';
 import { settleStatusesAtTurnStart, isStatusImmune } from './status';
 import { getItemDef } from './items';
-import { resolveEncounterMember, enemySeenFlag, markEnemiesSlain } from './enemyLibrary';
+import { resolveEncounterMember, enemySeenFlag, markVictoryRecords } from './enemyLibrary';
 // 敌人词条系统试点（2026-07-12·#298 拆分守 file-budget）：元数据在 src/data/affixes.json，效果常量 +
 // hasAffix 判定 + 纯函数（rollAffixes/resolveDodge）在 affixes.ts；状态可变钩子（berserk/regen/venom）
 // 外移进 combat-affixes.ts（见下方 import）；hardshell 防御力乘数因贴 applyAttack 伤害管线仍留在本文件内联。
@@ -1098,8 +1098,8 @@ function finalizeVictory(state: GameState): CombatTurnResult {
     }
   }
   s = enqueuePickup(s, looted, '战利品');
-  // 首杀解锁（垂帘 SPEC §10「规则不明牌·首杀后进图鉴」）：只记**真被打死**的（自行离场者按 #244 同口径排除）。
-  s = { ...s, profile: markEnemiesSlain(s.profile, combat.enemies.filter((e) => !fled.has(e.instanceId))) };
+  // 胜利记账两条（首杀解锁 + boss「被击败」·外移守 file-budget·见 enemyLibrary.ts::markVictoryRecords）：都只记**真被打死**的（自行离场者按 #244 同口径排除）。
+  s = { ...s, profile: markVictoryRecords(s.profile, combat.enemies.filter((e) => !fled.has(e.instanceId))) };
 
   s = appendLog(s, { tone: 'realistic', text: `战斗结束。` });
 

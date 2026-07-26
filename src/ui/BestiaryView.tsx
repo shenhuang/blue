@@ -6,13 +6,21 @@
 //   - 只渲染 codex 氛围文本 + 软标签（威胁档 / 生态位 / 出没 band·biome），**不露 hp/伤害等原始数值**
 //     （图鉴是氛围志、不是攻略表）。
 //
+// **两级结构（作者 2026-07-26 拍·CHANGELOG #340）**：四只 boss 的俗名是「整只东西」的名
+// （整窝 / 那一只 / 整群 / 整只动物·名册 §2），是单位之上的一层 ⇒ 加「整体条目」层。
+//   - 解锁＝ `hasDefeatedBoss`（**不是** enemy_slain：明黄胥吏没有可杀的东西·见 engine/bossDefeat.ts）。
+//   - **解锁后成员卡片收进整体条目底下**；未解锁则整体条目**连存在都不提示**、成员照常各自平铺
+//     （玩家早就见过巢役了，不该因为没打赢就消失）——两级揭示口径同 codex.slainNote。
+//
 // 边界：依赖单向 ui→engine（check-boundaries 规则一·读 listAllEnemyDefs / enemyThreatTier /
-// hasSeenEnemy / getZone）；不构造 phase（规则二）；滚动交给 PanelShell 的 .panel-shell-body
-// （规则三·quirk #112）——本组件零自建滚动容器。入口在 PortLayout 右栏（PortServiceMode 'bestiary'）。
+// hasSeenEnemy / getZone / unlockedBossCodexEntries）；不构造 phase（规则二）；滚动交给 PanelShell
+// 的 .panel-shell-body（规则三·quirk #112）——本组件零自建滚动容器。入口在 PortLayout 右栏
+// （PortServiceMode 'bestiary'）。
 
 import type { GameState, EnemyDef, EnemyRole, ThreatTier } from '@/types';
 import { listAllEnemyDefs } from '@/engine/combat';
 import { enemyThreatTier, hasSeenEnemy, hasSlainEnemy } from '@/engine/enemyLibrary';
+import { unlockedBossCodexEntries, absorbedMemberIds, type BossCodexEntry } from '@/engine/bossCodex';
 import { getZone } from '@/engine/zones';
 import { PanelShell } from './PanelShell';
 
@@ -66,12 +74,15 @@ export function BestiaryView({ state, onClose }: Props) {
       return byBand !== 0 ? byBand : a.name.localeCompare(b.name);
     });
 
+  // 已击败的 boss ⇒ 整体条目现身，并把它的成员从平铺列表里收编（未击败的 boss 一格不动）。
+  const entries = unlockedBossCodexEntries(flags);
+  const absorbed = absorbedMemberIds(flags);
+  const byId = new Map(seen.map((d) => [d.id, d]));
+  const loose = seen.filter((d) => !absorbed.has(d.id));
+
+  // 「已记录 N 种」仍数**单位**（整体条目不是一种生物·数它会把计数口径搅浑）。
   return (
-    <PanelShell
-      title="潜水志 · 图鉴"
-      sub={<>已记录 {seen.length} 种</>}
-      onClose={onClose}
-    >
+    <PanelShell title="潜水志 · 图鉴" sub={<>已记录 {seen.length} 种</>} onClose={onClose}>
       {seen.length === 0 ? (
         <p style={{ color: 'var(--text-muted)', lineHeight: 1.8 }}>
           还没有什么值得记下的东西。
@@ -80,12 +91,72 @@ export function BestiaryView({ state, onClose }: Props) {
         </p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {seen.map((d) => (
+          {entries.map((e) => (
+            <BossCodexCard
+              key={e.id}
+              entry={e}
+              members={e.memberIds.map((m) => byId.get(m)).filter((d): d is EnemyDef => !!d)}
+              flags={flags}
+            />
+          ))}
+          {loose.map((d) => (
             <EnemyCard key={d.id} def={d} slain={hasSlainEnemy(flags, d.id)} />
           ))}
         </div>
       )}
     </PanelShell>
+  );
+}
+
+/**
+ * 整体条目卡片（「整只东西」那一层）——只在**已击败**时渲染（调用点已过滤·此处不再判门）。
+ * 成员＝已见过的那些（没见过的不在 members 里 ⇒ 收编不会把没见过的东西露出来）。
+ */
+function BossCodexCard({
+  entry,
+  members,
+  flags,
+}: {
+  entry: BossCodexEntry;
+  members: EnemyDef[];
+  flags: ReadonlySet<string>;
+}) {
+  return (
+    <article
+      style={{
+        background: 'var(--bg-elev)',
+        border: '1px solid var(--border)',
+        borderLeft: '3px solid var(--accent)',
+        borderRadius: 6,
+        padding: '12px 14px',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 }}>
+        <h3 style={{ margin: 0, fontSize: 17, color: 'var(--text)' }}>{entry.name}</h3>
+        <span style={{ fontSize: 12, color: 'var(--text-faint)', fontStyle: 'italic' }}>
+          {entry.nameEn}
+        </span>
+      </div>
+
+      <div style={{ margin: '10px 0 0' }}>
+        <CodexLine label="总述" text={entry.overview} />
+        {/* 手记与总述同刻解锁（整条目的门就是"打赢了"）——分两栏是让后一句有独立的重量，不是再加一道锁。 */}
+        <CodexLine label="手记" text={entry.defeatedNote} />
+      </div>
+
+      {members.length > 0 && (
+        <div style={{ marginTop: 12, paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+          <p style={{ margin: '0 0 10px', fontSize: 12, color: 'var(--text-faint)' }}>
+            成员 · {members.length} 种
+          </p>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {members.map((d) => (
+              <EnemyCard key={d.id} def={d} slain={hasSlainEnemy(flags, d.id)} />
+            ))}
+          </div>
+        </div>
+      )}
+    </article>
   );
 }
 
