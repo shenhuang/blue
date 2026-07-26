@@ -975,7 +975,7 @@ assert(isAscentBlocked(AFTER_ENTRANCE.run!) === false, 'C0: 入口是唯一 asce
     'F1 ★ 两根轴在这条 zone 上必须给出不同答案（这正是它们 2026-07-26 分家的原因·`zones.ts::zoneIsOpenWater` 档头）',
   );
   // 对照：洞那侧不许被顺手翻成开阔水（否则 F1 可以靠「把所有 zone 都判成开阔水」蒙混过关）。
-  assert(zoneIsOpenWater('zone.acephalum') === false, 'F1 非空对照：明黄岩窟仍是岩里（烤成洞）');
+  assert(zoneIsOpenWater('zone.acephalum') === false, 'F1 非空对照：穿岩洞系仍是岩里（烤成洞）');
 
   // 无底：中层没有海床档 tag ⇒ 一个贴底节点都没有 ⇒ 渲染层 `floored=false` ⇒ 整窗全水、不铺 floor。
   // （`seabedNodeIds` 是 engine 侧单一真相，与 `openWaterRender` 的 floor 锚点、事件的 `atSeabed` 同源。）

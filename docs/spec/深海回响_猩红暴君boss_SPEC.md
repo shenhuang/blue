@@ -33,7 +33,7 @@
 
 - **区域**：`ChartRegionId:'reef'` 珊瑚区 · owner `lighthouse.home`（caps `[25]`）· **入口深度 20m**（`zone.scarlet_tyrant_grounds` `depthRange:[20,50]`）⇒ 深度档 t0。
 - **⚠ 这只 boss 一道门都没有**：家灯塔按定案不做深度升级（珊瑚区无声呐轨 ⇒ 深度恒放行），而 home 又是出厂就有的灯塔（owner 门也不成立）。唯一的拦法是 `requiresFlags: flag.scarlet_tyrant_discovered`。作者已定：**开局就能去，未来用月相窗控制它什么时候出现**（[[lunar-tide-system]]·未实装）。**别看见「没有门」就补一道回去。**
-- **`zoneTag:'atoll'`（2026-07-25 改·原为 `'rock'`）**：珊瑚区里的礁滩＝礁石打底 + 珊瑚密布，与「猩红礁滩」的名和 20–50m 的深度都对得上。`atoll` **同样在** `engine/seabed.ts::isFlooredOpenWaterTag` 集合里 ⇒ 有海床档、`atSeabed` Condition 与贴底专属内容照常（开阔水域 SPEC §4a）。⚠ 代价：`'rock'` 档带 mine-gated 矿物掉落，换档后本 zone 不再产那批矿——作者 2026-07-25 明确接受（「未来矿物系统我会重写」）。
+- **`zoneTag:'atoll'`（2026-07-25 改·原为 `'rock'`）**：珊瑚区里的礁滩＝礁石打底 + 珊瑚密布，与「**七彩礁滩 / 散礁海域**」（2026-07-26 地名整批重取·原「礁隙深处 / 猩红礁滩」·名册 §1.1）的名和 20–50m 的深度都对得上。`atoll` **同样在** `engine/seabed.ts::isFlooredOpenWaterTag` 集合里 ⇒ 有海床档、`atSeabed` Condition 与贴底专属内容照常（开阔水域 SPEC §4a）。⚠ 代价：`'rock'` 档带 mine-gated 矿物掉落，换档后本 zone 不再产那批矿——作者 2026-07-25 明确接受（「未来矿物系统我会重写」）。
 - 海床之上一片可漫游的水域，逐波深入（§4）。
 - **`scarlet_kineater` 需改 band**：现挂 `band.midwater.t4`——**要从这条中层随机带里移除**，改落到本 boss 的落点（否则它会作为普通杂兵散在 midwater 随机池，与「boss 专属逐波追猎」冲突）。
 

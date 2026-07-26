@@ -70,7 +70,7 @@
     },
     {
       "id": "zone.warren",
-      "name": "玄青深宫",
+      "name": "磨光隧群",
       "description": "一处被世代啃凿、掏空、住进去的洞。隧道被磨得溜光，壁上尽是新旧卵室，越深越密。（占位·蜂群 boss The Warren·三卵室三角 mapgen）",
       "depthRange": [90, 130],
       "layerCount": 8,
@@ -88,7 +88,7 @@
     },
     {
       "id": "zone.acephalum",
-      "name": "明黄岩窟",
+      "name": "穿岩洞系",
       "description": "一条向下咬进岩体的洞。灯扫过去，壁面到处是浅黄的一层——薄，连片，从口子一直铺进看不见的里头。",
       "depthRange": [45, 145],
       "layerCount": 8,
@@ -106,7 +106,7 @@
     },
     {
       "id": "zone.scarlet_tyrant_grounds",
-      "name": "猩红礁滩",
+      "name": "散礁海域",
       "description": "疏落大礁石间的一片开阔水域——礁缝背光处，暗红的影子逐波逼近。",
       "depthRange": [20, 50],
       "layerCount": 6,
@@ -119,7 +119,7 @@
       "generation": "random",
       "mapShape": "layered",
       "canFreeAscend": true,
-      "_placeholder_doc": "占位 zone（猩红暴君 boss·Scarlet Tyrant·Ch1 第二个 boss·2026-07-17 Cowork·猩红暴君boss SPEC §1.2/§1.3/§8）：落点＝有海床的开阔水域下部（zoneTag『atoll』⇒ engine/seabed.ts::isFlooredOpenWaterTag 有海床档，供贴底专属内容 + atSeabed Condition）。**落点＝珊瑚区（作者 2026-07-25 拍·落点表见 docs/spec/深海回响_Ch1四boss名册.md §5）**：owner=lighthouse.home（caps [25]·出厂档），入口深度 20m ⇒ tier 0，而家灯塔按定案**不做深度升级** ⇒ 珊瑚区没有深度轨、owner 灯塔又是出厂就有 ⇒ **这只 boss 在深度与灯塔两维上都没有门**，唯一的拦法是发现 flag；作者已定「开局就能去，未来用月相窗控制它什么时候出现」（[[lunar-tide-system]]·未实装·别当 bug 修）。zoneTag 从 'rock' 改成 'atoll'（珊瑚区里的礁滩＝礁石打底 + 珊瑚密布·与「猩红礁滩」的名和 20–50m 的深度都对得上）——⚠ 'rock' 档带 mine-gated 矿物掉落，换档后本 zone 不再产那批矿；作者 2026-07-25 明确接受（「未来矿物系统我会重写」）。mapShape 缺省『layered』（层状 DAG·单向下潜，同 openwater_*_test 系列开阔水域档）；canFreeAscend:true 供 combat-exit-semantics 的 beginAscent 零成本任意回合上浮逃生（SPEC §7）。**为何新建、未复用 zone.openwater_rock_test**：那条明确标注『开发测试用·非正式内容』，是声呐渲染 look-dev QA 夹具（ui/dev/scenes/registry.ts 消费）——复用会把生产 boss 内容耦合到渲染测试夹具的形状/生命周期上（look-dev 迭代改它的 depthRange/layerCount 会连带牵动 boss 落点）。本 zone 是真实内容、独立生命周期。requiresFlags 挂新占位 flag.scarlet_tyrant_discovered（当前无事件设置 ⇒ 不出现·纯占位·待作者/主线接发现门，同 zone.warren 先例）。**depthRange 已不是占位**（20–50m ＝落点定案·入口深度决定档位）；layerCount 仍占位（defer-number-tuning）。波次编排（1→3→4→5→暴君·SPEC §4）由核心机制车道（combat-scarlet.ts）承载，本 zone 只供 seedKey 确定性重生 + atSeabed 终点判定落地，不预设波次必须对齐层数。"
+      "_placeholder_doc": "占位 zone（猩红暴君 boss·Scarlet Tyrant·Ch1 第二个 boss·2026-07-17 Cowork·猩红暴君boss SPEC §1.2/§1.3/§8）：落点＝有海床的开阔水域下部（zoneTag『atoll』⇒ engine/seabed.ts::isFlooredOpenWaterTag 有海床档，供贴底专属内容 + atSeabed Condition）。**落点＝珊瑚区（作者 2026-07-25 拍·落点表见 docs/spec/深海回响_Ch1四boss名册.md §5）**：owner=lighthouse.home（caps [25]·出厂档），入口深度 20m ⇒ tier 0，而家灯塔按定案**不做深度升级** ⇒ 珊瑚区没有深度轨、owner 灯塔又是出厂就有 ⇒ **这只 boss 在深度与灯塔两维上都没有门**，唯一的拦法是发现 flag；作者已定「开局就能去，未来用月相窗控制它什么时候出现」（[[lunar-tide-system]]·未实装·别当 bug 修）。zoneTag 从 'rock' 改成 'atoll'（珊瑚区里的礁滩＝礁石打底 + 珊瑚密布·与「七彩礁滩 / 散礁海域」的名〔2026-07-26 地名整批重取·原「礁隙深处 / 猩红礁滩」·名册 §1.1〕和 20–50m 的深度都对得上）——⚠ 'rock' 档带 mine-gated 矿物掉落，换档后本 zone 不再产那批矿；作者 2026-07-25 明确接受（「未来矿物系统我会重写」）。mapShape 缺省『layered』（层状 DAG·单向下潜，同 openwater_*_test 系列开阔水域档）；canFreeAscend:true 供 combat-exit-semantics 的 beginAscent 零成本任意回合上浮逃生（SPEC §7）。**为何新建、未复用 zone.openwater_rock_test**：那条明确标注『开发测试用·非正式内容』，是声呐渲染 look-dev QA 夹具（ui/dev/scenes/registry.ts 消费）——复用会把生产 boss 内容耦合到渲染测试夹具的形状/生命周期上（look-dev 迭代改它的 depthRange/layerCount 会连带牵动 boss 落点）。本 zone 是真实内容、独立生命周期。requiresFlags 挂新占位 flag.scarlet_tyrant_discovered（当前无事件设置 ⇒ 不出现·纯占位·待作者/主线接发现门，同 zone.warren 先例）。**depthRange 已不是占位**（20–50m ＝落点定案·入口深度决定档位）；layerCount 仍占位（defer-number-tuning）。波次编排（1→3→4→5→暴君·SPEC §4）由核心机制车道（combat-scarlet.ts）承载，本 zone 只供 seedKey 确定性重生 + atSeabed 终点判定落地，不预设波次必须对齐层数。"
     },
     {
       "id": "zone.openwater_sand_test",
@@ -247,7 +247,7 @@
     },
     {
       "id": "zone.veil_curtain",
-      "name": "苍白水柱",
+      "name": "悬粒水层",
       "description": "没有底，也没有壁。灯打出去只照到悬着的颗粒，再远一点横着一片苍白的东西，被水推得很慢地起伏。",
       "depthRange": [95, 115],
       "layerCount": 4,
@@ -259,7 +259,7 @@
       "generation": "random",
       "mapShape": "veil",
       "canFreeAscend": false,
-      "_placeholder_doc": "苍白垂帘 / the Pallid Veil（Ch1 第四个 boss·科技派·中心主义·2026-07-26 Cowork·SPEC docs/spec/深海回响_垂帘boss_SPEC.md §8/§8.1/§8.2·车道⑤）。⚠ **zone 名「苍白水柱」/ POI 名「无底蓝水」是本 session 按名册 §4 的两层规则拟的·待作者拍**（名册要求 zone＝[色2]+[地形2] 四字、POI＝外头看得见的朴素地貌名；这只落在**开阔无底蓝水**里，是四只里唯一没有现成地貌词可用的一个——没有洞口、没有礁、没有宫）。**四条不是占位、动它就塌的**：① `mapShape:'veil'` ⇒ mapgen.ts 分流到 generateVeilMap（内部调 maze 生成器走 horizontal 口径 + 帘首放置后处理 + `hopField(帘首)[入口] >= 3` 硬断言·200-seed 门 scripts/playthrough-veil-mapgen.ts）——**≥3 跳那条不变量是整只 boss 的外圈**（SPEC §3「≥3 不复活」⇒ 图的外圈是普通遭遇区、内三环才是 boss，玩家才有安全集结区；少于 3 跳，SPEC §7 的「先削后割」根本组织不起来）。② `canFreeAscend:false` ⇒ SPEC §8.2「帘幕内不能直接上浮」——头顶就是它的干管和泳钟群，你得先横向退出帘幕才上得去（engine/ascent.ts 另对本 mapShape 关掉了『失保凿顶』出口）。**这条不是风味**：中层是开阔水，若不封口，玩家在终局任意回合都能零成本 beginAscent（combat-exit-semantics），SPEC §7 那句「既要维持收割窗口、又要腾出输出去打芽区和帘首」当场漏气。用生物本体把上浮口堵住，比加一条抽象禁令诚实。③ **`depthRange` 的 95 必须与 `poi.anchor.veil` 的 `modifier.depthRange[0]` 一致**——判定读 `modifier.depthRange[0] ?? zone.depthRange[0]`，改一处漏一处就是两套档（名册 §5 第 4 条）。95m 落中层浮标 caps `[50,100,300,600]` 的 **tier 1** ⇒ 门＝**建成中层浮标 ＋ 低频声呐 Lv.1**（作者拍「Lv.1 就要能去」：中层出厂档就是 50m，入口若 ≤50 会变成「建了浮标就能去」、这只 boss 就没有升级门了）。span 20m 与 SPEC §8「深度近似恒定（水平帘幕）」一致——**跨度只平移不改宽**。④ **不配 `gates`**：mapgen.ts::sprinkleGates 会往 `rest` 节点（＝帘幕全部内部节点）撒灯/声呐感知门，与 SPEC §4 的通行语法（清空才能推进 / 逃跑只退已清理邻居）直接打架。**同理不配 `ambushEncounters` / `hunts`**：帘幕里唯一的敌人就是它自己——撒别的 ambient 敌人会与车道④ 按 encounterId 前缀归属节点的回写判据打架（同菌势）。**这只与前三只的差别是「有没有发现 flag」**：前三条 boss anchor 都挂着一个无人置位的 `flag.*_discovered` ⇒ 正常游玩不可达（纯占位）；本条**刻意不挂**——作者 2026-07-26 拍「正常游玩可达」，门就是名册 §5 表里那两道（owner 灯塔 ＋ 声呐 Lv.1）。**别看见「没有发现 flag」就补一道回去**（同名册 §5「四条别再长回来」第 1 条的读法）。layerCount/nodesPerLayer 对本 mapShape 只经由 maze 影响**规模**（横向布局 ×3 ⇒ 4 层约 18–24 节点·200-seed 实测），拓扑由 generateVeilMap 定。危险轴＝**进来太远，回得去吗**，不是「太深了」（SPEC §8.1 不变量 4）。**数值一律占位·待作者统一调**（defer-number-tuning·SPEC §14.2）。落点表单一真相＝docs/spec/深海回响_Ch1四boss名册.md §5。"
+      "_placeholder_doc": "苍白垂帘 / the Pallid Veil（Ch1 第四个 boss·科技派·中心主义·2026-07-26 Cowork·SPEC docs/spec/深海回响_垂帘boss_SPEC.md §8/§8.1/§8.2·车道⑤）。**名字（2026-07-26 作者已拍·地名单一真相＝docs/spec/深海回响_Ch1四boss名册.md §1.1）**：zone＝「**悬粒水层**」（结构层·不带色）/ POI＝「**无底蓝水**」（海图层朴素地貌·不动）。⚠ 上一版档头那句「待作者拍」及「zone＝[色2]+[地形2] 四字」的旧规则**已作废**——四个地名整批重取后**色字全部退回 boss 俗名层**，地名不再带色。**四条不是占位、动它就塌的**：① `mapShape:'veil'` ⇒ mapgen.ts 分流到 generateVeilMap（内部调 maze 生成器走 horizontal 口径 + 帘首放置后处理 + `hopField(帘首)[入口] >= 3` 硬断言·200-seed 门 scripts/playthrough-veil-mapgen.ts）——**≥3 跳那条不变量是整只 boss 的外圈**（SPEC §3「≥3 不复活」⇒ 图的外圈是普通遭遇区、内三环才是 boss，玩家才有安全集结区；少于 3 跳，SPEC §7 的「先削后割」根本组织不起来）。② `canFreeAscend:false` ⇒ SPEC §8.2「帘幕内不能直接上浮」——头顶就是它的干管和泳钟群，你得先横向退出帘幕才上得去（engine/ascent.ts 另对本 mapShape 关掉了『失保凿顶』出口）。**这条不是风味**：中层是开阔水，若不封口，玩家在终局任意回合都能零成本 beginAscent（combat-exit-semantics），SPEC §7 那句「既要维持收割窗口、又要腾出输出去打芽区和帘首」当场漏气。用生物本体把上浮口堵住，比加一条抽象禁令诚实。③ **`depthRange` 的 95 必须与 `poi.anchor.veil` 的 `modifier.depthRange[0]` 一致**——判定读 `modifier.depthRange[0] ?? zone.depthRange[0]`，改一处漏一处就是两套档（名册 §5 第 4 条）。95m 落中层浮标 caps `[50,100,300,600]` 的 **tier 1** ⇒ 门＝**建成中层浮标 ＋ 低频声呐 Lv.1**（作者拍「Lv.1 就要能去」：中层出厂档就是 50m，入口若 ≤50 会变成「建了浮标就能去」、这只 boss 就没有升级门了）。span 20m 与 SPEC §8「深度近似恒定（水平帘幕）」一致——**跨度只平移不改宽**。④ **不配 `gates`**：mapgen.ts::sprinkleGates 会往 `rest` 节点（＝帘幕全部内部节点）撒灯/声呐感知门，与 SPEC §4 的通行语法（清空才能推进 / 逃跑只退已清理邻居）直接打架。**同理不配 `ambushEncounters` / `hunts`**：帘幕里唯一的敌人就是它自己——撒别的 ambient 敌人会与车道④ 按 encounterId 前缀归属节点的回写判据打架（同菌势）。**这只与前三只的差别是「有没有发现 flag」**：前三条 boss anchor 都挂着一个无人置位的 `flag.*_discovered` ⇒ 正常游玩不可达（纯占位）；本条**刻意不挂**——作者 2026-07-26 拍「正常游玩可达」，门就是名册 §5 表里那两道（owner 灯塔 ＋ 声呐 Lv.1）。**别看见「没有发现 flag」就补一道回去**（同名册 §5「四条别再长回来」第 1 条的读法）。layerCount/nodesPerLayer 对本 mapShape 只经由 maze 影响**规模**（横向布局 ×3 ⇒ 4 层约 18–24 节点·200-seed 实测），拓扑由 generateVeilMap 定。危险轴＝**进来太远，回得去吗**，不是「太深了」（SPEC §8.1 不变量 4）。**数值一律占位·待作者统一调**（defer-number-tuning·SPEC §14.2）。落点表单一真相＝docs/spec/深海回响_Ch1四boss名册.md §5。"
     }
   ]
 }

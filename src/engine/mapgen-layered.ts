@@ -1,4 +1,4 @@
-// 层状生成器（开阔海域：猩红礁滩 / 开阔测试水域）——generateLayeredMap
+// 层状生成器（开阔海域：散礁海域〔猩红暴君〕/ 开阔测试水域）——generateLayeredMap
 // 真 2D 坐标版（地图2D坐标 SPEC·Phase 2·2026-07-20）：弃「逐层均深 + 只连下一层 + 洗牌连边」，改走与迷路
 // **同一条撒点脊柱**（mapgen-scatter.ts·Poisson-disk 撒点 → Gabriel∪MST 邻近图 → 结构编排）——开阔水域 SPEC §3
 // 「节点图保持无坐标」自此 supersede（本批落地）。开阔「宽感」靠域宽系数（OPENWATER_WIDTH_SCALE·占位）。

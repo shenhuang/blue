@@ -54,7 +54,7 @@
 
 - **生物原型**：黏菌。无神经、无器官、无个体边界；同一份原生质在整个洞里铺开。
 - **三体型命名已拍**（作者 2026-07-25）：**迷你菌团 / 菌团 / 超大菌团**（沿用口语限定词·不另起专名）。**已实装**＝`enemy.acephalum_legion_s / _m / _l`（`src/data/enemies/acephalum.json`·id 的单一来源在 `engine/acephalum.ts::ACEPHALUM_LEGION_IDS`，别各处再抄字面量）。
-- **命名空间已落地**：`acephalum`（唯一、可 grep、不与代码里泛用的 `host` 撞）——`zone.acephalum`（明黄岩窟·2026-07-26 更名·原「黄壁洞」）/ `poi.anchor.acephalum`（黄壁洞口·**不改**·见 [深海回响_Ch1四boss名册.md](深海回响_Ch1四boss名册.md) §4）/ `enemy.acephalum_*` / `item.acephalum_inhibitor` / `item.acephalum_blueprint` / `flag.acephalum_*` / 事件 `acephalum.*`。
+- **命名空间已落地**：`acephalum`（唯一、可 grep、不与代码里泛用的 `host` 撞）——`zone.acephalum`（**穿岩洞系**·2026-07-26 地名整批重取·原「黄壁洞」→「明黄岩窟」皆为中间态）/ `poi.anchor.acephalum`（**泡岩窟**·同批改·⚠ **这个名字是给将来 mapgen 定的形状约束**：作者要这张图变成「许多短通道连接的密集扎堆小室」，**现在还不是**）/ 地名单一真相＝ [深海回响_Ch1四boss名册.md](深海回响_Ch1四boss名册.md) §1.1/ `enemy.acephalum_*` / `item.acephalum_inhibitor` / `item.acephalum_blueprint` / `flag.acephalum_*` / 事件 `acephalum.*`。
 
 ---
 
@@ -482,8 +482,8 @@ next[u].count = clean(u) ? 0
 
 | 件 | 实际值 |
 |---|---|
-| zone | **`zone.acephalum`「明黄岩窟」**（2026-07-26 更名·原「黄壁洞」·名册 §4）·`mapShape:'acephalum'`·`canFreeAscend:false`·`requiresFlags:['flag.acephalum_discovered']`（**当前无任何事件置位 ⇒ 正常游玩不可达·纯占位**·同 `zone.warren` / `zone.scarlet_tyrant_grounds` 先例）·**`regionId:'slope'`**（2026-07-25 同日续·落点定案后填上·原来刻意不填是因为归属未定） |
-| POI | **`poi.anchor.acephalum`「黄壁洞口」**·**`owner:'lighthouse.ch1_slope_outpost'`**（相对偏移 `+0.04,+0.10` ⇒ 绝对 `0.328,0.881`·距前哨 0.108 < 陆坡区 radius 0.164）·**不带 `story` 块**（quirk #258：带 `story` ＝ `check-mainline-reachable` 认的主线 beat，在 #300 空主线框架下必红·先例＝warren / scarlet 路线 P） |
+| zone | **`zone.acephalum`「穿岩洞系」**（2026-07-26 地名整批重取·「黄壁洞」/「明黄岩窟」皆中间态·名册 §1.1）·`mapShape:'acephalum'`·`canFreeAscend:false`·`requiresFlags:['flag.acephalum_discovered']`（**当前无任何事件置位 ⇒ 正常游玩不可达·纯占位**·同 `zone.warren` / `zone.scarlet_tyrant_grounds` 先例）·**`regionId:'slope'`**（2026-07-25 同日续·落点定案后填上·原来刻意不填是因为归属未定） |
+| POI | **`poi.anchor.acephalum`「泡岩窟」**（2026-07-26 同批·名册 §1.1·⚠ 名字先行＝将来 mapgen 的形状约束「密集扎堆小室」·现状未实现）·**`owner:'lighthouse.ch1_slope_outpost'`**（相对偏移 `+0.04,+0.10` ⇒ 绝对 `0.328,0.881`·距前哨 0.108 < 陆坡区 radius 0.164）·**不带 `story` 块**（quirk #258：带 `story` ＝ `check-mainline-reachable` 认的主线 beat，在 #300 空主线框架下必红·先例＝warren / scarlet 路线 P） |
 | **持久轨** | ⚠ **`seaEntry: { seaId: 'sea.acephalum' }`——不是 `caveEntry`**。`caveEntry` 会改用 `generatePersistentCaveMap`（另一套门户生成器·**不看 `mapShape`**），把割点拓扑整个绕开；`seaEntry` 这条轨复用 `generateDiveMap` ⇒ 正常分流到 `generateAcephalumMap`。命名空间 `sea.*` 是该轨的既有约定（别新造第三种） |
 | 为什么必须持久 | 感染态 / 隔离态（装置棘轮·含洞口那台预置的）/ 银矿存量**全部住在 `PersistentDiveMap` 上** ⇒ 没有 `run.diveMapId` 这只 boss 就是**一个空洞** |
 | 深度窗 | **`depthRange:[45,145]`**（2026-07-25 同日续·作者定案）——**跨度 100m 不是占位**（车道② 实测：≤120m 跨度环秩最好；200m 以上图会偏竖井、割点谜题掉档·**跨度只平移不改宽**）；**绝对深度 45–145m 是落点定案**（陆坡区·入口 45m ⇒ tier 0 ⇒ 深度恒放行）。原 180–280m 是贴 §6.1b「银是深区料」的占位，那条已作废 |

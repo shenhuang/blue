@@ -456,7 +456,7 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
           >
             全部
           </button>
-          {/* boss 占位锚点现身（dev·2026-07-25 菌势落点车道）：巢窟 / 猩红礁滩 / 黄壁洞口三条 anchor 的
+          {/* boss 占位锚点现身（dev·2026-07-25 菌势落点车道）：巢窟 / 七彩礁滩 / 泡岩窟三条 anchor 的
               发现 flag **当前没有任何事件会置位**（真实发现门随 #300 主线重建才接·quirk #258 明写别在空白板
               上替作者铺）⇒ 正常游玩进不去，作者要试玩只能改存档。这颗按钮就是那条缺口的 dev 侧补丁。
               数据驱动（扫 chart_pois 的 requiresFlags·零硬编码 flag 名 ⇒ 将来加第四个占位 boss 自动覆盖）；
@@ -465,7 +465,7 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
             type="button"
             className="btn small chart-dev-unlock-btn"
             disabled={devRevealPlaceholderAnchors(state) === state}
-            title="置位全部占位 anchor 的发现 flag（巢窟 / 猩红礁滩 / 黄壁洞口）——它们没有事件置位源，只能从这儿开"
+            title="置位全部占位 anchor 的发现 flag（巢窟 / 七彩礁滩 / 泡岩窟）——它们没有事件置位源，只能从这儿开"
             onClick={() => onStateChange(devRevealPlaceholderAnchors(state))}
           >
             占位锚点现身
