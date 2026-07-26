@@ -538,3 +538,10 @@
     **真正防「终局零成本 `beginAscent`」的是拓扑，不是这条门**：帘首住在最里面（≥3 跳·§8.1 由 200-seed 门硬保证），而帘幕内部一个 `ascent_point` 都没有。
     **两条互为反面的门**：`playthrough-acephalum-endgame §7` 钉「**菌势的**门不许漏到别的 zone」（`isCombatAscentBlocked === isAscentBlocked(run)`）；`playthrough-veil-run §C5` 钉「垂帘自己也别长出一条同款的门 + 外缘那一格没清干净也必须上得去」。**任一方被改松，另一方会先红。** ⚠ 收尾期间曾为让前者变绿而给它加过 mapShape 白名单——**那是把看门人改松，已撤回**：正确的读法是「谁往 `isCombatAscentBlocked` 上加东西，谁就得先证明那不是洞穴语义」。
     **为什么是散文不是门**：「这条新门属于洞穴语义还是开阔水语义」是设计判断；能机制化的那半（两轴等价性）已经是上面那两条门了。**给新 boss 加任何出口/上浮限制前先读这条**，并先回答一句：它是**位置**约束还是**进度**约束？
+
+
+287. **「zone 名要潜进去才露出、所以 POI 名与 zone 名的落差是一道揭示锁」——这条约定从来没有成立过：`SeaChartView` 把两者画在**同一张 POI 卡片**上（大标题 + 副标题·同时可见）（2026-07-26·#340·`ui/SeaChartView.tsx`/`ui/BestiaryView.tsx`/`engine/dive-start.ts`/`engine/poiEvents.ts`·实测证伪·四份文档各活一份、当次全删）**——#337 与 #338 两次给「`poi.anchor.warren` 保留『巢窟』而 `zone.warren` 叫『玄青深宫』」这类两层命名找的理由都是同一句：「后一层是潜进去以后才成立的名字，是守揭示锁的免费一手」。**实测：`zone.name` 的全部露出点只有三处**——① `SeaChartView.tsx` 的 POI 信息卡（`chart-info-name` 大标题＝POI 名，紧跟着的 `chart-info-zone` 副标题＝zone 名·**玩家不用出海就同时读到两个**）② `BestiaryView.tsx::bandLabel` 的出没 chip ③ `dive-start.ts` 的水温拦截文案；外加一处 dev（`PlaytestPanel` 声呐全图预览）。另有 `poiEvents.ts` 的 `zoneName` 字段——**写出后零消费者**（`via:'zone'`/`via:'cave'` 两处都填了，UI 一处都不读），是最容易让人以为"存在一条 zone 名的独立揭示通道"的诱饵。
+
+    **为什么值得记成 quirk**：这条假约定**繁殖过**——它在名册 §4、蜂群 SPEC、菌势 SPEC、`zones.json` 与 `chart_pois.json` 的 `_doc` 里**各存了一份**，每一份都被下一个 session 当作既有约定继承，还反过来当成"别把 POI 名改齐"的**理由**（结论碰巧是对的，理由是假的）。**两层命名仍然保留，但理由换成「一层一个职责」**（POI＝看得见的地貌 / zone＝这地方是什么结构·名册 §1.1）。**要真做揭示锁，得先给 zone 名加一道 UI 侧的揭示条件——现在没有，那是机制活、不是命名活。**
+
+    **一般化的读法**：**「因为 X 才成立的约定」写进文档时，把 X 是在哪一行代码上成立的一并写下来**。这条假约定活了三个 session，只因为没有人去数过 `zone.name` 被谁读。同类先例＝ quirk #285（碰巧成立的代理）——那条讲两轴碰巧重合，这条讲**立论根本没有验过**。

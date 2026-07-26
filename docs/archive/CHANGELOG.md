@@ -937,3 +937,39 @@
     **⑦ 作者当场拍的三条内容决定**：落点/POI 名保持现状（`苍白水柱` / `无底蓝水`·按名册 §4 两层规则拟·`_placeholder_doc` 里标着**待作者拍**）；上浮那条按 ⑤ 处理；**掉落＝器官一件不给、全部收在帘首头上**（`[8,12]`·三条理由写进数据头注：它们不是动物是器官〔§2〕／器官掉料会给「削而不杀 → 反复收割」加一条与 §7 动词方向相反的诱因／回报该只在「那一次干净的击杀」发生）。内环那条 baseline 的 `lootGained: {}` 就是这条规则的看门人。
 
     **⑧ 遗留**：zone/POI 两个名字待作者拍；`combat.ts` 贴着 1157/1160；数值全占位（`defer-number-tuning`·SPEC §14.2）；`cocooned_resident` 是第二只「曾只靠没写 'flee' 挡着」的单位、现已显式安全但无专属兜底门；主线接入随 #300 白板 defer。
+
+
+340. **Ch1 四 boss 地区整批重取名（色字退回 boss 俗名层·删掉一条从未成立的「揭示锁」）+ boss「被击败」概念收口成单一真相 + 图鉴「整体条目」两级层（2026-07-26·承 #339·Cowork 交互·Opus + 2 只读 Explore subagent·作者上条 session 已拍完全部决策·沙箱全量 `regress:sandbox` **107/107 绿**〔build 环境跳·#147/#272〕·SAVE 不变(21)·新 quirk #287·两个 commit `649ab21`〔A·纯数据+文档〕/ `4908ece`〔B·机制+实装〕·push 留 Mac/nightly）**——一个 session 两件事，**A 先落、单独 commit**（两块混一个 diff 没法审）。
+
+    **⓪ 起手撞到的第一件事（值得记）**：工作树带着一整套**未提交但已全绿**的垂帘实装（51 个变更·`regress` 105/105），而 A 要改的 `zone.veil_curtain` 名字**就长在那批未提交的新增块里** ⇒ 「A 单独 commit」在磁盘层面不成立。**没有自作主张替另一条 session 提交**，问了作者，答「那边 commit 了」（＝ `da2c0b5`+`b130eb7`·#339）。**共享主树多 session 的这条坑要按 [[cowork-parallel-agents]] 读**：动手前先看 `git status` 的 mtime，别把别人在飞的活扫进自己的 diff。本 session 收尾时同样的事又发生了一次——另一条 session 正在改 `docs/spec/深海回响_垂帘boss_SPEC.md`（v1 返工：删芽区群 + 删生殖体），**该文件全程未被 `git add`**。
+
+    ### A · 四个地名整批重取（`649ab21`·纯数据 + 文档）
+
+    **作者定案的三层分工**（名册 §1.1 ＝新的单一真相）：**POI ＝海图上看得见的朴素地貌（不剧透）/ zone ＝这地方是什么结构（不带色）/ boss 俗名 ＝整只东西（色 + 权力形态）**。落地＝**六个 `name` 字段**：`zones.json` 四条（`猩红礁滩→散礁海域` / `明黄岩窟→穿岩洞系` / `玄青深宫→磨光隧群` / `苍白水柱→悬粒水层`）+ `chart_pois.json` 两条（`礁隙深处→七彩礁滩` / `黄壁洞口→泡岩窟`）。`poi.anchor.warren`「巢窟」与 `poi.anchor.veil`「无底蓝水」**作者已拍不动**，名册 §4 与两处 `_doc` 里的「待作者拍」同批结清。
+
+    **色字退回 boss 层解决了一处重名**：「玄青深宫」此前同时是 boss 俗名和 `zone.warren` 的名（#337 同日续那手「地名吧」），一个词干两份活；现在它只是 boss 俗名。
+
+    **本次最值钱的一条——删掉一个从未成立的假约定**：#337/#338 两次留下的立论「`poi.anchor.warren` 保留『巢窟』/ `poi.anchor.acephalum` 保留『黄壁洞口』**是守揭示锁的免费一手**——『深宫』/『岩窟』是潜进去才成立的 zone 名」，**2026-07-26 实测证伪**。`zone.name` 的**全部露出点只有三处**：`SeaChartView.tsx`（POI 卡片：POI 名＝大标题、zone 名＝紧挨着的副标题·**同时可见** ⇒ 那道锁从来没存在过）、`BestiaryView.tsx::bandLabel`（出没 chip）、`dive-start.ts`（水温拦截文案），外加一处 dev（`PlaytestPanel`）；`poiEvents.ts` 的 `zoneName` 字段**写出后零消费者**。该立论此前在**四份文档里各活一份**（名册 §4 / 蜂群 SPEC / 菌势 SPEC / 两个 json 的 `_doc`），**本次全部改掉**——两层名字保留的理由改成「一层一个职责」，不是「后一层要潜进去才露」。→ quirk #287。
+
+    **记了两条口味约束**：①「泡岩窟」是**给将来 mapgen 定的形状约束**（作者要陆坡那张图变成「许多短通道连接的密集扎堆小室」·**现在还不是**）——名字先行是刻意的，写进 SPEC 会随 session churn 丢、长在玩家可见字符串上不会；②「石窟」仍禁用（人工凿建余味·这洞是天然岩体）。
+
+    **未改**（理由见名册 §3）：code id / 命名空间、SPEC 文件名、杂兵名、`src/`+`scripts/` 注释里的设计简称（菌势·蜂群·垂帘·The Warren）、四个 boss 俗名本身。**顺带修正的存量 stale**：`mapgen-layered.ts` / `zones.ts` / `SeaChartView` dev 按钮 title / 两个 playthrough 断言文案里引用的旧地名（是**地名**不是设计简称 ⇒ 该改）。
+
+    ### B · boss「被击败」收口（`4908ece`·机制 + 实装）
+
+    **立论（作者）**：**每只 boss 都有「被击败」这个事实，只是证据不同**。此前这个事实**不存在**，只有四种互不相干的痕迹，而且**三种活不过一次上浮**——猩红＝`run.scarletWave` 越界（靠"波次序列走完了"反推）/ 玄青＝`run.warrenHunt`（记的是"墙破了、卵清了"）/ 苍白＝`run.veilCleared`（记的是"哪些格子清过"，不是"帘首死了"）/ 明黄＝`flag.acephalum_cleared.<diveMapId>`（**唯一已持久的一条**·但按图分·且有自己的活）。**图鉴只是第一个消费者**，月相窗、章节推进、NPC 对话迟早都问同一句「打过没有」。
+
+    **B1 · 新 `src/engine/bossDefeat.ts`（纯叶子·零 import）**：`BOSS_DEFEAT_FLAG_PREFIX='boss_defeated:'`（`profile.flags`·跨 run 跨图跨存档）/ `markBossDefeated` 唯一写者（幂等·无新增返回**同一引用**·同 `markEnemiesSlain` 口径）/ `hasDefeatedBoss` 唯一读者 / `BOSS_CAPSTONE_DEF_ID` 表：`warren=enemy.warren_queen`、`scarlet_tyrant=enemy.scarlet_tyrant`、`veil=enemy.veil_helm`、**`acephalum=null`**。
+    - ⚠ **`acephalum: null` 是这个模块存在的理由，不是漏配**——明黄根本没有可杀的东西（`enemy.acephalum_legion_l` 虽然 `role:'boss'`，死一只不代表任何事：菌势第一律是「没有中枢所以杀不完」）。它的证据在 `acephalum-run.ts::acephalumEndingTrigger`（装置钉满全图那一刻），与 `acephalumClearedFlag` **并存不替换**（那条按图分的 flag 有自己的活：重进这张图的开局态）。**门 B1/B6 把那个 null 焊死**，谁填一个 defId 回去当场红。
+    - ⚠ **刻意不进 `story.*`**（quirk #258·`check-mainline-reachable` 整套契约在 #300 空主线下必红）。存档：纯 flag 串进既有 Set ⇒ **不 bump `SAVE_VERSION`**（quirk #99）。
+    - **苍白那条的等价性论证**（写进注释）：胜利要求全场归零 ⇒「胜利那一刻帘首在死者里」与 SPEC §4.1/§7 的「帘首死 + 芽区清空」**等价**，不必再读场态。
+
+    **B2 · 图鉴「整体条目」层**（作者当场拍三点）：新 `src/data/boss_codex.json` + 纯叶子派生层 `src/engine/bossCodex.ts`（照 `lore.ts` 先例）+ 新门 `scripts/check-boss-codex.mjs`；`BestiaryView` 改**真两级**——未击败＝整体条目**连存在都不提示**、成员照常各自平铺（玩家早就见过巢役了），**击败后成员被收编进整体条目底下**。两级揭示口径沿用 `codex.slainNote`（垂帘 SPEC §10）。「已记录 N 种」仍数**单位**（整体条目不是一种生物）。**俗名的单一真相仍是名册 §1**，本表的 `name/nameEn` 是它唯一的玩家可见落点。
+
+    **B3 · 文案**：四条各两栏（总述＝它是什么·手记＝赢完之后回头才懂的那一句·**同刻解锁·差别是语气不是门**）。作者拍了一条口味约束并写进 json 档头：**帝王 / 朝廷意象只活在名字上，正文一律观察体**——别因为它叫「胥吏」就在总述里写「穿着帝王的黄」（初稿正是这么写的、被当场否掉）。`check-no-human-assertion` 的扫描面**不纳本表**（作者拍·图鉴是观察体·风险低），约束靠人守。
+
+    **`check-file-budget` 实抓一处·没手改 baseline**：`combat.ts` 此前**正好卡在 1160/1160**，B1 的调用点加 7 行直接顶爆。照 `combat-warren.ts` / `combat-mechanics.ts` 的外移先例，把两条胜利记账收口成 `enemyLibrary.ts::markVictoryRecords`（首杀 `enemy_slain:` + boss `boss_defeated:`）⇒ **`combat.ts` 净增 0 行**。副作用是两条记账挨在了一起，故在函数头注里把「**挨着 ≠ 同义**」写死。
+
+    **新回归**：`scripts/playthrough-boss-defeat.ts`（命名/写读单点/幂等 + 四条路径识别 + 两级揭示·两条 ★ 断言＝「明黄没有 capstone」「未击败不露条目」）；`check-boss-codex.mjs` 守四条（id ⊆ `BOSS_IDS` / 成员 defId 在册 / capstone 在册 / **文案不许空**——挡「结构先落地、文案留 TODO」上线）。regress 门是显式登记制，已在 `regress.mjs` 加行。
+
+    **遗留**：① 并发 session 的垂帘 v1 返工若删掉 `enemy.veil_gonozooid`，`check-boss-codex` 会红——**那正是门在干活**（`boss_codex.json` 的 `memberIds` 要同批删那一条·`bossDefeat.ts` 与 playthrough 里「芽区清空」的措辞同批改）；② `boss_defeated:` 目前只有图鉴一个消费者，月相窗 / 章节推进 / NPC 对话接线未做；③ 三条发现 flag 仍无置位源（前三只 boss 正常游玩仍不可达·属 #300 主线重建）；④ 图鉴整体条目**只能走 dev 验收**（同 ③）。
