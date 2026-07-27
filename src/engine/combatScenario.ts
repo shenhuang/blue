@@ -200,6 +200,12 @@ export interface CombatScenarioSummary {
   /** 引擎吐回的最终 phase.kind */
   finalPhase: string;
   survived: boolean;
+  /**
+   * 末态电量（`run.power`·**不是 Stats 字段**）。放电芯这类扣电机制唯一可断言的出口——
+   * combat.ts::applyAttack 的三条出口（正常 / 拦截转移 / 目标免疫）必须都扣到电，
+   * 别再让「加伤转移出去、电一点不扣」那类漏洞只能靠读代码发现。
+   */
+  finalPower: number;
 }
 
 export interface CombatScenarioResult {
@@ -374,6 +380,7 @@ function makeEmptySummary(reason: CombatScenarioOutcome, state: GameState): Comb
     enemiesFinal: [],
     finalPhase: state.phase.kind,
     survived: true,
+    finalPower: state.run?.power ?? 0,
   };
 }
 
@@ -489,6 +496,7 @@ export function runCombatScenario(input: CombatScenarioInput): CombatScenarioRes
   const resolvedInitialState: GameState = entered.resolvedInitialState;
   const startStats: Stats = { ...state.run!.stats };
   const startInventory: InventoryItem[] = state.run!.inventory.map((i) => ({ ...i }));
+  const startPower: number = state.run!.power; // 电量住 run 顶层、不在 Stats 里 ⇒ 与 stats 分开兜底
 
   // ----- 跑回合 -----
   const turns: CombatTurnSnapshot[] = [];
@@ -648,6 +656,7 @@ export function runCombatScenario(input: CombatScenarioInput): CombatScenarioRes
     enemiesFinal,
     finalPhase: state.phase.kind,
     survived: finalOutcome !== 'defeat',
+    finalPower: state.run?.power ?? startPower, // defeat 清 run ⇒ 回落起手值（那条路径不测电量）
   };
 
   return {

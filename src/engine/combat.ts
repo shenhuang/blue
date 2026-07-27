@@ -598,13 +598,15 @@ function applyAttack(state: GameState, action: CombatAction, targetId?: string):
   let dmg = randRange(eff.damage) + weaponBonus;
   // 武器改装组件（武器系统·作者 2026-06-20）：仅装了 mod 的武器才进分支 ⇒ 无 mod 战斗零额外 RNG（既有 baseline 不变）。
   const modMeta = weaponSlot && state.run ? installedModMeta(state.run.equipment, weaponSlot) : undefined;
-  let powerSpent = 0;
   if (modMeta?.effect === 'shock' && state.run) {
     // 放电芯：电量够 + 命中触发（chance≥1 不掷骰）→ 该击附加 bonusDamage、扣电（电量不足＝不触发·无副作用）。
+    // ⚠ 扣电**就地结算**：电在触发那一刻就已放出、bonusDamage 也已经计进 dmg ⇒ 与这一击后续走哪个出口无关。
+    // 原实现把扣电挂在函数末尾，被下面两个 early return（拦截转移 / 目标免疫）整个绕过 ⇒ 放电加伤照转、
+    // 一点电不扣（口孵深鱼时代就在·垂帘护卫体把它放大成每格必经）。三条出口现由这一处统一承担。
     const cost = modMeta.powerCost ?? 0;
     if (state.run.power >= cost && rollChance(modMeta.chance)) {
       dmg += modMeta.bonusDamage ?? 0;
-      powerSpent = cost;
+      state = { ...state, run: { ...state.run, power: state.run.power - cost } }; // 守卫已保证 ≥cost·无需 clamp
     }
   }
   // 突袭暴击已删（战斗系统改版 2026-07-10）：ambushing 玩家状态下线（迎战先手改由「首回合免费行动」承载·task6）。
@@ -676,11 +678,6 @@ function applyAttack(state: GameState, action: CombatAction, targetId?: string):
   s = maybeCorpseEat(s, target.instanceId);
   // 口孵深鱼护巢仔全灭检查（玩家攻击致死护巢仔时·幂等·护巢仔未全灭 = no-op）
   s = applyMaternalEnrageIfAlone(s);
-
-  // 放电芯扣电（命中触发后结算·run.power 单点扣·非 Stats clamp 范畴）。
-  if (powerSpent > 0 && s.run) {
-    s = { ...s, run: { ...s.run, power: Math.max(0, s.run.power - powerSpent) } };
-  }
 
   // 毒囊 / 倒刺套件（武器系统·作者 2026-06-20）：命中且触发 → 给**该目标**挂 DoT 状态
   // （中毒 poisoned / 撕裂 bleeding·每回合 dmgPerTurn·回合开头结算·见 runEnemyTurn/settleStatusesAtTurnStart）。

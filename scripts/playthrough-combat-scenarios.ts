@@ -81,6 +81,7 @@ interface ScenarioFile extends CombatScenarioInput {
     finalPhase?: string;
     finalHp?: number;
     finalOxygen?: number;
+    finalPower?: number;
     enemiesAlive?: number;
     lootGained?: Record<string, number>;
     statsDelta?: Record<string, number>;
@@ -145,6 +146,12 @@ function assertScenario(name: string, result: CombatScenarioResult, expect: Scen
     fail(name, `finalOxygen 不符：期望 ${expect.finalOxygen}，实际 ${s.finalOxygen}`);
   }
 
+  // finalPower：末态电量（run.power·非 Stats）。守 applyAttack 三条出口都扣到放电芯的电——
+  // 拦截转移 / 目标免疫这两条 early return 曾整个绕过扣电（加伤照转、电不扣）。
+  if (expect.finalPower !== undefined && s.finalPower !== expect.finalPower) {
+    fail(name, `finalPower 不符：期望 ${expect.finalPower}，实际 ${s.finalPower}`);
+  }
+
   if (expect.enemiesAlive !== undefined && s.enemiesAlive.length !== expect.enemiesAlive) {
     fail(
       name,
@@ -206,7 +213,7 @@ function assertScenario(name: string, result: CombatScenarioResult, expect: Scen
 // 机械字段＝可从一次确定性跑派生。意图字段＝人写的阈值/叙事（*DeltaAtMost / logIncludes / notes / _comment）·bless 绝不动。
 // 只刷新 expect 里**已存在**的机械字段（不新增·不改断言粒度），取代「手抄 --out json」的易错（Agent 审计 #3）。
 const MECHANICAL_FIELDS = [
-  'outcome', 'turnsElapsed', 'survived', 'finalPhase', 'finalHp', 'finalOxygen', 'enemiesAlive', 'lootGained', 'statsDelta',
+  'outcome', 'turnsElapsed', 'survived', 'finalPhase', 'finalHp', 'finalOxygen', 'finalPower', 'enemiesAlive', 'lootGained', 'statsDelta',
 ] as const;
 
 function mechanicalValue(field: (typeof MECHANICAL_FIELDS)[number], s: CombatScenarioResult['summary']): unknown {
@@ -217,6 +224,7 @@ function mechanicalValue(field: (typeof MECHANICAL_FIELDS)[number], s: CombatSce
     case 'finalPhase': return s.finalPhase;
     case 'finalHp': return s.finalHp;
     case 'finalOxygen': return s.finalOxygen;
+    case 'finalPower': return s.finalPower;
     case 'enemiesAlive': return s.enemiesAlive.length;
     case 'lootGained': return Object.fromEntries(s.lootGained.map((l) => [l.itemId, l.qty]));
     case 'statsDelta': return s.statsDelta;

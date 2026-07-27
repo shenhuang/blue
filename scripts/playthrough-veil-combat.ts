@@ -28,8 +28,9 @@
 // 跑法： npx tsx scripts/playthrough-veil-combat.ts
 
 import type { CombatState, EnemyInstance, GameState } from '../src/types';
-import { createInitialGameState, createNewRun } from '../src/engine/state';
-import { getEnemyDef } from '../src/engine/combat';
+import { createInitialGameState, createNewRun, createStarterLoadout } from '../src/engine/state';
+import { applyPlayerAction, getEnemyDef } from '../src/engine/combat';
+import { installedModMeta } from '../src/engine/equipment';
 import { runTurnEndHooks } from '../src/engine/combat-turnend';
 import {
   maybeVeilRevivalTurnEnd,
@@ -780,6 +781,80 @@ function endTurn(s: GameState): GameState {
   assert(veilFormOf(plainCombat([makeBody(1)]), 'e1') === null, 'F3 非垂帘战斗 veilFormOf 恒 null');
   assert(veilFormOf(c, 'e2') === 'full', 'F3 没死过的原体也读作 full（UI 不该把原体与第一次复活体画成两种东西）');
   L('F 只读助手（veilRevivalFor / veilFormOf）对 instanceId / slotKey / 普通战斗三种输入都正确');
+}
+
+// ============================================================
+// I. 放电芯扣电的三条出口（SPEC §13.1b·2026-07-27 修）
+// ============================================================
+//
+// combat.ts::applyAttack 在命中那一刻给伤害加上放电芯的 `bonusDamage` 并扣 `run.power`。原实现把
+// **扣电挂在函数末尾**，而中间有两条 early return —— 拦截转移（就是本 boss 的护卫体·每一格的必经
+// 第一刀）与目标免疫 —— 都从扣电前面跳走 ⇒ **加伤照样转移出去、一点电不扣**。口孵深鱼时代就在，
+// 垂帘把它从边角放大成常态（§13.1b）。修法：扣电**就地结算**——电在触发那一刻已经放出去了，与这
+// 一击后续走哪条出口无关。本节钉住的就是那个语义：**被拦截的一击与正常一击扣掉同样多的电**。
+//
+// ⚠ 免疫那条出口没有 fixture：全库没有 `immunity` 含 physical 的敌人 def（正常游玩触发不到）。
+//   它与另两条现由同一处代码承担，不为它造一只替身敌人。
+// ⚠ 为什么这条门写在这里而不是 `scenarios/combat/*.json`：那套 baseline 默认共享**单一全局
+//   Math.random 连续流**（playthrough-combat-scenarios.ts §PER_SCENARIO_SEED），新增一条会把它后面
+//   所有 scenario 的流整体移位 ⇒ 54 条无关 baseline 全要重 bless。本脚本手搭 state、自带 RNG 边界，
+//   零影响。（`finalPower` 断言字段同批加进了那套 harness，将来要断电量不必再绕。）
+
+{
+  const SHOCK_MOD = 'item.mod.shock_core';
+  const shockTool = { itemId: 'item.dive_knife.standard', slot: 'tool' as const, level: 1, mod: SHOCK_MOD };
+  const shockCost = installedModMeta({ ...createStarterLoadout(), tool: shockTool }, 'tool')?.powerCost ?? 0;
+  assert(shockCost > 0, `I0 ${SHOCK_MOD} 必须有正的 powerCost（否则本节测不出东西）`);
+
+  /** 装了放电芯的最小战斗态（power 起手满·从 items.json 派生 cost·不抄字面量）。 */
+  const shockState = (combat: CombatState): GameState => {
+    const base = stateOf(combat);
+    return { ...base, run: { ...base.run!, equipment: { ...base.run!.equipment, tool: shockTool } } };
+  };
+  const powerOf = (s: GameState) => s.run!.power;
+  const veilUnit = (i: number, defId: string): EnemyInstance => {
+    const def = getEnemyDef(defId);
+    if (!def) throw new Error(`fixture 敌人 def 不存在：${defId}`);
+    return { instanceId: `e${i}`, defId, hp: def.hp, stance: 'attacking', aggro: 0, statuses: [] };
+  };
+
+  // I1 正常出口：命中 → 扣一份电（这条修复前后都绿·作为 I2 的对照基线）。
+  {
+    const s0 = shockState(plainCombat([makeBody(1)]));
+    const before = powerOf(s0);
+    const s1 = applyPlayerAction(s0, 'action.knife_slash', 'e1').state;
+    assert(
+      powerOf(s1) === before - shockCost,
+      `I1 正常命中必须扣 ${shockCost} 电（实际 ${before} → ${powerOf(s1)}）`,
+    );
+    L(`I1 正常出口：命中扣电 ${before} → ${powerOf(s1)}`);
+  }
+
+  // I2 ★ 拦截出口：护卫体接走这一击 → **仍然**扣同一份电（修复前这条恒红）。
+  {
+    const s0 = shockState(veilCombat([veilUnit(1, VEIL_UNIT_IDS.predator), veilUnit(2, VEIL_UNIT_IDS.guard)], 0));
+    const before = powerOf(s0);
+    const guardHpBefore = combatOf(s0).enemies.find((e) => e.instanceId === 'e2')!.hp;
+    // interceptChance 是 0.5 ⇒ 把 Math.random 钉成 0（必拦截）。本节测的是扣电，不是掷骰。
+    const realRandom = Math.random;
+    Math.random = () => 0;
+    let s1: GameState;
+    try {
+      s1 = applyPlayerAction(s0, 'action.knife_slash', 'e1').state;
+    } finally {
+      Math.random = realRandom;
+    }
+    const guardAfter = combatOf(s1).enemies.find((e) => e.instanceId === 'e2')!;
+    assert(
+      guardAfter.hp < guardHpBefore,
+      `I2 前置：这一击必须确实被护卫体接走（护卫体 HP ${guardHpBefore} → ${guardAfter.hp}·没掉血说明没拦到、后面那条断言就白测了）`,
+    );
+    assert(
+      powerOf(s1) === before - shockCost,
+      `I2 ★ 被拦截的一击必须照样扣 ${shockCost} 电（实际 ${before} → ${powerOf(s1)}；修复前恒 ${before}＝加伤白送）`,
+    );
+    L(`I2 ★ 拦截出口：加伤转移给护卫体、电照扣 ${before} → ${powerOf(s1)}（SPEC §13.1b 从散文变成会红的检查）`);
+  }
 }
 
 pt.done();
