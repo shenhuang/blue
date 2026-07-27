@@ -1071,3 +1071,27 @@
     **回归**：`npm run regress:sandbox` **107/107 全绿**（沙箱 build 按 #147/#272 自动跳·留 Mac/nightly）；`playthrough-combat-scenarios` **55/55**；SAVE_VERSION 不变（纯加可选字段·quirk #99）。
 
     **遗留**：⑧ 那条电量 bug；**规模翻倍**（帘幕图 10–20 → 27–31 格·每格一场遭遇·作者已看过并认可）；**入口深度现在 95–115 都可能**，而海图/灯塔侧仍按 `zone.depthRange[0]=95m` 归 tier 1（机制没坏·只是「95m 稳落 tier 1」现在只描述声明值·SPEC §8 已标 ⚠ 待裁）；`playthrough-veil-run §D2` 隐含假设「最短路 `PATH[2]` 不是帘首」⇒ **`ringCap` 不能调回让入口到帘首只有 3 跳**（本轮踩过）。
+
+344. **#343 遗留的两条各自收口：shock 电量在拦截时不扣（真 bug·修）＋ 垂帘入口深度档错位（作者裁·mapgen 保证入口落窗内）（2026-07-27·Cowork 交互 session·Opus·作者四问一次拍完·`regress:sandbox` 107/107 全绿·55/55 combat baseline **逐字节不变**·新 quirk #291·本条目零 push·留 nightly）**——起手跑 `npm run handoff` 定位，作者说「3 应该重建好了，其它所有内容该确认现在确认，然后全收」。
+
+    **⓪ 起手先核实、再提问（[[verify-dont-assume]]）**：作者说的「3」＝ HANDOFF 待办 3「垂帘接主线·等主线重建」。**树上查不到主线重建**——`check-mainline-reachable` 报「当前无 story anchor beat」、`engine/story.ts` 档头仍写「休眠脚手架（`allStoryFlags`/`ch1Story`/`chapterUnlocked` 当前无调用点）」、四条 boss anchor（warren / scarlet_tyrant / acephalum / veil）**全都不带 `story` 块**（quirk #258 路线 P）、`git log --grep=主线` 在 #300 之后无重建 commit。⇒ 据实回报 + 把四条待裁项一次问齐，作者答：**主线确实还没建（继续 defer）／深度档选 B（mapgen 保证）／§15.2 保持分层／本轮做掉 1+2 再收尾**。顺带核出 HANDOFF 两条已过期的遗留：地名早已定（POI「无底蓝水」/ zone「悬粒水柱」·#343 拍过不动）。
+
+    **① shock 拦截不扣电（SPEC §13.1b·口孵深鱼时代就在的真 bug）**。`combat.ts::applyAttack` 在命中那一刻把 `bonusDamage` 加进伤害并记 `powerSpent`，而扣电块挂在**函数末尾**，中间两条 early return（**拦截转移**＝垂帘护卫体每一格的必经第一刀 / **目标免疫**）都从它前面跳走 ⇒ 放电加伤照样转移出去、一点电不扣。
+    **修法不是「把扣电搬到 return 之前」，而是就地结算**：电在触发那一刻已经放出、加伤也已计进 `dmg` ⇒ 与后续走哪条出口无关。触发处直接 `state = {...state, run:{...}}` 重绑定（`state` 是函数参数·仓内无 `no-param-reassign`），末尾那个 `powerSpent` 块整块删除 ⇒ **三条出口由同一处承担**（免疫那条是同源的第二个漏洞，顺带修好）。行数 **1159 → 1156**，SPEC §13.2 那条「零余量」现在有 4 行。
+    ⚠ **#343 记的「重排会动口孵深鱼那条 baseline 的电量读数」不成立**——核实后发现 `mouthbrooder__intercept_fires.json` **不带任何 weaponMod**，全库唯一带 shock 的 `weapon_knife_shock_mod__kill.json` 既不测拦截、`expect` 里也没有电量字段。实测 **55/55 逐字节不变**：这条修复零 baseline 影响，当初那条「留给下一个人」的顾虑是推断不是核实。
+
+    **② 门（本条最值钱的部分）**：新增 `playthrough-veil-combat §I`——I1 正常出口对照 / **I2 ★ 拦截出口必须扣同样多的电**（`Math.random` 钉 0 把 `interceptChance=0.5` 变成必拦截·成本从 `installedModMeta` 派生不抄字面量 10）。**回滚成旧实现实测：I1 绿、I2 红** ⇒ 证明这条门抓的正是这个 bug 而不是别的。
+    同批给 `engine/combatScenario.ts` 的 summary 加 **`finalPower`** 字段（`run.power` 住 run 顶层、**不在 `Stats` 里** ⇒ 原先 scenario 层根本断言不了电量），`playthrough-combat-scenarios` 的 `expect` schema / `MECHANICAL_FIELDS` / 校验三处同步——`--bless` 只刷新**已存在**的字段 ⇒ 加它不污染现有 55 条。
+    ⚠ **为什么门写在 playthrough 而不是新加一条 scenario json**：那套 baseline 默认共享**单一全局 `Math.random` 连续流**，新增一条会把后面所有 scenario 的流整体移位 ⇒ 54 条无关的一起变红。**这条沉淀成 quirk #291**。
+
+    **③ 垂帘入口深度档（SPEC §8 ⚠ 待裁 → 已裁·作者选 B）**。问题：海图/灯塔判档读 `zone.depthRange[0]`＝**声明值 95m**（`depthTiers.ts::depthTierForDepth` 不读节点），而 v2 起入口是外圈随便一片叶子 ⇒ 实测能落 115m ⇒ 「95m 稳落 tier 1」只描述声明值。作者在「认下来」与「mapgen 保证」之间选后者。
+    **实装＝新不变量 5f**：入口必须落在 `[d0, d0 + 带宽 × ENTRANCE_DEPTH_WINDOW_FRAC]`，`FRAC = 0.25` ⇒ 现行 `[95,115]` 上恰好是作者说的 **95–100m**（**写比例不写死 100**：`[d0,d1]` 是 zone 数据、硬写就多一份会漂的真相）。
+    **怎么做到而形状零代价**：入口候选集本就是「最外环的叶子」，它们各自落多深**取决于取向**（那个绕帘首的旋转）。⇒ 把原第 7 步的取向归一 + 深度派生**整块前移**成第 5a 步（纯搬运·只依赖第 3/4 步的撒点结果·不消耗 rng），取向选择从「5c 的 minimax 最大」改成**字典序**：先要「候选池里有点落进窗口」，满足的旋转里再取 minimax 最大。旋转对全图一视同仁 ⇒ 形状一个字节没改。实测三档夹具 × 200 seed：**5c 两条判据不降反升**（建议档 0.38/0.75 → 0.41/0.80·象限覆盖 99.5% → 100%），形状三条与度数分布不变；截图（`?editor=playtest` → 中层区 → 悬粒水柱）确认仍是「分叉树 + 就近织网」、31 节点四象限散布、无长弦无竖杆。
+    ⚠ **这不是 v1.1 那条被否掉的 5a 的复辟**：5a 要「入口＝全图**唯一**最浅」并为构造它给入口那条枝加几何特权（`ENTRANCE_LIFT` ＝ 那根竖杆）；5f 只要求「落在带顶那一档窗口里」，窗内通常有好几片叶子、照样 rng 随机挑，入口没有任何几何特权。
+    ⚠ **踩过一次**：第一版只把「真叶子」喂给取向评分，而须边被织光时第 5b 步会从「最外环无子节点」里挑并拆边 ⇒ **取向按 A 集合优化、入口从 B 集合挑**，大图 seed s19 就这么落到 105m、门红。修法＝统一成同一个 `entrancePool`。
+
+    **④ 两条门各守一端**：`playthrough-veil-mapgen §E` 的 **5f**（几何端·三档夹具 × 200 seed·**门自己复算窗口线、不 import 生成器常量** ⇒ 改了数不改门就会红）；`playthrough-depth-tiers §8`（**语义端**·拿真实 `zone.veil_curtain` + owner 灯塔跑 40 seed，断言「真实入口与声明值落**同一个 tier**」·实测 95–100m 全落 tier 1）。⇒ 带宽或 `depth_tiers.json` 的档位边界哪天变了、比例跟不上，会红在语义那条上——这正是「把散文变成会红的检查」（CLAUDE.md 元准则）。
+
+    **回归**：`npm run regress:sandbox` **107/107 全绿**（沙箱 build 按 #147/#272 自动跳·留 Mac/nightly）；`playthrough-combat-scenarios` **55/55**（**零字节改动**·零影响红线守住）；SAVE 不变(21)。改动 8 个文件：`engine/combat.ts` / `engine/combatScenario.ts` / `engine/mapgen-veil.ts` / `scripts/playthrough-{veil-combat,veil-mapgen,depth-tiers,combat-scenarios}.ts` / 垂帘 SPEC。
+
+    **遗留**：**垂帘还没有人真的玩过一整局**（27–31 格 × 每格一场是不是太长 / 护卫体拦截读不读得懂 / 50% 闩锁那一刻有没有感觉到阶段变了·`?editor=playtest` → 中层区 → 悬粒水柱 → 启动下潜）；数值统一调（`defer-number-tuning`·⚠ 帘首 `hp:300` ↔ `VEIL_REVIVE_HELM_COST=25` ↔ 帘首那格恒 3 位置由 `C=0.5H` 锁死·动其一两条门会红）；主线仍是空框架 ⇒ 四条 boss anchor 的真实发现门/打赢标记/章尾归属全部等主线重建。

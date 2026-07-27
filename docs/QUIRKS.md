@@ -572,3 +572,11 @@
     `--url` / `--click` 两个开关是同日为这件事加进 `scripts/shoot.mjs` 的（`--click` 存在的理由：**场景注入只造得出 `GameState`，造不出「哪个面板是展开的」——那是组件 `useState`**，于是所有"点开才看得见"的面板在 harness 里一张都截不到）。沙箱里若报 `EACCES rmdir /tmp/blue-vite-cache`，是上一轮跑剩的另一个 uid 占着，`SHOOT_VITE_CACHE=$(mktemp -d) npm run shoot:sandbox …` 绕过。
 
     **一般化的读法**：quirk #288 说「先截图」，这条补的是**截哪一张**——同一份几何在两个 consumer 上呈现完全不同，截错那张会把你带向一个不存在的问题。
+
+291. **往 `scenarios/combat/` 里**新增**一条 baseline，会把它后面所有 scenario 的 RNG 流整体移位 ⇒ 无关的几十条一起变红。要给战斗行为加断言，默认写进 `scripts/playthrough-*.ts`（手搭 state·自带 RNG 边界），不是新开一条 json。**（2026-07-27·#344·`scripts/playthrough-combat-scenarios.ts` L47–52 的 `PER_SCENARIO_SEED` 注释里写着，但「加个 scenario」是太自然的第一反应）
+
+    默认口径是**单一全局 `Math.random` 连续流**（`PT_PER_SCENARIO_SEED` 默认关）：55 条 scenario 依次跑、共享同一条流 ⇒ 插进去的那条消耗多少随机数，后面每一条的骰子都跟着挪。开关翻成 per-scenario 派生流可以根治，但**代价是所有 baseline 的 RNG 流全变，必须在 Mac 上 `--bless` 重生机械 expect 并逐条复核 diff**——那本身就是一个 session 的活。
+
+    ⇒ 加断言时按这个顺序挑落点：① 已有 scenario 的 `expect` 里**加字段**（零流变化·`finalHp`/`finalPower`/`logIncludes` 等）；② 写进 `playthrough-*.ts` 的隔离小节（本次 §13.1b 那条电量门就是这么落的）；③ 真需要一条端到端 baseline 时，才去开 per-scenario seed 那个开关，并按上面的代价规划。
+
+    **一般化的读法**：**共享全局 RNG 的测试套件里，「新增一个用例」不是加法操作。** 判据是「我这条会不会消耗随机数」——会，就先想清楚它插在谁前面。
