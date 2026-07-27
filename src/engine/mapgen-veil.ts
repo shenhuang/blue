@@ -56,14 +56,19 @@
 //   3. 双向连通（每条边两端互相登记·全图从入口可达）。
 //   4/7. **死头（degree 1）只许长在外圈**——见下方「不变量 4 与 7 打架，取交集」那段。
 //      构造来源＝**环 < 表长的每个节点都被强制分叉出 ≥1 个子节点**（第 2 步的 `forcedChildren`）⇒ 度数 ≥2。
-//   5. **深度的四条**（全部由第 3–7 步的几何构造保证·门 §E 逐 seed 守）：
+//   5. **深度的五条**（全部由第 3–7 步的几何构造保证·门 §E 逐 seed 守）：
 //      · **5b 帘首落在深度带中段**：帘首在图心（极半径 0）⇒ `depth = round((d0+d1)/2)`，误差 ≤0.5m。
 //      · **5c 树在帘首上下两侧都要够开**（**「不是竖杆 + 团」的看门人**）：上/下两侧的**节点数各 ≥30%**、
-//        **深度跨度各 ≥60% 半带**。构造来源＝第 7 步的**取向归一**（把整丛树旋到上下最平衡的那个角度·
+//        **深度跨度各 ≥60% 半带**。构造来源＝第 5a 步的**取向归一**（把整丛树旋到上下最平衡的那个角度·
 //        形状一个字节都不改，只改它挂在深度带上的姿势）。
 //      · **5d 所有深度落在 `[d0,d1]` 内**（clamp 的对照）。
 //      · **5e 入口是一片叶子**（degree 1·须边上的一格）且到帘首 ≥ `VEIL_MIN_HELM_HOPS_FROM_ENTRANCE`。
+//      · **5f 入口落在深度带最上一档窗口内**（2026-07-27 作者拍·`ENTRANCE_DEPTH_WINDOW_FRAC`）：海图/灯塔
+//        按 `zone.depthRange[0]`＝**声明值**判深度档，入口若能落到带底就成了两套档。构造来源＝取向选择
+//        的**字典序**（先要「候选池里有点落进窗口」，再取 5c 的 minimax 最大）⇒ 形状零代价。
 //      ⚠ **5a（入口＝全图唯一最浅）已于 v1.2 删除**（作者拍板放弃）。**别加回来**：它是那根竖杆的来源。
+//        5f **不是** 5a 的复辟：5a 要「唯一最浅」并为此给入口那条枝加几何特权，5f 只要「落在窗口里」、
+//        窗内照样随机挑叶子。
 //   6. 任何边只连同环或相邻环（构造保证：织网边只在环差 ≤1 的两点之间连 ⇒ 树层＝真实 BFS 环）。
 //   8. **不对称是硬要求**（SPEC §8.1 ⚠ / §14.1⑨）：完美对称的图里「度数最高的点＝帘首」，而声呐一记 ping
 //      诚实揭示全图拓扑（quirk #219）⇒ 对称等于把中枢位置白送。**v2 起这条基本是白给的**：帘首度数只有 3–4，
@@ -259,6 +264,24 @@ const ORIENT_SCAN_STEPS = 72;
 /** 取向归一的两条目标（与门 §E 的 5c 判据同口径·门那边独立复算，两套对拍）。 */
 const ORIENT_TARGET_SPAN = 0.6; // 上/下两侧深度跨度各 ≥ 半带的这个比例
 const ORIENT_TARGET_SHARE = 0.3; // 上/下两侧节点数各 ≥ 非帘首节点的这个比例
+
+/**
+ * **入口深度窗**（× 深度带宽·从带顶 `d0` 往下量）。作者 2026-07-27 拍：入口必须落在 95–100m 内。
+ *
+ * 守的是什么：海图 / 灯塔那侧判「这个潜点属于哪一档深度」读的是 **`zone.depthRange[0]`＝声明值**
+ * （`depthTiers.ts::depthTierForDepth`·它不读节点），而 v2 起入口是外圈随便一片叶子 ⇒ 实测能落到 115m。
+ * 于是「95m 稳落 tier 1」只描述了声明值，潜内真正的起点可能已经跨到下一档去了。⇒ 这里把两者钉回一起。
+ *
+ * 为什么是**比例**而不是硬写 `100`：`[d0,d1]` 是 zone 数据、随时可能改；写死 100 就多了一份会漂的真相。
+ * 0.25 × 20m 带宽 ＝ 5m ⇒ 现行 `[95,115]` 上恰好兑现作者说的 95–100（SPEC §8）。
+ * 两条门各守一端：
+ *   · 几何端 `playthrough-veil-mapgen §E` 的**不变量 5f**（三档夹具 × 200 seed·门自己复算窗口线、不 import
+ *     本常量 ⇒ 改了数不改门就会红）；
+ *   · 语义端 `playthrough-depth-tiers §8`——拿**真实** `zone.veil_curtain` + owner 灯塔跑 40 seed，断言
+ *     「真实入口深度与 `depthRange[0]` 落**同一个 tier**」。带宽或 `depth_tiers.json` 的档位边界哪天变了、
+ *     这个比例跟不上，会红在那条上。
+ */
+const ENTRANCE_DEPTH_WINDOW_FRAC = 0.25;
 
 // ============================================================
 // 生成器
@@ -483,26 +506,116 @@ export function generateVeilMap(opts: GenOpts, baseD0: number, baseD1: number): 
     }
   }
 
-  // —— 5b. 入口 ＝ **最外那一环（须边）上的一片叶子**（rng 挑）——
+  // —— 5a. 取向归一 + 深度 ＝ **y 坐标的仿射映射**（派生量·不是任何跳数的函数）——
+  //    ⚠ **这一块原本编号第 7 步、排在最后**；2026-07-27 提前到这里，因为第 5b 步挑入口现在要读**深度**
+  //    （入口必须落进深度带最上面那一档窗口·见 5b）。前移是**纯搬运**：取向只依赖第 3/4 步的撒点结果
+  //    （`angleOf`/`radOf`），与入口、与第 6 步补出来的边都无关，**不消耗 rng、不改任何几何**。
+  //    ① **取向**：整丛树绕帘首旋一个角度。**形状一个字节都不改**——只改它挂在深度带上的姿势。
+  //       目标＝上下两侧都够开（不变量 5c）：把「深度跨度比」与「节点数占比」两条判据各自归一化成
+  //       「达标倍数」，取**最小者最大**（minimax）。⇒ 5c 从「靠运气」变成构造保证，而**不必**像 v1.2 那样
+  //       把枝的相位钉死（钉相位＝刚性辐条＝作者否掉的那一版）。
+  //    ② **深度**：`stepY` ＝ 半带宽 / 全图最大 |y| ⇒ 整丛树恰好缩进 `[d0,d1]`，帘首（y=0）落带中段。
+  //    ⚠ 帘首 105 / 带顶 95 / 带底 115 那三个数**刻意不硬编码**：全是 `[d0,d1]` 的派生。
+  //    ⚠ `clamp` 只是数值兜底（浮点）：构造上 |y·stepY| ≤ 半带宽 ⇒ 本来就落在带内（不变量 5d）。
+  //    ③ **入口深度窗（2026-07-27 加）**：取向同时决定「最外环那些叶子分别落多深」。旋对了，须边上就有
+  //       叶子落进带顶那一档窗口 ⇒ 第 5b 步挑得出合法入口。⇒ 取向选择改成**字典序**：先要「窗内有叶」，
+  //       在满足这一条的旋转里再取 5c 的 minimax 最大者。**这不是给入口加几何特权**（v1.1 的
+  //       `ENTRANCE_LIFT` 是把入口那条枝拉长 ⇒ 竖杆）——旋转对全图一视同仁，形状一个字节不改。
+  const dMid = (d0 + d1) / 2;
+  const halfSpan = (d1 - d0) / 2;
+  const entranceDepthCap = d0 + (d1 - d0) * ENTRANCE_DEPTH_WINDOW_FRAC;
+  // 入口候选池（织网已完成 ⇒ 此刻确定；第 6 步只给**非入口**节点补边）：
+  //   · 首选＝最外环上的**真叶子**（degree 1）；
+  //   · 须边整条被织光时（小概率）退到「最外环里没有子节点的点」——第 5b 步会拆掉它的织网边把它变回叶子。
+  // 两者用**同一个池子**参与取向评分，否则会出现「取向按叶子优化、实际入口从另一个集合里挑」的错位
+  // （2026-07-27 实测过：大图 seed s19 就是这么落到 105m 的）。
+  const rimLeaves: number[] = [];
+  const rimNoChild: number[] = [];
+  for (let i = 1; i < n; i++) {
+    if (ringOf[i] !== maxRing) continue;
+    if (adj[i].size === 1) rimLeaves.push(i);
+    if (childrenOf[i].length === 0) rimNoChild.push(i);
+  }
+  const entrancePool = rimLeaves.length > 0 ? rimLeaves : rimNoChild;
+  /** @returns `[5c 的 minimax 得分, 入口候选池里是否有点落进入口深度窗]` */
+  const scoreOrientation = (rot: number): [number, boolean] => {
+    let up = 0;
+    let down = 0;
+    for (let i = 1; i < n; i++) {
+      const y = -Math.sin(angleOf[i] + rot) * radOf[i];
+      if (-y > up) up = -y;
+      if (y > down) down = y;
+    }
+    const extent = Math.max(up, down, 1e-9);
+    const step = halfSpan / extent;
+    const depthAt = (i: number): number =>
+      Math.round(clamp(dMid + -Math.sin(angleOf[i] + rot) * radOf[i] * step, d0, d1));
+    let above = 0;
+    let below = 0;
+    for (let i = 1; i < n; i++) {
+      const depth = depthAt(i);
+      if (depth < Math.round(dMid)) above++;
+      else if (depth > Math.round(dMid)) below++;
+    }
+    const nonHelm = Math.max(1, n - 1);
+    const spanScore = Math.min(up, down) / extent / ORIENT_TARGET_SPAN;
+    const shareScore = Math.min(above, below) / nonHelm / ORIENT_TARGET_SHARE;
+    return [Math.min(spanScore, shareScore), entrancePool.some((i) => depthAt(i) <= entranceDepthCap)];
+  };
+  let rotation = 0;
+  let bestScore = -Infinity;
+  let bestWindowed = false;
+  for (let k = 0; k < ORIENT_SCAN_STEPS; k++) {
+    const rot = (k / ORIENT_SCAN_STEPS) * Math.PI * 2;
+    const [s, windowed] = scoreOrientation(rot);
+    // 字典序：① 窗内有叶的旋转一律优于没有的；② 同类里取 5c 的 minimax 更大者。
+    // 严格大于 ⇒ 并列取 k 最小者（显式确定性）。
+    const better = windowed !== bestWindowed ? windowed : s > bestScore;
+    if (better) {
+      bestScore = s;
+      bestWindowed = windowed;
+      rotation = rot;
+    }
+  }
+  const xUnits = new Array<number>(n).fill(0);
+  const yUnits = new Array<number>(n).fill(0);
+  let extentY = 1e-9;
+  for (let i = 1; i < n; i++) {
+    xUnits[i] = Math.cos(angleOf[i] + rotation) * radOf[i];
+    yUnits[i] = -Math.sin(angleOf[i] + rotation) * radOf[i];
+    if (Math.abs(yUnits[i]) > extentY) extentY = Math.abs(yUnits[i]);
+  }
+  const stepY = halfSpan / extentY;
+  const depthOf = (i: number): number => Math.round(clamp(dMid + yUnits[i] * stepY, d0, d1));
+
+  // —— 5b. 入口 ＝ **最外那一环（须边）上、且落在深度带最上一档窗口里的**一片叶子（rng 挑）——
   //    ⚠ v2 删掉了 v1.2「入口那条枝不挂横窜边 + 额外伸一截」的整套特判（那是那根笔直长天线的来源）：
   //    入口只是须边上的普通一格，没有任何几何特权。
   //    **为什么钉在最外环而不是「环 ≥ 表长的任意叶子」**：① SPEC §8.2 的原话就是「帘子的**外缘**那一格」；
   //    ② `入口到帘首 ≡ ringCap ＝ 表长+1` 因此是**构造常数**而不是掷点结果 ⇒ 不变量 2 有裕量（不是贴着 3
   //    那条线），外圈那两环是一片真正的安全集结区（SPEC §3）。
   //    「环 ≡ 到帘首跳数」是构造保证（织网边环差 ≤1）⇒ 不变量 2/5e 自动成立、不需要重摇。
-  const leaves: number[] = [];
-  for (let i = 1; i < n; i++) {
-    if (adj[i].size === 1 && ringOf[i] === maxRing) leaves.push(i);
-  }
+  //    **深度窗（2026-07-27 · 作者拍）**：候选还要落在 `[d0, d0 + 带宽×ENTRANCE_DEPTH_WINDOW_FRAC]` 内
+  //    （现行 `[95,115]` ⇒ 95–100m）。理由见那个常量的档头：海图侧按 `depthRange[0]` 归档，潜内起点
+  //    不能跑到别的深度档去。⚠ **这不是把 v1.1 的「入口＝全图唯一最浅」偷偷加回来**——那条要求入口是
+  //    *唯一*最浅点、并为此给它加几何特权（`ENTRANCE_LIFT` ＝ 那根竖杆）；这里只要求它**落在带顶那一档窗
+  //    口里**，窗口内通常有好几片叶子、照样 rng 随机挑，形状不因此获得任何特权。
+  //    候选池（`entrancePool`）在第 5a 步就算好了——取向那一轮要用**同一个池子**判「这个旋转下窗内有没有点」。
+  const poolInWindow = entrancePool.filter((i) => depthOf(i) <= entranceDepthCap);
   let entranceIdx: number;
-  if (leaves.length > 0) {
-    entranceIdx = leaves[randInt(0, leaves.length - 1, rng)];
+  if (poolInWindow.length > 0) {
+    entranceIdx = poolInWindow[randInt(0, poolInWindow.length - 1, rng)];
+  } else if (entrancePool.length > 0) {
+    // 窗内无候选——**别重摇整张图、也别放宽到别的环**：退到「池子里最浅的那个」。
+    // 走到这里意味着 72 个取向里**一个都没能**把候选转进窗口（第 5a 步③ 的字典序已经优先找过了），
+    // 属于形状极端的图。门 §E 的 5f 会红——那是**有意**的：真出现了就该有人来看一眼，而不是静默降级。
+    entranceIdx = entrancePool.reduce((a, b) => (depthOf(b) < depthOf(a) ? b : a));
   } else {
-    // 兜底（小概率：须边整条都被织进去了）——**别重摇整张图**，把最外环某个点的织网边拆掉当叶子。
-    // 拆的是织网边不是树边 ⇒ 连通性与环号都不动；被拆的点在最外环（> 表长）⇒ 允许 degree 1。
-    const rim: number[] = [];
-    for (let i = 1; i < n; i++) if (ringOf[i] === maxRing && childrenOf[i].length === 0) rim.push(i);
-    entranceIdx = rim.length > 0 ? rim[randInt(0, rim.length - 1, rng)] : n - 1;
+    entranceIdx = n - 1; // 池子空（理论上到不了：树至少有一片梢）——留个确定性的落点，别抛。
+  }
+  if (rimLeaves.length === 0) {
+    // 须边整条都被织进去了 ⇒ 入口是从 `rimNoChild` 里挑的、还不是叶子：把它的**织网边**拆掉变回叶子
+    // （拆的是织网边不是树边 ⇒ 连通性与环号都不动；被拆的点在最外环（> 表长）⇒ 允许 degree 1）。
     for (const v of [...adj[entranceIdx]]) {
       if (ringOf[v] === ringOf[entranceIdx] - 1 && childrenOf[v].includes(entranceIdx)) continue; // 留树边
       adj[entranceIdx].delete(v);
@@ -536,60 +649,8 @@ export function generateVeilMap(opts: GenOpts, baseD0: number, baseD1: number): 
     link(best.a, best.b);
   }
 
-  // —— 7. 取向归一 + 深度 ＝ **y 坐标的仿射映射**（派生量·不是任何跳数的函数）——
-  //    ① **取向**：整丛树绕帘首旋一个角度。**形状一个字节都不改**——只改它挂在深度带上的姿势。
-  //       目标＝上下两侧都够开（不变量 5c）：把「深度跨度比」与「节点数占比」两条判据各自归一化成
-  //       「达标倍数」，取**最小者最大**（minimax）。⇒ 5c 从「靠运气」变成构造保证，而**不必**像 v1.2 那样
-  //       把枝的相位钉死（钉相位＝刚性辐条＝作者否掉的那一版）。
-  //    ② **深度**：`stepY` ＝ 半带宽 / 全图最大 |y| ⇒ 整丛树恰好缩进 `[d0,d1]`，帘首（y=0）落带中段。
-  //    ⚠ 帘首 105 / 带顶 95 / 带底 115 那三个数**刻意不硬编码**：全是 `[d0,d1]` 的派生。
-  //    ⚠ `clamp` 只是数值兜底（浮点）：构造上 |y·stepY| ≤ 半带宽 ⇒ 本来就落在带内（不变量 5d）。
-  const dMid = (d0 + d1) / 2;
-  const halfSpan = (d1 - d0) / 2;
-  const scoreOrientation = (rot: number): number => {
-    let up = 0;
-    let down = 0;
-    for (let i = 1; i < n; i++) {
-      const y = -Math.sin(angleOf[i] + rot) * radOf[i];
-      if (-y > up) up = -y;
-      if (y > down) down = y;
-    }
-    const extent = Math.max(up, down, 1e-9);
-    const step = halfSpan / extent;
-    let above = 0;
-    let below = 0;
-    for (let i = 1; i < n; i++) {
-      const depth = Math.round(clamp(dMid + -Math.sin(angleOf[i] + rot) * radOf[i] * step, d0, d1));
-      if (depth < Math.round(dMid)) above++;
-      else if (depth > Math.round(dMid)) below++;
-    }
-    const nonHelm = Math.max(1, n - 1);
-    const spanScore = Math.min(up, down) / extent / ORIENT_TARGET_SPAN;
-    const shareScore = Math.min(above, below) / nonHelm / ORIENT_TARGET_SHARE;
-    return Math.min(spanScore, shareScore);
-  };
-  let rotation = 0;
-  let bestScore = -Infinity;
-  for (let k = 0; k < ORIENT_SCAN_STEPS; k++) {
-    const rot = (k / ORIENT_SCAN_STEPS) * Math.PI * 2;
-    const s = scoreOrientation(rot);
-    if (s > bestScore) {
-      // 严格大于 ⇒ 并列取 k 最小者（显式确定性）
-      bestScore = s;
-      rotation = rot;
-    }
-  }
-  const xUnits = new Array<number>(n).fill(0);
-  const yUnits = new Array<number>(n).fill(0);
-  let extentY = 1e-9;
-  for (let i = 1; i < n; i++) {
-    xUnits[i] = Math.cos(angleOf[i] + rotation) * radOf[i];
-    yUnits[i] = -Math.sin(angleOf[i] + rotation) * radOf[i];
-    if (Math.abs(yUnits[i]) > extentY) extentY = Math.abs(yUnits[i]);
-  }
-  const stepY = halfSpan / extentY;
-  const depthOf = (i: number): number => Math.round(clamp(dMid + yUnits[i] * stepY, d0, d1));
-
+  // —— 7. 取向归一 + 深度 —— **①② 已提前到第 5a 步执行**（见那里的档头：入口挑选要读深度）。
+  //    留在这里的只有 x 的米制换算。
   //    x 与 depth **同一个米制**（`FAN_X_ASPECT = 1` ⇒ 各向同性）：渲染等比，横纵不同尺会把图拉成扁饼。
   const mPerUnitX = stepY * FAN_X_ASPECT;
   const xOf = new Array<number>(n).fill(0);

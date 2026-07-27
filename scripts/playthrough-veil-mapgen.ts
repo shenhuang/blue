@@ -180,6 +180,12 @@ const MIN_SIDE_SHARE = 0.3;
 const MIN_SIDE_SPAN_RATIO = 0.6;
 
 /**
+ * 入口深度窗（× 带宽·从带顶量起）——**门这边独立写一份、不 import 生成器的常量**（两套对拍的房规：
+ * 生成器改了数、门不跟着改就会红，逼人来看一眼这是不是有意的）。语义见 `mapgen-veil.ts` 那个常量档头。
+ */
+const ENTRANCE_DEPTH_WINDOW_FRAC = 0.25;
+
+/**
  * 夹具三档（SPEC §14.2：节点数与图半径 defer ⇒ 门必须跨规模扫，否则落点车道换个 layerCount 就漏检）。
  * 深度窗照 SPEC §8 拍的 `depthRange:[95,115]`（落点入口 95m 稳落 tier 1）；另加一档更窄的带（span 8m）
  * ——它盯的是**取整裕量**那一支：深度由 y 派生 ⇒ 带越窄，「上下两侧各占 60% 半带跨度」的米制裕量越薄
@@ -254,6 +260,8 @@ for (const fx of FIXTURES) {
   let maxTies = -Infinity;
   let minHelmDepth = Infinity;
   let maxHelmDepth = -Infinity;
+  let minEntranceDepth = Infinity;
+  let maxEntranceDepth = -Infinity;
   let minLeaves = Infinity;
   let maxLeaves = -Infinity;
   let quad3Ok = 0;
@@ -430,6 +438,21 @@ for (const fx of FIXTURES) {
       `${tag}：入口 degree ${map.nodes[map.startNodeId].connectsTo.length} ≠ 1——入口不再是一片叶子` +
         '（SPEC §8.1 不变量 5e/7·入口被织网缝上了 ⇒ 入口到帘首多出第二条路、跳数场变形）',
     );
+    // **5f：入口落在深度带最上一档窗口内**（作者 2026-07-27 拍·`ENTRANCE_DEPTH_WINDOW_FRAC`）。
+    // 守的是「海图声明的深度档 ≡ 潜内真实起点的深度档」：`depthTiers.ts` 判档读的是 `zone.depthRange[0]`
+    // ＝**声明值**、不读节点，而 v2 起入口是外圈随便一片叶子 ⇒ 曾能落到带底（`[95,115]` 上实测 115m）。
+    // ⚠ 这**不是** v1.1 那条被作者否掉的 5a（「入口＝全图唯一最浅」＋为它加几何特权 ⇒ 那根竖杆）：
+    // 窗口内通常有好几片叶子、照样随机挑，入口没有任何几何特权。门这边**独立复算**窗口线（不 import
+    // 生成器的常量），两套对拍。
+    const entranceDepth = map.nodes[map.startNodeId].depth;
+    const entranceCap = fx.d0 + bandSpan * ENTRANCE_DEPTH_WINDOW_FRAC;
+    assert(
+      entranceDepth <= entranceCap,
+      `${tag}：入口深度 ${entranceDepth}m 越出窗口 [${fx.d0}, ${entranceCap}]m` +
+        '——海图/灯塔按 zone.depthRange[0] 归档，潜内起点却落到别的深度档去了（SPEC §8·不变量 5f）',
+    );
+    minEntranceDepth = Math.min(minEntranceDepth, entranceDepth);
+    maxEntranceDepth = Math.max(maxEntranceDepth, entranceDepth);
     // 5b：帘首落深度带中段（构造＝帘首在图心、极半径 0 ⇒ 深度恒 round(dMid)）
     assert(
       Math.abs(helmDepth - dMid) <= bandSpan * HELM_MID_BAND_TOL,
@@ -602,6 +625,10 @@ for (const fx of FIXTURES) {
   L(
     `    ✓ 帘首深度 ${minHelmDepth}–${maxHelmDepth}m（带中段 ${(fx.d0 + fx.d1) / 2}m·容差 ${(HELM_MID_BAND_TOL * 100).toFixed(0)}%）；` +
       `全图深度 ${minNodeDepth}–${maxNodeDepth}m ⊂ [${fx.d0},${fx.d1}]（帘首/带顶/带底 全是 [d0,d1] 的派生·非硬编码）`,
+  );
+  L(
+    `    ✓ **入口深度 ${minEntranceDepth}–${maxEntranceDepth}m ⊆ 窗口 [${fx.d0},${fx.d0 + (fx.d1 - fx.d0) * ENTRANCE_DEPTH_WINDOW_FRAC}]m**` +
+      `（不变量 5f·海图按 depthRange[0] 归档 ⇒ 潜内起点不许跨档；窗内仍随机挑叶子·非 v1.1 那条「唯一最浅」）`,
   );
   L(
     `    ✓ 上下都够开（5c 两条硬判据）：两侧节点占比 min 逐图 ${minSideShare.toFixed(2)}·均值 ${meanSideShare.toFixed(2)}` +

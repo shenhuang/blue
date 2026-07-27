@@ -194,4 +194,50 @@ assert(
 );
 L('  depthTiers 无潜内入口（纯海图层门）✓');
 
+// ============================================================
+// 8. 声明入口深度 ≡ 潜内真实起点的深度档（2026-07-27·垂帘 SPEC §8 作者拍）
+// ============================================================
+//
+// 本门第 2 条判档读的是 **`poiEntryDepth` ＝ `modifier.depthRange[0] ?? zone.depthRange[0]`**，
+// 也就是**声明值**——它不读地图节点。绝大多数 zone 无所谓：`generateDiveMap` 的通用路径让起点恰好落在
+// `depthRange[0]`。但**帘幕图（`mapShape:'veil'`）的入口是生成时从外圈叶子里挑出来的**，v2 刚落地时
+// 实测能落到带底（`[95,115]` 上出现过 115m）⇒ 海图上写着「tier 1·建成中层浮标 + 声呐 Lv.1」，玩家
+// 真正下去的那一格却已经跨到下一档。⇒ mapgen 侧加了入口深度窗（`ENTRANCE_DEPTH_WINDOW_FRAC`），
+// 这里从**语义那一端**对拍：真实生成图的入口，必须与声明值落**同一个 tier**。
+//
+// 这条比 mapgen 门里那条几何断言（`playthrough-veil-mapgen §E` 的 5f）更本质：它读的是真实档位边界，
+// 带宽或 `depth_tiers.json` 哪天改了、几何窗口跟不上，会红在这里。
+L('\n========== 8. 声明深度档 ≡ 真实入口深度档（生成时挑入口的那些图）==========');
+{
+  const { generateDiveMap } = await import('../src/engine/mapgen');
+  const { getZone } = await import('../src/engine/zones');
+  const { listChartAnchors } = await import('../src/engine/chart');
+
+  const generated = listChartAnchors().filter((p) => getZone(p.zoneId)?.mapShape === 'veil');
+  assert(generated.length > 0, '8: 没找到任何「生成时挑入口」的 anchor（mapShape=veil）——本节失去意义，别静默跳过');
+
+  for (const poi of generated) {
+    const zone = getZone(poi.zoneId)!;
+    const declared = poiEntryDepth(poi);
+    assert(declared !== undefined, `8: ${poi.id} 取不到声明入口深度`);
+    const owner = poi.owner;
+    assert(owner !== undefined, `8: ${poi.id} 无 owner ⇒ 判不了档（absolute POI 请另行豁免并说明）`);
+    const declaredTier = depthTierForDepth(owner!, declared!);
+    let minD = Infinity;
+    let maxD = -Infinity;
+    for (let i = 0; i < 40; i++) {
+      const map = generateDiveMap({ zone, profileFlags: new Set<string>(), seedKey: `${poi.id}#dt${i}` });
+      const entryDepth = map.nodes[map.startNodeId].depth;
+      minD = Math.min(minD, entryDepth);
+      maxD = Math.max(maxD, entryDepth);
+      assert(
+        depthTierForDepth(owner!, entryDepth) === declaredTier,
+        `8: ${poi.id} seed dt${i}：真实入口 ${entryDepth}m 落 tier ${depthTierForDepth(owner!, entryDepth)}，` +
+          `而海图按声明值 ${declared}m 归 tier ${declaredTier}——两套档（垂帘 SPEC §8）`,
+      );
+    }
+    L(`  ${poi.id}（${owner}）：声明 ${declared}m → tier ${declaredTier}；40 seed 实测入口 ${minD}–${maxD}m 全落同档 ✓`);
+  }
+}
+
 pt.done();
