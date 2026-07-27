@@ -6,7 +6,9 @@ import { getAffixMeta } from '@/engine/affixes';
 // 垂帘 boss 的敌人栏读点（SPEC §12.3）：倒计时圈是**这只 boss 唯一的明牌信息**——缺了它玩家
 // 没法规划「一个窗口内一次收割」的收割窗口，§7 那个核心动词直接不成立。判据全走引擎侧的只读
 // 小助手（守 engine↛ui·quirk #95：UI 不自己解读 combat.veil 的内部形状）。
-import { veilRevivalFor, isVeilBud } from '@/engine/combat-veil';
+import { veilRevivalFor, veilFormOf } from '@/engine/combat-veil';
+import { veilGuardsProtecting } from '@/engine/combat-veil-organs';
+import { VEIL_UNIT_IDS, veilFormHpMax, type VeilForm } from '@/engine/veil';
 import { beginAscent } from '@/engine/transitions';
 import { isCombatAscentBlocked } from '@/engine/ascent';
 import { StatusBar } from './StatusBar';
@@ -108,17 +110,40 @@ export function CombatView({ state, onStateChange }: Props) {
   // 敌人卡片列表＋日志行（手机合并 tab／桌面独立右栏共用同一份数据，只是外层分组不同——
   // 避免同一段渲染逻辑抄两份）。
   /**
-   * 垂帘敌人栏的三条明牌（SPEC §12.3 的三条 UI 硬要求）：**倒计时圈**（正在复活的位置还剩几回合）、
-   * **芽体可辨**（第 2 次复活长出来的半透明货色·打法完全不同）、**帘首/芽区与功能体可辨**
-   * （它们是不同的目标类别——芽区决定「哪一类不再回来」，帘首决定终局）。
+   * 垂帘敌人栏的明牌（SPEC §12.3 的 UI 硬要求·**v1 增删各一**）：
+   *  - **倒计时圈**：正在复活的位置还剩几回合。「这是这只 boss 唯一的明牌信息」——缺了它玩家没法规划
+   *    收割窗口，§7 的动词不成立。
+   *  - **形态可辨**：完整体 / 芽体 / **幼体**（v1 形态链第四档·§5）——三档的打法与威胁完全不同。
+   *  - **帘首可辨**：它是唯一永久可杀的目标。
+   *  - **v1 新增①「被挡着」**：目标正被 N 只存活护卫体保护（§2.2）——打它有概率被接走。
+   *    §12.3 明写「拦截要看得见，否则玩家会读成我的伤害凭空消失了」；日志是事后那一半，这是事前那一半。
+   *  - **v1 新增②「停止复活」**：帘首过了 50% ⇒ 闩锁（§3.2）⇒ 二阶段。这是玩家**唯一读得到的阶段分界**，
+   *    从那一刻起场上不再有东西站起来。
+   *  - **v1 删除「芽区」标签**：芽区群整节删除（§6.1）。
    * 非垂帘战斗（`combat.veil` 缺席）⇒ 恒 null ⇒ 敌人卡 DOM 逐字节不变。
    */
   const veilBadgeFor = (e: EnemyInstance) => {
     if (!combat.veil) return null;
     const revival = veilRevivalFor(combat, e.instanceId);
-    const role: 'helm' | 'budZone' | null =
-      getEnemyDef(e.defId)?.role === 'boss' ? 'helm' : combat.veil.budZones?.[e.instanceId] ? 'budZone' : null;
-    return { turnsLeft: revival?.turnsLeft, bud: isVeilBud(combat, e.instanceId), role };
+    // ⚠ **认稳定 id，别用 `role === 'boss'`**（引擎侧 `combat-veil.ts::maybeVeilCollapse` 档头已为同一件事
+    // 写过一整段「碰巧成立的代理」的告示，UI 这边 2026-07-26 复核时才补上）：`EnemyRole` 是**内容侧的生态位轴**
+    // （`pickEnemy` 拿它当检索过滤器），哪天为了不让帘首被抽进普通遭遇池而改它的 `role`，
+    // 下面那两个标签（`· 中枢` 与 `· 不再长了`）会**一起静默消失**——而它们分别是 §12.3 的
+    // 「帘首要能与功能体一眼分辨」和 v1 唯一的阶段分界。
+    const helm = e.defId === VEIL_UNIT_IDS.helm;
+    const def = getEnemyDef(e.defId);
+    const form = veilFormOf(combat, e.instanceId);
+    return {
+      turnsLeft: revival?.turnsLeft,
+      form,
+      helm,
+      shielded: veilGuardsProtecting(combat, e.instanceId),
+      phaseTwo: combat.veil.reviveHalted === true,
+      // **HP 条的分母必须认形态**（§12.3「每只的 HP 必须读得到·削而不杀要能规划」）：芽体的满血是
+      // `def.hp × 0.4`，拿 `def.hp` 当分母会让**刚长出来的**芽体显示 40%、幼体 15% ⇒ 玩家分不出
+      // 「这只是新长的」还是「已经被我打掉一半」，而那正是他要规划收割窗口的那个读数。
+      hpMax: def && form ? veilFormHpMax(def.hp, form) : undefined,
+    };
   };
   const enemyCards = combat.enemies.map((e) => {
     // 链鳗：活着但不是最前存活节 → 被挡住（不可选·给提示）；非按序遭遇恒可达。
@@ -275,16 +300,34 @@ export function CombatView({ state, onStateChange }: Props) {
  * 垂帘敌人栏徽标（SPEC §12.3·由 `CombatView` 的 `veilBadgeFor` 从引擎只读助手算出）。
  * `null` ＝非垂帘战斗 ⇒ 下面全部分支短路 ⇒ 敌人卡 DOM 与既有逐字节不变。
  */
-type VeilBadge = { turnsLeft?: number; bud: boolean; role: 'helm' | 'budZone' | null } | null;
+type VeilBadge = {
+  turnsLeft?: number;
+  form: VeilForm | null;
+  helm: boolean;
+  /** 有几只存活护卫体在保护这一只（>0 ⇒ 打它有概率被接走·SPEC §2.2） */
+  shielded: number;
+  /** 帘首已过 50% ⇒ 复活永久停止（§3.2 闩锁·全场同一个值） */
+  phaseTwo: boolean;
+  /** **这一档形态自己的满血**（HP 条分母·`undefined` ＝ 用 `def.hp`）。 */
+  hpMax?: number;
+} | null;
 
-/** 倒计时圈（§12.3「这是这只 boss 唯一的明牌信息」）+ 类别/芽体标签。非垂帘 ⇒ 什么都不渲染。 */
+/** 倒计时圈（§12.3「这是这只 boss 唯一的明牌信息」）+ 中枢/形态/被挡/阶段标签。非垂帘 ⇒ 什么都不渲染。 */
 function VeilMarks({ veil }: { veil: VeilBadge }) {
   if (!veil) return null;
   return (
     <>
-      {veil.role === 'helm' && <span className="veil-tag veil-tag-helm"> · 中枢</span>}
-      {veil.role === 'budZone' && <span className="veil-tag veil-tag-bud-zone"> · 芽区</span>}
-      {veil.bud && <span className="veil-tag veil-tag-bud"> · 芽体</span>}
+      {veil.helm && <span className="veil-tag veil-tag-helm"> · 中枢</span>}
+      {/* 阶段二只挂在帘首那张卡上：它是全场的状态，挂满每张卡只会变成噪声。 */}
+      {veil.helm && veil.phaseTwo && <span className="veil-tag veil-tag-phase2"> · 不再长了</span>}
+      {veil.form === 'bud' && <span className="veil-tag veil-tag-bud"> · 芽体</span>}
+      {veil.form === 'juvenile' && <span className="veil-tag veil-tag-juvenile"> · 幼体</span>}
+      {veil.shielded > 0 && (
+        <span className="veil-tag veil-tag-shield" title="护卫体会以一定概率替它接下你的攻击（SPEC §2.2）">
+          {' '}
+          · 被挡{veil.shielded > 1 ? `×${veil.shielded}` : ''}
+        </span>
+      )}
     </>
   );
 }
@@ -304,7 +347,9 @@ function EnemyCard({
 }) {
   const def = getEnemyDef(enemy.defId);
   if (!def) return null;
-  const hpPct = Math.max(0, (enemy.hp / def.hp) * 100);
+  // 分母优先取**这只此刻这一档的满血**（垂帘退化形态：芽体 ×0.4 / 幼体 ×0.15·`veil.hpMax`），
+  // 缺省回落 `def.hp`（一切非垂帘敌人逐字节不变）。理由见 `veilBadgeFor` 里那段 ⚠。
+  const hpPct = Math.max(0, (enemy.hp / (veil?.hpMax ?? def.hp)) * 100);
   const dead = enemy.hp <= 0;
   // 次数血条（hitsToKill·菌势 boss SPEC §3）：以「打几下」记血的敌人——血条画成**等大分格**，
   // 读数即剩余命中次数（守 ui-tidy-preference：等大方格 / 对齐优先·不加插画）。不带该字段的敌人

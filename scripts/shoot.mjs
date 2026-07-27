@@ -76,8 +76,23 @@ for (const scene of scenes) {
     });
     const page = await ctx.newPage();
     try {
-      await page.goto(`${BASE}/?dev&scene=${scene}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
-      await page.waitForSelector('.app, .scene-preview-unknown', { timeout: 20000 });
+      // `--url '<query>'`：绕开 `?dev&scene=` 直接开任意入口（用它截 **`?editor` 工作台**——
+      // 那边的 `SonarMapView` 才是**整图**预览，而游戏内的 `SonarScanPanel` 只是 220×300 的取景窗
+      // ⇒ 想验收「地图整体形状」只能走这条。2026-07-26 加·同 `--click` 一起用）。
+      // `--scenes` 仍决定输出文件名（多个 url 就跑多次），故这里只换地址不换命名。
+      const urlOverride = arg('--url', '');
+      await page.goto(urlOverride ? `${BASE}/${urlOverride}` : `${BASE}/?dev&scene=${scene}`, { waitUntil: 'domcontentloaded', timeout: 30000 });
+      await page.waitForSelector(urlOverride ? 'body' : '.app, .scene-preview-unknown', { timeout: 20000 });
+      // `--click <selector>[,<selector>…]`：注入前**点开**藏在组件本地态后面的面板。
+      // 为什么需要这条（2026-07-26 加·垂帘 v1.1 的形状验收撞上的）：场景注入只能造 **GameState**，
+      // 而「哪个面板是展开的」是 `DiveHeader` 的 `useState`（`activePanel`）——**场景造不出来**。
+      // 于是声呐图、战利品、装备三个面板在 harness 里**一张都截不到**，而声呐图恰恰是地图形状的唯一看法。
+      // 通用而不是给声呐开特例：任何「按钮点开才看得见」的画面都能用它截（选择器建议用 aria-label）。
+      const clicks = arg('--click', '').split(',').map((s) => s.trim()).filter(Boolean);
+      for (const sel of clicks) {
+        await page.click(sel, { timeout: 5000 });
+        await page.waitForTimeout(200);
+      }
       await page.waitForTimeout(600); // 让字体/布局稳定帧
       const probe = await page.evaluate(() => ({ iw: innerWidth, phone: matchMedia('(max-width: 480px)').matches }));
       const out = resolve(OUT, `${scene}__${vp.name}.png`);

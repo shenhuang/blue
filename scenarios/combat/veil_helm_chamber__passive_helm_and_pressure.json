@@ -1,15 +1,35 @@
 {
-  "_comment": "垂帘 §6 终局那一格（帘首 + 三芽区 + 三类功能体）——**帘首与生殖体两个 def 的唯一 baseline**。本条钉两件与 SPEC 直接对应的事：① **帘首不攻击**（attacks=[] ⇒ 走 combat.ts 既有『无攻击表 passive 守栏』·女王/菌团同款·**不为它加引擎分支**），生殖体同理 ⇒ 这一格全部的还手都来自三只功能体；② **帘首独占 `environmentalPressure`**（oxygenDrainBonus·帘幕内的水是它的·SPEC §2.1/§7/§11）——它是「顶着压力集火中枢」那一幕的全部机制来源，也是本条 oxygen 读数明显快于 veil_inner_node 的原因。⚠ **applyEnvironmentalPressure 不看 role**（combat-mechanics.ts）：它遍历全部存活敌人、凡带该字段就**线性叠加**——哪天有人顺手给护卫体也挂一份，本条的耗氧会当场翻倍变红。这正是要有这条 baseline 的理由。**它刻意不带 `CombatState.veil`** ⇒ 无芽区↔功能体配对、无 §6 崩解（那两条由 scripts/playthrough-veil-combat.ts 守）——本条只守数据层。seed 1。",
+  "_comment": "垂帘 §6 终局那一格（帘首 + 内环 3 位置编队）——**帘首这个 def 的唯一 baseline**。⚠ **v1 2026-07-26 重做**：芽区群整节删除（SPEC §6.1·生殖体 def 已从 veil.json 移除），帘首满血 60 → **300**（作者拍·与复活固定代价由 SPEC §14.2.1 的关系锁在一起），泳钟体从「脆快 10/0/9」改成「厚而钝 30/1/2」⇒ 这一场从 9 回合变成一场真正的长仗，配装也跟着抬（本条测的是**数据层读数**，不是平衡）。本条钉两件与 SPEC 直接对应的事：① **帘首不攻击**（attacks=[] ⇒ 走 combat.ts 既有『无攻击表 passive 守栏』·女王/菌团同款·**不为它加引擎分支**）⇒ 这一格全部的还手都来自三只功能体；② **帘首独占 `environmentalPressure`**（oxygenDrainBonus·帘幕内的水是它的·SPEC §2.1/§7/§11）——它是「顶着压力集火中枢」那一幕的全部机制来源，也是本条 oxygen 读数明显快于 veil_inner_node 的原因。⚠ **applyEnvironmentalPressure 不看 role**（combat-mechanics.ts）：它遍历全部存活敌人、凡带该字段就**线性叠加**——哪天有人顺手给护卫体也挂一份，本条的耗氧会当场翻倍变红。这正是要有这条 baseline 的理由。**它刻意不带 `CombatState.veil`** ⇒ 无复活队列、无复活代价、无 50% 闩锁、无 §6 崩解、**也不会触发护卫体拦截与泳钟体输血**（那两条也以 `combat.veil` 为短路条件）——全部由 scripts/playthrough-veil-combat.ts 守。本条只守数据层。seed 1。",
   "combatId": "combat.veil_helm_chamber",
   "seed": 1,
-  "bonuses": { "staminaMaxBonus": 400, "oxygenMaxBonus": 300 },
+  "bonuses": { "staminaMaxBonus": 900, "oxygenMaxBonus": 900, "hpMaxBonus": 800 },
   "equipment": {
     "ranged": { "itemId": "item.weapon.harpoon_rifle", "slot": "ranged", "level": 1 }
   },
   "inventory": [
-    { "itemId": "item.ammo.harpoon", "qty": 24 }
+    { "itemId": "item.ammo.harpoon", "qty": 40 }
   ],
   "actions": [
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
+    { "actionId": "action.fire_harpoon", "targetIndex": 0 },
     { "actionId": "action.fire_harpoon", "targetIndex": 0 },
     { "actionId": "action.fire_harpoon", "targetIndex": 0 },
     { "actionId": "action.fire_harpoon", "targetIndex": 0 },
@@ -33,12 +53,12 @@
   ],
   "expect": {
     "outcome": "victory",
-    "turnsElapsed": 9,
+    "turnsElapsed": 18,
     "survived": true,
     "enemiesAlive": 0,
-    "finalHp": 25,
-    "finalOxygen": 336,
-    "lootGained": { "item.manganese_nodule": 8 },
-    "notes": "终局那一格的数据层读数。帘首 role='boss' 但**不出手**：还手全部来自三只功能体；耗氧比内环节点快，差额＝帘首那份 environmentalPressure。"
+    "finalHp": 776,
+    "finalOxygen": 896,
+    "lootGained": { "item.manganese_nodule": 10 },
+    "notes": "终局那一格的数据层读数（v1 2026-07-26 重录）。帘首 role='boss' 但**不出手**：18 回合里玩家掉的血全部来自三只功能体；耗氧比内环节点快，差额＝帘首那份 environmentalPressure。**18 回合这个数就是「帘首 300 满血」的直接读数**——它由 SPEC §14.2.1 的关系锁着（`C ＝ 25 × 2 × 3 ＝ 150 ≈ 0.5 × 300`），谁动了帘首 HP，这一格先红。配装（hp/氧/体力三项加成 + 40 发鱼叉）是**为了跑完这条数据读数**才抬的，不是平衡意图——真实一局里玩家不会带着 800 点额外 HP 进来（真实压力见 scripts/playthrough-veil-run.ts §E）。"
   }
 }

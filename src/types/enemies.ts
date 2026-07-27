@@ -376,6 +376,57 @@ export interface EnemyDef {
   };
 
   /**
+   * **苍白垂帘·护卫体（bract）的舍身拦截**（垂帘 SPEC §2.2·v1 2026-07-26 作者逐条拍定）。
+   *
+   * 玩家攻击**受保护集**里的单位时，每只存活护卫体各 `interceptChance` 概率跃出接下这一击：
+   * 按**当前 HP 从高到低**依次问（平局随机）、**一只成功即停**、其余不再判；转移**全额**但
+   * **按护卫体自己的 `defense` 重算**（`resolveDamage`·下限 0）、**不溢出**（超出护卫体剩余 HP
+   * 的部分到此为止，不落回原目标）。⇒ **护卫体的 HP 就是它的拦截容量，不是次数**
+   * （走次数会撞菌势的 `hitsToKill`·SPEC §1.3 明写垂帘不用次数血条；HP 制不需要任何新计数字段）。
+   *
+   * 与口孵深鱼的 `maternalBehavior` 是**同形不同实现**：那边掷骰失败即 `return null`（只问第一个
+   * 拦截者），这边要「失败则问下一只」⇒ **不能直接复用 `maybeInterceptJuvenile`**，直接改那个函数
+   * 会改掉口孵深鱼的行为。结算落在 `engine/combat-veil-organs.ts`。
+   *
+   * ⚠ **别拿既有的 `shieldedBy` 顶替 `protects`**：那个字段语义是**反的**（「这些活着时**我**不可被
+   * 选中」·菌群鱼女王），照抄会让护卫体在捕食体活着时**打不着**——正好把「每一格的必经第一刀」
+   * 这个定位倒过来。
+   * ⚠ `interceptChance < 1` **会改变 RNG 流** ⇒ 垂帘那两条 combat baseline 必须重录；
+   * 不声明本字段的敌人**逐字节不受影响**（零 RNG 消耗·零字段写入）。
+   */
+  veilGuard?: {
+    /** 每只存活护卫体各自的拦截概率（≥1 ＝ 必拦且零 RNG·数值占位·defer-number-tuning） */
+    interceptChance: number;
+    /**
+     * **受保护集**（defId 白名单·SPEC §2.2 作者拍）：只有捕食体与泳钟体。
+     * 护卫体**之间不互保**（双护卫组合若互保，50%×50% 会让伤害几乎落不到实处·SPEC §14.1⑪），
+     * **也不保护帘首**（集火中枢从来不需要先过它·SPEC §14.1⑫）。
+     */
+    protects: string[];
+  };
+
+  /**
+   * **苍白垂帘·泳钟体（nectophore）的输血**（垂帘 SPEC §2.3·v1 2026-07-26 作者定）。
+   *
+   * 它是这群东西的**储备罐**：己方回合每回合一次，把**自身当前 HP 的 `shareRatio`（向下取整）**
+   * 分给**当前 HP 最低的非泳钟体单位**（平局随机）；目标集全满血 ⇒ 不输（不空放）；
+   * 自身绝不低于 `minSelfHp`。**帘首仅在 §3.2 的闩锁已触发（HP <50%）后才进目标集**——
+   * 同一条 50% 线既是复活的死线也是输血的开关，§6.0 的二阶段由此成形。
+   * **作用域只在当前这一格的战斗内**（战斗状态本就每格一场·§4.4 中途逃离该格回满）。
+   *
+   * **它是爆发缓冲、不是续航**：比例取的是**当前值** ⇒ 30 HP 依次给出 12 → 7 → 4 → 2 → 2 → 1，
+   * 四五个回合榨干、累计约等于自己的血池——这条性质自带节流，别再加冷却。
+   * 先例＝口孵深鱼 `consumeJuvenileHpGain` 的镜像（那是**中枢吃器官**，这是**器官喂别人**）。
+   * ⚠ 平局随机是第二个 RNG 消费点（可注入 rng·同 `advanceQueenRelocation` 房规）。
+   */
+  veilTransfusion?: {
+    /** 每次给出自身**当前** HP 的这个比例（向下取整·数值占位·defer-number-tuning） */
+    shareRatio: number;
+    /** 自身 HP 下限——绝不让自己因输血降到这个值以下 */
+    minSelfHp: number;
+  };
+
+  /**
    * 茧化居民（metamorphosis·new-engine）：
    * - 幼体（metamorphosisStage='larva'）passive——不发起攻击。
    * - 玩家氧气降至 ≤ cocoonTriggerOxygen → 茧化（armor 替换为 cocoonArmor·计时 cocoonMaxTurns 回合）。

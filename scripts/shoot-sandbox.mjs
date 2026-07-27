@@ -85,7 +85,11 @@ if (libs.length) {
 }
 
 // 6. 起 vite（子进程·带 Linux 原生 env）
-const serveEnv = { ...process.env, NODE_PATH: `${RD}/node_modules`, ESBUILD_BINARY_PATH: EB_BIN, SHOOT_VITE_CACHE: '/tmp/blue-vite-cache', SHOOT_PORT: '5199' };
+// ⚠ vite 缓存目录**可被外部覆盖**（`SHOOT_VITE_CACHE=…`）：原来这里硬钉 `/tmp/blue-vite-cache`，
+// 而沙箱里那个目录会被**上一轮跑剩的另一个 uid**（nobody）占着 ⇒ vite 启动时 `rmdir` 它当场
+// `EACCES: permission denied` ⇒ 整条 harness 报「vite 未起」退出，看不出病根在权限上。
+// 缺省仍是原路径（Mac / 干净沙箱逐字节不变）；撞权限时 `SHOOT_VITE_CACHE=$(mktemp -d) npm run shoot:sandbox …` 即可绕过。
+const serveEnv = { ...process.env, NODE_PATH: `${RD}/node_modules`, ESBUILD_BINARY_PATH: EB_BIN, SHOOT_VITE_CACHE: process.env.SHOOT_VITE_CACHE || '/tmp/blue-vite-cache', SHOOT_PORT: '5199' };
 log('起 vite dev …');
 const vite = spawn('node', [resolve(ROOT, 'scripts/shoot-serve.mjs')], { cwd: ROOT, env: serveEnv, stdio: ['ignore', 'pipe', 'pipe'] });
 let up = false;

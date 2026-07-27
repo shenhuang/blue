@@ -194,6 +194,26 @@ const openwaterCanyon = owScene('openwater_canyon', '开阔水域·峡谷双壁�
 const openwaterCliff = owScene('openwater_cliff', '开阔水域·断崖左壁临渊（声呐）', 'zone.openwater_cliff_test', 4106);
 const openwaterShelf = owScene('openwater_shelf', '开阔水域·半坡右壁收口（声呐）', 'zone.openwater_shelf_test', 4107);
 const openwaterSlot = owScene('openwater_slot', '开阔水域·裂隙双壁无底（声呐）', 'zone.openwater_slot_test', 4108);
+// 苍白垂帘·帘幕全图（垂帘 SPEC §8.1 的**形状验收场景**·2026-07-26 v1.1）。
+// 为什么值得单开一条：这只 boss 的图形状是**设计的一部分**（「有个中心，然后发散出来的分裂节点」·§15.1），
+// 而 mapgen 的 200-seed 门只守得住**可算的**不变量（度数 / 环 / 深度带），守不住「它看起来像不像一颗星」。
+// v1 就是这么翻的车——门全绿，作者在 ?editor 里一看：「一点也不星形发散啊，更像是一个倒着的漏斗」。
+// ⇒ 形状类改动**必须截图看**（`npm run shoot:sandbox -- --scenes veil_map`），别拿 ASCII / 断言当验收。
+// ⚠ 不能直接用 `owScene`：声呐图那块 UI 只在 `run.sensors.sonarUnlocked` 为真时才存在
+// （`DiveHeader.tsx`:85/91——解锁了才有那个按钮，且桌面端**默认就展开**它）。所以这条自己造 run。
+const veilMap: SceneDef = {
+  id: 'veil_map',
+  label: '悬粒水柱·帘幕全图（声呐·形状验收）',
+  build: () => {
+    const zoneId = 'zone.veil_curtain';
+    let s: GameState = { ...createInitialGameState(), run: createNewRun({ zoneId, bonuses: { sonarUnlocked: true } }) };
+    withSeededRandom(4201, () => {
+      s = startDive(s, zoneId);
+      if (s.run) s = enterNodeSelection(s);
+    });
+    return revealAllAtDeepest(s);
+  },
+};
 
 // ── 注册 ──────────────────────────────────────────────────────────────────────
 
@@ -216,6 +236,7 @@ export const SCENES: SceneDef[] = [
   openwaterCliff,
   openwaterShelf,
   openwaterSlot,
+  veilMap,
 ];
 
 /** id → SceneDef 查表（ScenePreview 用）。 */

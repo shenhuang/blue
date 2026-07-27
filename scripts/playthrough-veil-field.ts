@@ -8,9 +8,14 @@
 //      （arity + 多传参数也改不了读数 + 同 hops 恒等），想让它长回来的人当场撞墙。
 //   ② **时距表的形状**：严格递增（越近越快＝测距仪）、表长 3（SPEC §14.1③ 砍掉了「3 跳＝8 回合」）。
 //      具体的 2/3/5 是占位（[[defer-number-tuning]]），但形状不是数值。
-//   ③ **两次复活封顶的阶梯**：完整体 → 芽体 → 不再复活（SPEC §5）。它让战斗**自己收敛**——阶梯断了
-//      终局就永远打不完（或者反过来，芽体这一代消失、难度曲线的自然下坡没了）。
-//      阶梯长度一律从 `VEIL_MAX_REVIVALS` 读，**门里不再抄一遍那个 2**（否则改常量门不会红）。
+//   ③ **形态链 + 收费只有前两次**（SPEC §5/§3.1·v1 2026-07-26 重写）：完整体 → 芽体 → **幼体（无限·免费）**。
+//      它让战斗**自己收敛**——阶梯断了终局就永远打不完（或者反过来，芽体这一代消失、难度曲线的自然下坡没了）；
+//      而「幼体尾无限 + 只有前两次收费」是**总代价有上界**（`C ＝ 固定值 × 2 × 位置数`）的唯一来源。
+//      阶梯长度与收费次数一律从 `VEIL_CHARGED_REVIVALS` 读，**门里不再抄一遍那个 2**（否则改常量门不会红）。
+//      ⚠ v1 之前这里是「两次复活封顶」（芽体死后不再复活）——**别把 null 那一档改回来**。
+//   ⑥ **§14.2.1 那条关系**：`C ≈ 0.5H`（C2 段）。它不是手感，是「杀器官」与「打中枢」两条通路
+//      是否都成立的判据；帘首 HP / 固定代价 / 帘首那格编队人数动其一，本门就该红。
+//   ⑦ **§8.3 编队组合表**（C3 段）：每条组合至少一只捕食体、外圈不放泳钟体、按图盖章确定性。
 //   ④ **不可达＝`Infinity` 而不是 `undefined`/`NaN`**（SPEC §8.1 点名的坑：`hopField` **不给不可达节点
 //      发键**）。漏了 `?? Infinity` 的症状是「外圈的功能体开始复活」——不崩、不报错、regress 照绿，
 //      只有玩家会学到错的规则。故单列一条专门断言。
@@ -26,20 +31,34 @@ import { hopField } from '../src/engine/graph';
 import {
   VEIL_BUD_ATTACK_KEEP,
   VEIL_BUD_HP_MULT,
+  VEIL_JUVENILE_ATTACK_KEEP,
+  VEIL_JUVENILE_HP_MULT,
+  VEIL_CHARGED_REVIVALS,
+  VEIL_REVIVE_HELM_COST,
+  VEIL_PHASE_TWO_HP_RATIO,
   VEIL_ENTRANCE_NODE_ID,
+  VEIL_FORMATIONS,
+  VEIL_FORMATION_SET,
   VEIL_HELM_NODE_ID,
-  VEIL_MAX_REVIVALS,
+  VEIL_UNIT_IDS,
   VEIL_MIN_HELM_HOPS_FROM_ENTRANCE,
   VEIL_REVIVE_DELAY_BY_HOPS,
+  buildVeilEncounter,
   reviveDelayForHops,
-  veilBudHpMax,
+  veilFormHpMax,
+  veilFormationIndexFor,
   veilHelmNodeId,
   veilHopsToHelm,
   veilNodeCleared,
   veilRevivedForm,
+  veilReviveCostsHelm,
   veilReviveDelayAtNode,
   withVeilNodeCleared,
+  type VeilForm,
 } from '../src/engine/veil';
+// 直接读数据文件（不经 `combat.ts` 的注册表）——本门是**纯函数层**的门，不该为了查一个 hp 就把
+// 整条战斗管线拖进来。JSON 直读的代价是「字段名写错不会红」，但下面只取 `id`/`hp` 两个最稳的字段。
+import veilData from '../src/data/enemies/veil.json';
 import { makeHarness, type PtAssert } from './lib/pt';
 
 const pt = makeHarness('垂帘 boss 场态层（垂帘boss SPEC §3/§4/§5/§8.1）');
@@ -210,53 +229,198 @@ L('\n========== B. 第一律：reviveDelayForHops 只收一个参数 · 恒等 �
 }
 
 // ============================================================
-// C. 两次复活封顶的阶梯（SPEC §5·长度一律从 VEIL_MAX_REVIVALS 读）
+// C. 形态链 + **收费只有前两次**（SPEC §5/§3.1·v1 2026-07-26 把「封顶」换成了「免费的幼体尾」）
 // ============================================================
-L('\n========== C. 复活代数阶梯：完整体 → 芽体 → 不再复活 ==========');
+L('\n========== C. 形态链：完整体 → 芽体 → 幼体（无限·免费）· 收费只有前 VEIL_CHARGED_REVIVALS 次 ==========');
 {
   assert(
-    Number.isInteger(VEIL_MAX_REVIVALS) && VEIL_MAX_REVIVALS >= 2,
-    `VEIL_MAX_REVIVALS 应是 ≥2 的整数（SPEC §5 的阶梯至少要有「完整体 → 芽体」两代·实测 ${VEIL_MAX_REVIVALS}）`,
+    Number.isInteger(VEIL_CHARGED_REVIVALS) && VEIL_CHARGED_REVIVALS >= 2,
+    `VEIL_CHARGED_REVIVALS 应是 ≥2 的整数（SPEC §5 的阶梯至少要有「完整体 → 芽体」两代·实测 ${VEIL_CHARGED_REVIVALS}）`,
   );
   // 阶梯形状**派生自常量**：门里绝不再抄一遍那个 2，否则改常量门不会红。
-  const forms: Array<'full' | 'bud' | null> = [];
-  for (let g = 0; g <= VEIL_MAX_REVIVALS + 3; g++) {
-    const expected = g === 0 ? 'full' : g < VEIL_MAX_REVIVALS ? 'bud' : null;
+  const forms: Array<VeilForm | null> = [];
+  for (let g = 0; g <= VEIL_CHARGED_REVIVALS + 4; g++) {
+    const expected: VeilForm = g === 0 ? 'full' : g < VEIL_CHARGED_REVIVALS ? 'bud' : 'juvenile';
     assert(
       veilRevivedForm(g) === expected,
-      `已复活 ${g} 次之后应长出 ${expected ?? 'null（不再复活）'}，实测 ${veilRevivedForm(g)}（SPEC §5）`,
+      `已复活 ${g} 次之后应长出 ${expected}，实测 ${veilRevivedForm(g)}（SPEC §5）`,
     );
     forms.push(veilRevivedForm(g));
   }
   assert(forms[0] === 'full', '第 1 次复活必须是完整功能体（满 HP·同 def·SPEC §5）');
-  assert(forms.includes('bud'), '阶梯里必须真的出现过芽体（非空对照：否则「芽体死后不再复活」是废话）');
+  assert(forms.includes('bud'), '阶梯里必须真的出现过芽体（非空对照：否则第二代这一档是废话）');
+  // **幼体尾＝无限**：这是 v1 最容易被「顺手改回封顶」的一条。SPEC §5 写死了两条理由——
+  // ① 位置永远不空 ⇒「清空这一格」到最后一秒仍要求**同时**收割（§4.1 step 1）⇒ §7 的动词活到终局；
+  // ② 它与「只有前两次收费」一起，构成「反复杀器官的总收益有上界」（`C ＝ 固定值 × 2 × 位置数`）。
   assert(
-    forms.indexOf(null) === VEIL_MAX_REVIVALS,
-    `第一次「不再复活」必须恰好落在第 ${VEIL_MAX_REVIVALS} 代（实测 ${forms.indexOf(null)}）——` +
-      '封顶点必须与 VEIL_MAX_REVIVALS 同步，两处各写一份必漂',
+    !forms.includes(null),
+    `形态链**不许**再出现 null（v1 删掉了「芽体死后不再复活」的封顶·SPEC §5）——实测 ${forms.map((f) => f ?? 'null').join(' → ')}`,
   );
+  for (let g = VEIL_CHARGED_REVIVALS; g <= VEIL_CHARGED_REVIVALS + 50; g++) {
+    assert(veilRevivedForm(g) === 'juvenile', `第 ${g} 代仍必须是幼体（幼体尾无限·SPEC §5）`);
+  }
   for (const bad of [-1, -0.5, 1.5, Number.NaN, Infinity]) {
     assert(veilRevivedForm(bad) === null, `veilRevivedForm(${String(bad)}) 应＝null（脏输入的失败方向＝变弱）`);
   }
 
-  // 芽体削弱幅度：占位数值，但「真的更弱且仍存在」是形状
-  assert(
-    VEIL_BUD_HP_MULT > 0 && VEIL_BUD_HP_MULT < 1,
-    `芽体 HP 乘数应落在 (0,1)（实测 ${VEIL_BUD_HP_MULT}）——芽体必须更弱（否则难度曲线不会自己往下走）但仍要存在`,
-  );
-  assert(
-    Number.isInteger(VEIL_BUD_ATTACK_KEEP) && VEIL_BUD_ATTACK_KEEP >= 1,
-    `芽体应至少保留 1 条攻击（实测 ${VEIL_BUD_ATTACK_KEEP}）——它不是无害的靶子，那会把终局变成免费的清扫时间`,
-  );
-  assert(veilBudHpMax(100) < 100 && veilBudHpMax(100) >= 1, '芽体 HP 应真的低于完整体且 ≥1');
-  for (const bad of [0, -5, Number.NaN, Infinity]) {
-    assert(veilBudHpMax(bad) === 1, `veilBudHpMax(${String(bad)}) 应兜底成 1（0 HP 的敌人在战斗层是未定义行为）`);
+  // —— 收费阶梯（SPEC §3.1「免费的尾巴」＝总代价有上界的唯一来源）——
+  for (let g = 0; g <= VEIL_CHARGED_REVIVALS + 20; g++) {
+    assert(
+      veilReviveCostsHelm(g) === g < VEIL_CHARGED_REVIVALS,
+      `第 ${g} 次死亡${g < VEIL_CHARGED_REVIVALS ? '应该' : '不该'}向帘首收费（SPEC §3.1·幼体尾免费）`,
+    );
   }
-  assert(veilBudHpMax(1) === 1, '完整体只有 1 HP 时芽体仍得有 1 HP（下限兜底）');
-  L(
-    `  ✓ 阶梯 ${forms.map((f) => f ?? 'null').join(' → ')}（封顶点＝VEIL_MAX_REVIVALS=${VEIL_MAX_REVIVALS}·门里不抄字面量）` +
-      ` · 芽体 HP×${VEIL_BUD_HP_MULT}（下限 1）· 保留 ${VEIL_BUD_ATTACK_KEEP} 条攻击`,
+  assert(
+    !veilReviveCostsHelm(VEIL_CHARGED_REVIVALS),
+    '第 VEIL_CHARGED_REVIVALS 次起必须免费——没有这条上界，反复杀器官可以无限放血（SPEC §5）',
   );
+  for (const bad of [-1, 1.5, Number.NaN]) {
+    assert(!veilReviveCostsHelm(bad), `veilReviveCostsHelm(${String(bad)}) 脏输入应＝不收费（失败方向＝变弱）`);
+  }
+
+  // 退化幅度：占位数值，但「一代比一代弱、且都还存在」是形状
+  assert(
+    VEIL_BUD_HP_MULT > 0 && VEIL_BUD_HP_MULT < 1 && VEIL_JUVENILE_HP_MULT > 0 && VEIL_JUVENILE_HP_MULT < VEIL_BUD_HP_MULT,
+    `HP 乘数必须 0 < 幼体(${VEIL_JUVENILE_HP_MULT}) < 芽体(${VEIL_BUD_HP_MULT}) < 1——「逐代退化」是形状不是数值（SPEC §5）`,
+  );
+  for (const [keep, who] of [
+    [VEIL_BUD_ATTACK_KEEP, '芽体'],
+    [VEIL_JUVENILE_ATTACK_KEEP, '幼体'],
+  ] as const) {
+    assert(
+      Number.isInteger(keep) && keep >= 1,
+      `${who}应至少保留 1 条攻击（实测 ${keep}）——它不是无害的靶子，那会把终局变成免费的清扫时间`,
+    );
+  }
+  assert(
+    veilFormHpMax(100, 'full') === 100 && veilFormHpMax(100, 'juvenile') < veilFormHpMax(100, 'bud'),
+    '完整体不缩水；幼体必须比芽体更薄（逐代退化）',
+  );
+  for (const bad of [0, -5, Number.NaN, Infinity]) {
+    assert(veilFormHpMax(bad, 'bud') === 1, `veilFormHpMax(${String(bad)}) 应兜底成 1（0 HP 的敌人在战斗层是未定义行为）`);
+  }
+  for (const f of ['bud', 'juvenile'] as const) {
+    assert(veilFormHpMax(1, f) === 1, `完整体只有 1 HP 时${f}仍得有 1 HP（下限兜底）`);
+  }
+  L(
+    `  ✓ 阶梯 ${forms.slice(0, VEIL_CHARGED_REVIVALS + 2).join(' → ')} → …（幼体无限·门里不抄字面量）` +
+      ` · HP×{芽体 ${VEIL_BUD_HP_MULT} / 幼体 ${VEIL_JUVENILE_HP_MULT}}（下限 1）· 收费仅前 ${VEIL_CHARGED_REVIVALS} 次`,
+  );
+}
+
+// ============================================================
+// C2. §14.2.1 那条**关系**（不是数字）：`C ＝ 固定代价 × 收费次数 × 帘首那格位置数 ≈ 0.5 × 帘首满血`
+// ============================================================
+L('\n========== C2. C ≈ 0.5H：杀器官与打中枢两条通路都不是坏选择（SPEC §14.2.1） ==========');
+{
+  const helmDef = (veilData.enemies as Array<{ id: string; hp: number }>).find((e) => e.id === VEIL_UNIT_IDS.helm);
+  assert(helmDef != null, `veil.json 里必须有 ${VEIL_UNIT_IDS.helm}（帘首＝唯一 capstone）`);
+  const H = helmDef!.hp;
+
+  // 帘首那一格恒 3 位置（作者 2026-07-26 拍）——**这条不是美术偏好，是 C 这条判据能不能守住的前提**：
+  // 位置数若在 3–4 之间随机跳，C 就跟着在 150–200 浮动，两条通路是否都成立变成掷骰的结果。
+  const helmSizes = [...new Set(VEIL_FORMATION_SET.helm.map((i) => VEIL_FORMATIONS[i].length))];
+  assert(
+    helmSizes.length === 1,
+    `VEIL_FORMATION_SET.helm 里的组合必须**位置数一致**（实测 ${helmSizes.join('/')}）——否则 C 随编队浮动、§14.2.1 的判据守不住`,
+  );
+  const C = VEIL_REVIVE_HELM_COST * VEIL_CHARGED_REVIVALS * helmSizes[0];
+  // 判据留 ±20% 的带宽：作者拍的是「≈0.5H·让两个方向都不是坏选择」，不是一个精确数。
+  // C ≥ 0.5H ⇒ 纯靠杀器官就能翻进阶段二、中枢变成走过场；C ≪ 0.5H ⇒ 杀器官形同白干。
+  assert(
+    C >= 0.4 * H && C <= 0.6 * H,
+    `C ＝ ${VEIL_REVIVE_HELM_COST} × ${VEIL_CHARGED_REVIVALS} × ${helmSizes[0]} ＝ ${C}，应落在 0.5×H＝${0.5 * H} 附近（±20%）——` +
+      'SPEC §14.2.1：动帘首 HP、动固定代价、或改帘首那一格的编队人数，三者任一都要回头对一次这个式子。',
+  );
+  assert(
+    VEIL_PHASE_TWO_HP_RATIO > 0 && VEIL_PHASE_TWO_HP_RATIO < 1,
+    `闩锁血线应落在 (0,1)（实测 ${VEIL_PHASE_TWO_HP_RATIO}）`,
+  );
+  // 代价单独**永远杀不死帘首**：闩锁在 50% 就停止收费 ⇒ 「反复杀器官」最多把它推进阶段二。
+  assert(
+    C < H,
+    `复活代价的上界 C=${C} 必须小于帘首满血 H=${H}——否则纯放血就能打完，中枢那条通路整个作废`,
+  );
+  L(`  ✓ H=${H} · 固定代价=${VEIL_REVIVE_HELM_COST} · 收费 ${VEIL_CHARGED_REVIVALS} 次 · 帘首格 ${helmSizes[0]} 位置 ⇒ C=${C}（0.5H=${0.5 * H}）`);
+}
+
+// ============================================================
+// C3. §8.3 编队组合表：每条至少一只捕食体 · 外圈无泳钟体 · 按图盖章确定性
+// ============================================================
+L('\n========== C3. 编队组合表（SPEC §8.3） ==========');
+{
+  const allSets = [...VEIL_FORMATION_SET.helm, ...VEIL_FORMATION_SET.inner, ...VEIL_FORMATION_SET.outer];
+  // **三组下标的并集必须恰好覆盖整张表**：抓的是「表里长出了一条任何环都抽不到的死条目」——
+  // 那种条目读起来像设计的一部分，实际永远不会出现在游戏里（下一个人会照它调参、调了个空气）。
+  assert(
+    new Set(allSets).size === VEIL_FORMATIONS.length,
+    `三组下标的并集应恰好覆盖 VEIL_FORMATIONS 全部 ${VEIL_FORMATIONS.length} 条（实测 ${new Set(allSets).size} 条被引用）——` +
+      '差额＝抽不到的死条目',
+  );
+  for (const i of allSets) {
+    assert(VEIL_FORMATIONS[i] != null, `VEIL_FORMATION_SET 引用了不存在的组合下标 ${i}`);
+  }
+  // 帘首那一格 hops 0 **本来就是内环**（`reviveDelayForHops(0)` 有值）⇒ helm 必须是 inner 的子集。
+  // 两套集合一分家，§8.3 那张表就有了第二个真相源：「内环能抽哪几条」会有两个互相矛盾的答案。
+  for (const i of VEIL_FORMATION_SET.helm) {
+    assert(
+      (VEIL_FORMATION_SET.inner as readonly number[]).includes(i),
+      `帘首那一格允许的组合 #${i + 1} 必须也在内环集里（helm ⊆ inner·hops 0 就是内环最里那一环）`,
+    );
+  }
+  VEIL_FORMATIONS.forEach((f, i) => {
+    // **硬约束**（SPEC §8.3 末）：没有捕食体的一格就是一堆互相照顾的沙袋，没人打你——
+    // 护卫体只保护捕食体与泳钟体、泳钟体只喂伤得最重的。同 §6.1③ 删芽区是同一条理由。
+    assert(
+      f.includes(VEIL_UNIT_IDS.predator),
+      `组合 #${i + 1} 里没有捕食体（${f.join(' + ')}）——SPEC §8.3 的硬约束：没人打你的一格不是谜题，是长仗`,
+    );
+    assert(f.length >= 2, `组合 #${i + 1} 至少要有 2 个位置——「一个窗口内同时收割」需要同时存在多个目标`);
+  });
+  for (const i of VEIL_FORMATION_SET.outer) {
+    // 作者拍（SPEC §14.1⑬）：外圈本来就不复活，放一个回血单位只会把「安全集结区」拖成没有谜题的长仗。
+    assert(
+      !VEIL_FORMATIONS[i].includes(VEIL_UNIT_IDS.swimmer),
+      `外圈组合 #${i + 1} 不许放泳钟体（SPEC §8.3/§14.1⑬）`,
+    );
+  }
+
+  // 盖章的确定性与「换个种子换套编队」：同节点恒等；坐标不同 ⇒ 至少能取到多于一种组合（非空对照）。
+  const node = (id: string, depth: number, x: number) => ({ id, depth, x });
+  for (const hops of [0, 1, 2, 3, 5]) {
+    const n = node('v.r1.0', 100, 3);
+    const first = veilFormationIndexFor(n, hops);
+    for (let k = 0; k < 16; k++) {
+      assert(veilFormationIndexFor(n, hops) === first, `同节点同跳数的编队盖章必须恒等（quirk #98/#100 同地同图）`);
+    }
+    const legal = hops === 0 ? VEIL_FORMATION_SET.helm : reviveDelayForHops(hops) != null ? VEIL_FORMATION_SET.inner : VEIL_FORMATION_SET.outer;
+    assert(
+      (legal as readonly number[]).includes(first),
+      `hops=${hops} 抽到的组合 #${first + 1} 不在该环允许集里`,
+    );
+  }
+  const seen = new Set<number>();
+  for (let d = 95; d <= 115; d++) for (let x = 0; x < 12; x++) seen.add(veilFormationIndexFor(node('v.r1.0', d, x), 1));
+  assert(seen.size >= 2, `换坐标必须真的换得出不同编队（实测只有 ${seen.size} 种）——否则「按图盖章」形同固定编队`);
+
+  // 帘首那一格＝帘首 + 编队；其余格＝纯编队。
+  const helmEnc = buildVeilEncounter(node(VEIL_HELM_NODE_ID, 107, 5), 0)!;
+  assert(
+    helmEnc.party.members[0].defId === VEIL_UNIT_IDS.helm,
+    '帘首必须排在终局那一格成员表最前（UI 与 §6 崩解都按 defId 找它，但排序影响玩家读图）',
+  );
+  assert(
+    helmEnc.party.members.filter((m) => m.defId === VEIL_UNIT_IDS.helm).length === 1,
+    '帘首全场唯一（SPEC §8.1 不变量 1）',
+  );
+  for (const hops of [1, 2, 3, 4]) {
+    const enc = buildVeilEncounter(node(`v.r${hops}.0`, 100 + hops, hops), hops)!;
+    assert(
+      !enc.party.members.some((m) => m.defId === VEIL_UNIT_IDS.helm),
+      `hops=${hops} 那一格不许出现帘首（它只住在图心）`,
+    );
+  }
+  L(`  ✓ ${VEIL_FORMATIONS.length} 条组合各含捕食体 · 外圈无泳钟体 · 盖章恒等且随坐标变（${seen.size} 种）· 帘首只在 hops 0`);
 }
 
 // ============================================================

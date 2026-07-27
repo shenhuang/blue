@@ -17,18 +17,18 @@
 //   §B 落点与可达性（作者 2026-07-26 拍「正常游玩可达」）—— 两处 depthRange 一致 · 入口深度落 tier 1
 //      （走 `depthTiers.ts` 派生判定：只建浮标＝dim / 推到 Lv.1＝lit）· **没有 requiresFlags** ·
 //      owner ＝中层浮标且 POI 落在中层区圈内 · **绑 seaEntry 不是 caveEntry**（quirk #279 的静默失败守卫）。
-//   §C 一局接缝五处 —— 推进门（被挡不收费）· 到站开战 + `CombatState.veil` 已补 · §6 芽区↔功能体配对与
+//   §C 一局接缝五处 —— 推进门（被挡不收费）· 到站开战 + `CombatState.veil` 已补 · §3.1 复活的代价与
 //      抑制 · §6 终局崩解 · 上浮门（含「挡下上浮 ≠ 免费脱战」那条纵深防御）。
 //   §D 清空棘轮 + §4.4「回满」—— 胜＝进 cleared 且只增；**逃＝不进 cleared、再进来满编、代数从 0 起**
 //      （这条钉的是核心动词：不许把「一个窗口内同时杀死」拆成分期付款＝蚕食刷）；逃跑落点恒在身后 /
 //      退无可退时是灰按钮而不是报错。
-//   §E 完整通关（§13.2）—— `mapShape:'veil'` 的**真图**，从入口沿最短路清到帘首那一格，破完芽区、
-//      杀掉帘首、拿到胜利；沿途断言外圈（≥3 跳）**一次都没有复活**。§C 的芽区/崩解两条在这一段里用
-//      **真结算**跑出来（不是查字段）——要走到那一格才有帘首和芽区。
+//   §E 完整通关（§13.2）—— `mapShape:'veil'` 的**真图**，从入口沿最短路清到帘首那一格，放血过 50% 闩锁、
+//      杀掉帘首、拿到胜利；沿途断言外圈（≥3 跳）**一次都没有复活**。§C 的代价/闩锁/崩解三条在这一段里用
+//      **真结算**跑出来（不是查字段）——要走到那一格才有帘首。
 //
 // —— 房规 ——
 // 别抄字面量：跳数阈值取 `VEIL_MIN_HELM_HOPS_FROM_ENTRANCE`、复活档取 `reviveDelayForHops`、
-// 封顶取 `VEIL_MAX_REVIVALS`、单位 id 取 `VEIL_UNIT_IDS`/`VEIL_FUNCTIONAL_IDS`、深度从 zones.json /
+// 收费次数取 `VEIL_CHARGED_REVIVALS`、单位 id 取 `VEIL_UNIT_IDS`/`VEIL_FUNCTIONAL_IDS`、深度从 zones.json /
 // chart_pois.json / depth_tiers.json 读——否则改设计门不会红。
 //
 // 确定性（quirk #129）：全程锁一条 LCG（图本身另由 seedKey='sea.veil' 派生 ⇒ 与 Math.random 无关）。
@@ -66,14 +66,18 @@ import {
 import { ownerAnchorPos } from '../src/engine/lighthouses';
 import { regionRadius } from '../src/engine/regions';
 import { depthCapsFor, depthTierForDepth, depthUpgradeId } from '../src/engine/depthTiers';
-import { isVeilBud } from '../src/engine/combat-veil';
+import { veilFormOf } from '../src/engine/combat-veil';
 import { hasSlainEnemy } from '../src/engine/enemyLibrary';
 import {
   VEIL_ENCOUNTER_PREFIX,
   VEIL_ENTRANCE_NODE_ID,
   VEIL_FUNCTIONAL_IDS,
   VEIL_HELM_NODE_ID,
-  VEIL_MAX_REVIVALS,
+  VEIL_CHARGED_REVIVALS,
+  VEIL_REVIVE_HELM_COST,
+  VEIL_PHASE_TWO_HP_RATIO,
+  VEIL_FORMATION_SET,
+  VEIL_FORMATIONS,
   VEIL_MIN_HELM_HOPS_FROM_ENTRANCE,
   VEIL_UNIT_IDS,
   buildVeilEncounter,
@@ -214,8 +218,8 @@ function fleeUntilOut(s: GameState): GameState {
  * 再一回合一杀地收割）。返回顺带统计的「复活落地次数」——外圈那一档要靠它做非空对照。
  *
  * ⚠ 它**不是**一个平衡断言：收割不一定每次都恰好落在窗口里（伤害是随机的，削到区间内的那一刀
- * 偶尔会顺手砍死），漏掉的那次会被复活罚一轮。这不影响门的意义——SPEC §5 的「两次复活封顶」
- * 保证这一格**必然**收敛（打到后半场场上全是芽体），门只断言「它确实收敛了」+「外圈一次都没复活」。
+ * 偶尔会顺手砍死），漏掉的那次会被复活罚一轮。这不影响门的意义——SPEC §5 的形态链
+ * 保证这一格**必然**收敛（打到后半场场上全是芽体与幼体），门只断言「它确实收敛了」+「外圈一次都没复活」。
  */
 function clearNode(s0: GameState, tag: string): { state: GameState; actions: number; revived: number } {
   let cur = s0;
@@ -223,9 +227,15 @@ function clearNode(s0: GameState, tag: string): { state: GameState; actions: num
   let revived = 0;
   const hops = combatOf(cur).veil?.hops ?? Infinity;
   const outer = reviveDelayForHops(hops) == null; // ≥3 跳＝普通遭遇区（SPEC §3「安全集结区」）
-  /** §5「两次复活封顶」的**硬上界**：位次数 × VEIL_MAX_REVIVALS。战斗自己收敛就是这条不等式。 */
-  const slotCount = new Set(Object.values(combatOf(cur).veil?.slots ?? {})).size;
-  const reviveCeiling = slotCount * VEIL_MAX_REVIVALS;
+  /**
+   * **v1：复活次数不再有上界**（幼体尾无限·SPEC §5 删掉了「两次复活封顶」）——原来那条
+   * `revived <= 位次数 × VEIL_MAX_REVIVALS` 的硬断言随之作废。收敛现在来自别处（SPEC §5/§6.2）：
+   * 形态逐代退化 ⇒ 后半场场上全是芽体与幼体 ⇒ 收割窗口自己变宽。门因此改守**两条仍可证伪的**：
+   *   ① 这一格必须在 900 次行动内清空（下方的收敛断言·不变）；
+   *   ② **收费**仍有上界（`C ＝ 位次数 × VEIL_CHARGED_REVIVALS × VEIL_REVIVE_HELM_COST`·SPEC §14.2.1）。
+   *      ⚠ 这条**在这里测不了**——本函数一路也在打帘首，两笔血混在一起分不开。它由
+   *      `playthrough-veil-combat.ts §E5`（隔离环境·玩家一下都不碰中枢）钉死。
+   */
   for (let guard = 0; guard < 900 && cur.phase.kind === 'combat'; guard++) {
     const before = combatOf(cur).enemies.length;
     const alive = aliveOf(cur);
@@ -259,13 +269,8 @@ function clearNode(s0: GameState, tag: string): { state: GameState; actions: num
   }
   assert(
     cur.phase.kind !== 'combat',
-    `${tag}：这一格应在 900 次行动内清空——SPEC §5「两次复活封顶」保证战斗自己收敛（打到后半场场上全是芽体）；` +
-      '打不完 ⇒ 封顶或 §4.1 的顺序坏了',
-  );
-  assert(
-    revived <= reviveCeiling,
-    `${tag}：这一格落地了 ${revived} 次复活，超过 §5 的硬上界 ${slotCount} 个位次 × VEIL_MAX_REVIVALS=${VEIL_MAX_REVIVALS}` +
-      '——封顶失效 ⇒ 战斗不再自己收敛（SPEC §5「不需要任何额外的仁慈机制」那条就没了）',
+    `${tag}：这一格应在 900 次行动内清空——SPEC §5 的形态链保证战斗自己收敛（打到后半场场上全是芽体与幼体，` +
+      '收割窗口自己变宽）；打不完 ⇒ 退化阶梯或 §4.1 的顺序坏了',
   );
   return { state: cur, actions, revived };
 }
@@ -496,14 +501,14 @@ const PATH: string[] = (() => {
     const functional = VEIL_FUNCTIONAL_IDS.includes(e.defId);
     assert(
       slotted === functional,
-      `C2: 可复活位次表只该收三类功能体（${e.defId} slotted=${slotted}·SPEC §6：帘首死＝终局、芽区是可打的独立目标）`,
+      `C2: 可复活位次表只该收三类功能体（${e.defId} slotted=${slotted}·SPEC §6：帘首死＝终局，它是唯一能被永久杀死的东西）`,
     );
   }
   // 到站遭遇 ≡ 场态层**现构**的那一场（`buildVeilEncounter`）——一局接缝不许自己拼一份组合出来，
-  // 否则「内环三类功能体各一 / 外圈摆得少 / 芽区只在帘首那一格」这三条形状就有了第二个真相源。
+  // 否则「编队从 §8.3 组合表按图盖章 / 外圈无泳钟体 / 帘首只在图心那一格」这三条形状就有了第二个真相源。
   assert(
     JSON.stringify(veilArrivalEncounter(S0, MAP.nodes[ENTRANCE])) ===
-      JSON.stringify(buildVeilEncounter(ENTRANCE, veilHopsToHelm(MAP, ENTRANCE, HELM))),
+      JSON.stringify(buildVeilEncounter(MAP.nodes[ENTRANCE], veilHopsToHelm(MAP, ENTRANCE, HELM))),
     'C2: 到站遭遇必须逐字段等于 `veil.ts::buildVeilEncounter` 现构的那一场（组合的单一真相在场态层）',
   );
   L(`  C2 到站开战：encounterId 编了节点 id · veil 场态已补（hops=${c.veil!.hops}）· 位次表只含功能体 · 遭遇 ≡ buildVeilEncounter ✓`);
@@ -721,7 +726,7 @@ assert(isAscentBlocked(AFTER_ENTRANCE.run!) === false, 'C0: 入口是唯一 asce
 }
 
 // ============================================================
-// §E 完整通关（SPEC §13.2 点名的那条：进图 → 逐节点清空 → 终局破芽区 → 击杀帘首）
+// §E 完整通关（SPEC §13.2 点名的那条：进图 → 逐节点清空 → 终局放血过闩锁 → 击杀帘首）
 // ============================================================
 //
 // 为什么有这一节：上面每一条都只钉一处接缝。**只有真走一趟**才知道它们串起来还成不成立——
@@ -759,127 +764,139 @@ assert(isAscentBlocked(AFTER_ENTRANCE.run!) === false, 'C0: 入口是唯一 asce
     legs.push(`${nodeId}[${hops}跳/${r.actions}击/${r.revived}复活]`);
   }
 
-  // ③ 终局那一格（SPEC §6）：帘首 + 芽区群 + 功能体同场。
+  // ③ 终局那一格（SPEC §6·**v1：中枢＝单点**·芽区群整节删除）：帘首 + 内环 3 位置编队。
   assert(s.run!.currentNodeId === HELM && s.phase.kind === 'combat', 'E: 应站在帘首那一格并已开战');
   const c0 = combatOf(s);
   assert(c0.veil!.hops === 0, 'E: 帘首那一格的跳数应是 0（复活最快的那一档）');
   const helmInst = c0.enemies.find((e) => e.defId === VEIL_UNIT_IDS.helm);
-  const budZoneInsts = c0.enemies.filter((e) => e.defId === VEIL_UNIT_IDS.budZone);
   assert(helmInst != null, 'E: 终局那一格应有帘首（全场唯一 role:boss）');
   assert(
     c0.enemies.filter((e) => e.defId === VEIL_UNIT_IDS.helm).length === 1,
-    'E: 帘首必须全场唯一（SPEC §8.1 不变量 3）',
+    'E: 帘首必须全场唯一（SPEC §8.1 不变量 1）',
   );
-  assert(budZoneInsts.length > 0, 'E: 终局那一格应摆着芽区（生殖体·SPEC §6）');
-  const budZones = c0.veil!.budZones;
-  assert(budZones != null, 'E: 终局那一格必须有芽区↔功能体配对表（`attachVeilCombatState` 填·SPEC §6）');
-  // §C3-a 配对：第 i 个生殖体配 VEIL_FUNCTIONAL_IDS[i]（按摆放顺序·不写进 JSON：芽区数量 defer）。
-  budZoneInsts.forEach((z, i) => {
-    const grows = VEIL_FUNCTIONAL_IDS[i];
-    if (grows === undefined) return; // 芽区比功能体类数多（数量 defer）⇒ 多出来的不配对
-    assert(
-      budZones![z.instanceId] === grows,
-      `C3: 第 ${i} 个生殖体应配 ${grows}（实际 ${budZones![z.instanceId]}）——SPEC §6「每个芽区只长一类功能体」`,
-    );
-  });
-  // §C2-helm：帘首与生殖体**不在**可复活位次表里。
-  for (const e of [helmInst!, ...budZoneInsts]) {
-    assert(
-      c0.veil!.slots[e.instanceId] === undefined,
-      `C2: ${e.defId} 不该进复活位次表（SPEC §6：帘首死＝终局、芽区是可打的独立目标）`,
-    );
-  }
-  L(
-    `  E 终局那一格：帘首 ×1 · 芽区 ×${budZoneInsts.length} · 功能体 ×${c0.enemies.length - 1 - budZoneInsts.length} · 配对表 ${Object.keys(budZones!).length} 条 ✓`,
+  // §8.3：帘首那一格只抽 3 位置的组合——**这不是美术偏好**，是 SPEC §14.2.1 那条判据
+  // （`C ＝ 固定代价 × 收费次数 × 位置数 ≈ 0.5H`）能不能守住的前提。位置数一浮动，
+  // 「杀器官」与「打中枢」两条通路是否都成立就变成掷骰的结果。
+  const helmSlotCount = c0.enemies.length - 1;
+  const helmSizes = new Set(VEIL_FORMATION_SET.helm.map((i) => VEIL_FORMATIONS[i].length));
+  assert(
+    helmSizes.size === 1 && helmSizes.has(helmSlotCount),
+    `E ★ 帘首那一格应恒为 ${[...helmSizes].join('/')} 位置编队（实测 ${helmSlotCount}）——SPEC §8.3/§14.2.1`,
   );
+  // §C2-helm：帘首**不在**可复活位次表里（它是唯一能被永久杀死的东西）。
+  assert(
+    c0.veil!.slots[helmInst!.instanceId] === undefined,
+    'C2: 帘首不该进复活位次表（SPEC §6：帘首死＝终局）',
+  );
+  assert(
+    c0.enemies.filter((e) => e.instanceId !== helmInst!.instanceId).every((e) => c0.veil!.slots[e.instanceId] !== undefined),
+    'C2: 除帘首外，这一格的每一只都该有位次（否则它死了不会复活·§5）',
+  );
+  L(`  E 终局那一格：帘首 ×1 · 功能体 ×${helmSlotCount}（编队从 §8.3 组合表按图盖章抽出）✓`);
 
-  // —— §C3 芽区抑制：**用真结算跑出来**（不是查字段）——
-  //   ㈠ 先证明它在这一格**真的会**复活（跳数 0 ＝最快那一档）；
-  //   ㈡ 打掉「长捕食体的那个芽区」；
-  //   ㈢ 再杀同一只捕食体 —— 这次它**不再回来**。
+  // —— §C3 复活的代价（SPEC §3.1）：**用真结算跑出来**（不是查字段）——
+  //   ㈠ 杀掉护卫体（**全场唯一无保护的器官** ⇒ 这一刀不会被拦截接走）→ 入队，且帘首**当场扣一份固定代价**；
+  //   ㈡ 等满 f(hops=0) → 它长回来（新 instance·满 HP·完整体）。
   const d0 = reviveDelayForHops(0);
   assert(d0 != null, 'C3: 帘首那一格必须有有限的复活档（§3）');
   const delay0: number = d0 as number;
-  const predator0 = aliveOf(s).find((e) => e.defId === VEIL_UNIT_IDS.predator);
-  assert(predator0 != null, 'C3: 终局那一格应有捕食体');
-  const predSlot = combatOf(s).veil!.slots[predator0!.instanceId];
-  // ㈠ 杀掉它 → 入队 → 等满 delay0 个回合 → 长回来（新 instance·满 HP·完整体）。
-  for (let i = 0; i < 40 && combatOf(s).enemies.find((e) => e.instanceId === predator0!.instanceId)!.hp > 0; i++) {
-    s = hit(s, predator0!.instanceId);
+  const victim0 = aliveOf(s).find((e) => e.defId === VEIL_UNIT_IDS.guard) ?? aliveOf(s).find((e) => e.defId !== VEIL_UNIT_IDS.helm);
+  assert(victim0 != null, 'C3: 终局那一格应有可杀的器官');
+  const victimSlot = combatOf(s).veil!.slots[victim0!.instanceId];
+  const helmHpBefore = combatOf(s).enemies.find((e) => e.instanceId === helmInst!.instanceId)!.hp;
+  for (let i = 0; i < 60 && combatOf(s).enemies.find((e) => e.instanceId === victim0!.instanceId)!.hp > 0; i++) {
+    s = hit(s, victim0!.instanceId);
     totalActions += 1;
   }
-  const queued = combatOf(s).veil!.revivals.find((r) => r.slotKey === predSlot);
+  const queued = combatOf(s).veil!.revivals.find((r) => r.slotKey === victimSlot);
   assert(
     queued != null && queued.turnsLeft === delay0,
-    `C3㈠: 帘首那一格杀掉功能体应入队、turnsLeft＝f(hops=0)＝${delay0}（实际 ${queued?.turnsLeft}）`,
+    `C3㈠: 帘首那一格杀掉器官应入队、turnsLeft＝f(hops=0)＝${delay0}（实际 ${queued?.turnsLeft}）`,
+  );
+  const helmHpAfter = combatOf(s).enemies.find((e) => e.instanceId === helmInst!.instanceId)!.hp;
+  assert(
+    helmHpBefore - helmHpAfter === VEIL_REVIVE_HELM_COST,
+    `C3㈠ ★ 复活计数一开始，帘首就该扣一份固定代价 ${VEIL_REVIVE_HELM_COST}（实测 ${helmHpBefore - helmHpAfter}）——` +
+      'SPEC §3.1「它每长回一件，都在花自己」；这也是 §6.2① 那份中途反馈（打器官时看得见中枢在掉血）',
   );
   const knownBefore = new Set(combatOf(s).enemies.map((e) => e.instanceId));
-  for (let t = 0; t < delay0 + 1 && combatOf(s).veil!.revivals.some((r) => r.slotKey === predSlot); t++) {
+  for (let t = 0; t < delay0 + 1 && combatOf(s).veil!.revivals.some((r) => r.slotKey === victimSlot); t++) {
     s = idle(s);
     totalActions += 1;
   }
   const revivedInst = combatOf(s).enemies.find((e) => !knownBefore.has(e.instanceId));
-  assert(revivedInst != null, `C3㈠: 等满 ${delay0} 个战斗回合后，捕食体应长回来（复活确实在这一格生效）`);
-  assert(revivedInst!.defId === VEIL_UNIT_IDS.predator, 'C3㈠: 长回来的应是同一类（捕食体）');
-  assert(!isVeilBud(combatOf(s), revivedInst!.instanceId), 'C3㈠: 第一代复活体是**完整功能体**（芽体是第二代·§5）');
+  assert(revivedInst != null, `C3㈡: 等满 ${delay0} 个战斗回合后，器官应长回来（复活确实在这一格生效）`);
+  assert(revivedInst!.defId === victim0!.defId, 'C3㈡: 长回来的应是同一类');
+  assert(veilFormOf(combatOf(s), revivedInst!.instanceId) === 'full', 'C3㈡: 第一代复活体是**完整功能体**（芽体是第二代·§5）');
   totalRevived += 1;
+  L(`  C3 复活的代价（真结算）：杀一只 → 帘首 −${VEIL_REVIVE_HELM_COST} 且入队 → ${delay0} 回合后完整体长回来 ✓`);
 
-  // ㈡ 打掉「长捕食体的那个芽区」。
-  const predBudId = Object.entries(budZones!).find(([, defId]) => defId === VEIL_UNIT_IDS.predator)?.[0];
-  assert(predBudId != null, 'C3㈡: 应找得到「长捕食体的那个芽区」');
-  for (let i = 0; i < 60 && combatOf(s).enemies.find((e) => e.instanceId === predBudId)!.hp > 0; i++) {
-    s = hit(s, predBudId);
+  // —— §C3b 50% 闩锁（SPEC §3.2）：把帘首打过线 ⇒ 复活**永久**停止 ——
+  //
+  // 这是玩家**唯一读得到的阶段分界**：从那一刻起场上不再有东西站起来（§6.2③）。
+  // 门要拿到的是那一刻的三件事：置位 / 清空队列 / 之后再死也不复活。
+  const helmMax = combatOf(s).enemies.find((e) => e.instanceId === helmInst!.instanceId)!.hp;
+  assert(combatOf(s).veil!.reviveHalted !== true, 'C3b: 前置——此刻还在阶段一（帘首远在 50% 之上）');
+  for (let i = 0; i < 400 && combatOf(s).veil!.reviveHalted !== true; i++) {
+    const helmNow = combatOf(s).enemies.find((e) => e.instanceId === helmInst!.instanceId)!;
+    if (helmNow.hp <= 0) break;
+    s = hit(s, helmInst!.instanceId);
     totalActions += 1;
   }
+  const cLatch = combatOf(s);
+  const helmAtLatch = cLatch.enemies.find((e) => e.instanceId === helmInst!.instanceId)!;
+  assert(helmAtLatch.hp > 0, 'C3b: 前置——闩锁应在帘首死之前就触发（否则测的是崩解不是阶段）');
   assert(
-    combatOf(s).enemies.find((e) => e.instanceId === predBudId)!.hp <= 0,
-    'C3㈡: 那个芽区应被打掉（60 击内）',
+    cLatch.veil!.reviveHalted === true,
+    `C3b ★ 帘首 ${helmAtLatch.hp} 已低于满血的 ${VEIL_PHASE_TWO_HP_RATIO * 100}% ⇒ 闩锁必须置位（SPEC §3.2）`,
   );
-
-  // ㈢ 再杀同一只捕食体 —— 这次不许再入队、也不许再长出来。
-  const knownAfterBud = new Set(combatOf(s).enemies.map((e) => e.instanceId));
-  for (let i = 0; i < 40 && combatOf(s).enemies.find((e) => e.instanceId === revivedInst!.instanceId)!.hp > 0; i++) {
-    s = hit(s, revivedInst!.instanceId);
-    totalActions += 1;
+  assert(cLatch.veil!.revivals.length === 0, 'C3b ★ 闩锁当场清空待复活队列——「从那一刻起场上不再有东西站起来」');
+  {
+    const knownAtLatch = new Set(cLatch.enemies.map((e) => e.instanceId));
+    // ⚠ **必须挑护卫体**（2026-07-26 修一条真脆点·别改回 `find(非帘首)`）：护卫体是这一格
+    // **唯一不受保护的器官**（SPEC §2.2 的受保护集只有 {捕食体, 泳钟体}）⇒ 这一刀落在它自己身上、
+    // **恰好死一只**。挑到捕食体/泳钟体则每一刀都被护卫体舍身接走（车道 4 的 `combat-veil-organs.ts`）
+    // ⇒ 护卫体先被打光、连带把这一格清空 ⇒ 下面 §C4 的「崩解前场上还有活器官」这个**非空对照**
+    // 当场没了，帘首那一刀触发全灭结算、门报「帘首倒下的那一刀之后这一场应还在」。
+    // 而这一格的编队是按图盖章抽的（§8.3·`veilFormationIndexFor` 吃 `id:depth:x`）⇒ 换一次几何
+    // 就换一次编队、换一次是否踩雷 ⇒ **它是随机脆点，不是形状问题**（同款失败在 pre-v1 的迷宫图上
+    // 也能用 `PT_SEED=7` 复现）。挑护卫体把「必经第一刀是护卫体」这条 SPEC §2.2 的定位写进门。
+    const organ =
+      aliveOf(s).find((e) => e.defId === VEIL_UNIT_IDS.guard) ??
+      aliveOf(s).find((e) => e.instanceId !== helmInst!.instanceId);
+    if (organ) {
+      for (let i = 0; i < 60 && combatOf(s).enemies.find((e) => e.instanceId === organ.instanceId)!.hp > 0; i++) {
+        s = hit(s, organ.instanceId);
+        totalActions += 1;
+      }
+      for (let t = 0; t < delay0 + 2; t++) {
+        s = idle(s);
+        totalActions += 1;
+      }
+      assert(
+        combatOf(s).veil!.revivals.length === 0 && !combatOf(s).enemies.some((e) => !knownAtLatch.has(e.instanceId)),
+        `C3b ★ 闩锁之后再杀器官，${delay0 + 2} 个回合内不许入队、不许长出任何新 instance（复活**永久**停止）`,
+      );
+    }
   }
-  assert(
-    combatOf(s).enemies.find((e) => e.instanceId === revivedInst!.instanceId)!.hp <= 0,
-    'C3㈢: 前置——那只捕食体应已被再次放倒',
-  );
-  assert(
-    !combatOf(s).veil!.revivals.some((r) => r.slotKey === predSlot),
-    'C3㈢ ★ 打掉长捕食体的那个芽区之后，捕食体**不该再入复活队列**（SPEC §6「每个芽区只长一类功能体」）',
-  );
-  for (let t = 0; t < delay0 + 2; t++) {
-    s = idle(s);
-    totalActions += 1;
-  }
-  assert(
-    !combatOf(s).enemies.some((e) => !knownAfterBud.has(e.instanceId)),
-    `C3㈢ ★ 等满 ${delay0 + 2} 个回合也不该再长出任何新 instance——那一类的芽区没了，它就回不来了`,
-  );
-  L(
-    `  C3 芽区抑制（真结算）：杀→${delay0} 回合后复活 → 打掉配对芽区 → 再杀，${delay0 + 2} 回合内零复活 ✓`,
-  );
+  L(`  C3b 闩锁（真结算）：帘首 ${helmMax} → ${helmAtLatch.hp}（<${VEIL_PHASE_TWO_HP_RATIO * 100}%）⇒ 二阶段·复活永久停止 ✓`);
 
-  // —— §C4 终局崩解（SPEC §6「全部芽区毁掉 + 帘首死 ⇒ 全场同时永久死亡」）——
+  // —— §C4 终局崩解（SPEC §6·**v1 收缩成「帘首死即崩解」**）——
   //
   // 演出上是「整片帘子在同一秒失去张力」，机制上兑现的是这只 boss 的北极星：**你杀掉的不是个体，
   // 是一只动物的器官**——中枢一断，还挂在干管上的那些不需要你再一个个补刀。
-  // 门要拿到的是那一刻：**崩解之前场上还有活的功能体**（非空对照），崩解之后同回合全部归零。
-  for (const z of budZoneInsts) {
-    for (let i = 0; i < 60 && combatOf(s).enemies.find((e) => e.instanceId === z.instanceId)!.hp > 0; i++) {
-      s = hit(s, z.instanceId);
-      totalActions += 1;
-    }
-  }
-  assert(
-    budZoneInsts.every((z) => combatOf(s).enemies.find((e) => e.instanceId === z.instanceId)!.hp <= 0),
-    'C4: 前置——全部芽区应已打掉',
-  );
+  // ⚠ v1 之前这里还要求「全部芽区也已清空」（芽区群随 SPEC §6.1 删除）——**别把那半个条件长回来**。
+  // 门要拿到的是那一刻：**崩解之前场上还有活的器官**（非空对照），崩解之后同回合全部归零。
   assert(
     combatOf(s).enemies.find((e) => e.instanceId === helmInst!.instanceId)!.hp > 0,
-    'C4: 前置——帘首还站着（芽区全没了也不会自己塌·塌的条件是「芽区 + 帘首」都没了）',
+    'C4: 前置——帘首还站着',
+  );
+  // 前置（**显式**·别指望上面那段留下活口）：闩锁之后复活永久停止 ⇒ 这一格的器官只会越打越少，
+  // 一旦被清空就**再也长不回来**，本节的非空对照也就永久拿不到了。把这条写成断言而不是让它在
+  // 「崩解那一刀之后这一场应还在」上间接爆——那条报错离病根有三层，上一轮就是这么被误读成形状问题的。
+  assert(
+    aliveOf(s).some((e) => e.instanceId !== helmInst!.instanceId),
+    'C4: 前置——场上必须还有活的器官（闩锁后复活已永久停止 ⇒ 上一节别把这一格清空·见 §C3b 那段 ⚠）',
   );
   // 砍到帘首倒下为止。**每一刀之前**记一次「场上还有几只非帘首的活物」——落在最后一刀之前的那次
   // 读数就是崩解的非空对照（伤害是随机的，不能靠「削到一刀砍得死再补一刀」去猜哪一刀是最后一刀）。
@@ -902,7 +919,7 @@ assert(isAscentBlocked(AFTER_ENTRANCE.run!) === false, 'C0: 入口是唯一 asce
   );
   assert(
     aliveOf(s).length === 0,
-    `C4 ★ 全部芽区 + 帘首都死 ⇒ 场上其余 ${aliveBeforeCollapse} 只**同回合**一起归零（SPEC §6 的终局崩解）`,
+    `C4 ★ 帘首死 ⇒ 场上其余 ${aliveBeforeCollapse} 只**同回合**一起归零（SPEC §6 的终局崩解·中心主义的恶德＝单点可杀）`,
   );
   assert(
     combatOf(s).veil!.revivals.length === 0,
@@ -947,10 +964,13 @@ assert(isAscentBlocked(AFTER_ENTRANCE.run!) === false, 'C0: 入口是唯一 asce
 
   L(
     `§E 完整通关：${PATH.length + 1} 格（帘首 ${HELM_HOPS} 跳）· ${totalActions} 次行动 · ${totalRevived} 次复活落地 · ` +
-      '终局破芽区 → 击杀帘首 → 全场崩解 → 胜利 → 沿已清理节点退回入口上浮 ✓',
+      '终局放血 → 过 50% 闩锁 → 击杀帘首 → 全场崩解 → 胜利 → 沿已清理节点退回入口上浮 ✓',
   );
   L(`  路径：${legs.join(' → ')}`);
-  L(`  复活封顶＝VEIL_MAX_REVIVALS=${VEIL_MAX_REVIVALS} · 时距档＝f(hops)：0→${reviveDelayForHops(0)} / 1→${reviveDelayForHops(1)} / 2→${reviveDelayForHops(2)} / ${VEIL_MIN_HELM_HOPS_FROM_ENTRANCE}→不复活`);
+  L(
+    `  收费次数＝VEIL_CHARGED_REVIVALS=${VEIL_CHARGED_REVIVALS}（此后幼体尾免费）· 固定代价=${VEIL_REVIVE_HELM_COST} · ` +
+      `时距档＝f(hops)：0→${reviveDelayForHops(0)} / 1→${reviveDelayForHops(1)} / 2→${reviveDelayForHops(2)} / ${VEIL_MIN_HELM_HOPS_FROM_ENTRANCE}→不复活`,
+  );
 }
 
 // ============================================================

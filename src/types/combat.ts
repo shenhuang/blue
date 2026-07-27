@@ -226,16 +226,21 @@ export interface CombatState {
     revivals: Array<{ slotKey: string; defId: string; turnsLeft: number }>;
     /** instanceId → 该位置的 slotKey，恒指向该位置**当前**的占用者（复活出来的是新 instance·§5）。 */
     slots: Record<string, string>;
-    /** slotKey → 该位置**已复活次数**（0=原始体·1=完整复活体·2=芽体·到顶后不再复活·§5）。 */
+    /**
+     * slotKey → 该位置**已复活次数**（0=原始体 / 1=完整复活体 / 2=芽体 / ≥3=幼体·§5 的形态链）。
+     * ⚠ **v1 之后它不再封顶**——位置永远长得回来，变的是**收不收费**（前两次扣帘首·`veilReviveCostsHelm`）。
+     */
     revived: Record<string, number>;
     /**
-     * §6 中枢那一格专属：**生殖体（芽区）instanceId → 它负责长的功能体 defId**。
-     * 「每个芽区只长一类功能体」——打掉「长捕食体的那个芽区」⇒ 捕食体不再复活。
-     * 配对**按摆放顺序**由一局接缝（`veil-run.ts::attachVeilCombatState`）在开战后填，
-     * 不写进 JSON（芽区在数据上是同一个 def 的 N 份·数量 defer·把配对钉进数据等于把数量也钉死）。
-     * 缺省 `undefined` ＝这一格没有芽区（＝所有非终局节点）⇒ 复活不受抑制。
+     * **§3.2 的闩锁**：帘首 HP 掉到满血 50% 以下 ⇒ **全场永久停止复活**。
+     *
+     * ⚠ **必须是闩锁、不许写成实时判**（SPEC §14.1⑭·作者拍）：泳钟体在阶段二会给帘首输血（§2.3），
+     * 实时判会让帘首被顶回线上时复活**重新开门**，来回振荡，玩家也读不出自己在哪个阶段。
+     * 一旦置 true 就**永不回 false**（`combat-veil.ts::latchVeilPhaseTwo` 是唯一写者），
+     * 且置位当回合**清空待复活队列**——「从那一刻起场上不再有东西站起来」是玩家唯一读得到的阶段分界。
+     * 缺省 `undefined` ＝ 还在阶段一（也＝所有没有帘首在场的普通节点：那些格永远翻不过这道线）。
      */
-    budZones?: Record<string, string>;
+    reviveHalted?: boolean;
   };
 }
 

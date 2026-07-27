@@ -553,3 +553,22 @@
     **两条一般化的读法**：
     - **渲染侧的意图对齐，成本最低的第一步是截图，不是画示意图。** 示意图是我脑子里的模型，截图是系统真实的样子；两者一旦不同，前面所有讨论都作废。这个仓库有现成的截图 harness（沙箱配方见 [[blue-cowork-ui-shoot]]），一分钟一张。
     - **「看着通就是通」是玩家读图的默认规矩**，所以任何「按位置烤形状」的渲染都自带一条诚实性约束：**没有边的两个节点，烤出来必须留得下一条看得见的墙**。这条约束的阈值必须从**渲染本体的真实尺寸**派生（`engine/sonarGeometry::roomFootprintRadius`），不能沿用上一代渲染留下的数——旧的 `NONADJ_MIN_FACTOR=1.0` 是节点还画成小圆点时定的「隔 1 米就分得开」，换成烤岩腔后一间房的外廓好几米，那条下限等于没有，而门照绿。**渲染换了画法，所有按「画出来多大」定的几何阈值都要跟着换轴**（现已收口进 `engine/mapgen-walls.ts`）。
+
+289. **`EnemyDef.shieldedBy` 的语义是**反的**：它是「**我**被这些挡着」（被动·它们活着 ⇒ 我不可被选中），不是「我保护这些」。想做「保护别人」的白名单必须另开字段。**（2026-07-26·#343·`types/enemies.ts`/`combat.ts`:382/`combat-mechanics.ts`:447）
+
+    字段名读起来像主动语态，两个现役消费者却都是被动读法：`combat.ts` 的目标门（菌群鱼女王：`shieldedBy` 里任一存活 ⇒ **女王**不可选中）、`maybeInterceptJuvenile`（母鱼的 `shieldedBy` 列护巢仔 ⇒ 打护巢仔时**母鱼**跳出来接）。做垂帘护卫体的舍身拦截时它形状太像了、差点直接复用——**照抄的结果会是「捕食体活着时护卫体打不着」**，正好把 SPEC §2.2「护卫体是每一格的必经第一刀」倒过来，而且**不报错、门也不会红**（只是那一格突然无法开始）。⇒ 新开了 `EnemyDef.veilGuard.protects`（主动白名单）。
+
+    **一般化的读法**：**字段名的语态不可信，判据是"谁被写进 if 的主语"。** 复用一个既有字段前，先去数它现役消费者的读法——同类先例＝ quirk #285（碰巧成立的代理）。
+
+290. **看「地图整体是什么形状」只能用 `?editor=playtest` 的 `SonarMapView`（整图）——游戏内那个声呐面板是 220×300 的**取景窗**，只画玩家附近，截它会得出「一大团蓝 + 几个点」的错误结论。**（2026-07-26·#343·`ui/dev/PlaytestPanel.tsx` / `ui/SonarScanPanel.tsx`:414 那段「单一来源」注释里写着这件事，但截图时最容易忘）
+
+    两者共用 `ui/mapLayout.ts::deriveMapLayout` 的几何（**形状的单一来源**），差别只在 `rect`：`SonarMapView`＝整图，`SonarScanPanel`＝取景窗 + 迷雾余像。⇒ 验收地图形状请走：
+
+    ```
+    npm run shoot:sandbox -- --scenes veil_map --view desktop \
+      --url '?editor=playtest' --click 'text=<区名>,text=<zone 名>'
+    ```
+
+    `--url` / `--click` 两个开关是同日为这件事加进 `scripts/shoot.mjs` 的（`--click` 存在的理由：**场景注入只造得出 `GameState`，造不出「哪个面板是展开的」——那是组件 `useState`**，于是所有"点开才看得见"的面板在 harness 里一张都截不到）。沙箱里若报 `EACCES rmdir /tmp/blue-vite-cache`，是上一轮跑剩的另一个 uid 占着，`SHOOT_VITE_CACHE=$(mktemp -d) npm run shoot:sandbox …` 绕过。
+
+    **一般化的读法**：quirk #288 说「先截图」，这条补的是**截哪一张**——同一份几何在两个 consumer 上呈现完全不同，截错那张会把你带向一个不存在的问题。

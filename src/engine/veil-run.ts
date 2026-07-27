@@ -35,7 +35,6 @@ import { startCombat } from './combat';
 import { veilCombatStateFor } from './combat-veil';
 import {
   VEIL_FUNCTIONAL_IDS,
-  VEIL_UNIT_IDS,
   buildVeilEncounter,
   veilEncounterNodeId,
   veilFleeLandingNode,
@@ -106,14 +105,16 @@ export function veilArrivalEncounter(state: GameState, target: DiveNode): Combat
   const ctx = veilContext(state);
   if (!ctx) return null;
   if (veilNodeCleared(ctx.cleared, target.id)) return null;
-  return buildVeilEncounter(target.id, hopsAt(ctx, target.id));
+  // ⚠ 传**整个节点**而不是 id：v1 的编队从 §8.3 组合表里按图盖章，判据是 `nodeId + 坐标`
+  // （`veil.ts::veilFormationIndexFor` 的档头写了为什么不是 mapgen rng、也不是 `generatedAt`）。
+  return buildVeilEncounter(target, hopsAt(ctx, target.id));
 }
 
 /**
  * 到站开战的**单一入口**（`dive-move` 的到站分发 + `dive-start` 的起手落点各调一次·null ＝没这回事）。
  *
  * 为什么不是「返回一个 encounter、让调用方自己 `startCombat`」（＝菌势那一手）：垂帘的战斗**开局就需要
- * 一份场态**——`CombatState.veil`（跳数 + 复活位次表 + 芽区↔功能体配对），而那要在 `startCombat`
+ * 一份场态**——`CombatState.veil`（跳数 + 复活位次表），而那要在 `startCombat`
  * 造出 `EnemyInstance` **之后**才填得了。把「开战 + 补场态」收成一步 ⇒ 不存在「开了战但忘了补场态」
  * 的第二条路径（那种战斗会静默地一次都不复活，而且不报错、门也照绿）。
  *
@@ -130,15 +131,15 @@ export function veilArrivalCombat(state: GameState, target: DiveNode): GameState
 }
 
 /**
- * 开战后把 `CombatState.veil` 补上（SPEC §6/§12.2）。三件事，全部在 `startCombat` 造完实例之后才做得了：
+ * 开战后把 `CombatState.veil` 补上（SPEC §6/§12.2）。两件事，都在 `startCombat` 造完实例之后才做得了：
  *
- *  ① **谁可复活**：只有三类功能体（`VEIL_FUNCTIONAL_IDS`）进复活位次表。**帘首与生殖体不进**
- *     （SPEC §6：帘首死＝终局、芽区是可打的独立目标）——这条判据住这里而不是 `combat-veil.ts`，
+ *  ① **谁可复活**：只有三类功能体（`VEIL_FUNCTIONAL_IDS`）进复活位次表。**帘首不进**
+ *     （SPEC §6：它是唯一能被永久杀死的东西，死了就是终局）——这条判据住这里而不是 `combat-veil.ts`，
  *     因为那一层刻意不认识数据（它只收「可复活的那些实例」）。
- *  ② **芽区↔功能体的配对**（SPEC §6「每个芽区只长一类功能体」）：第 i 个生殖体配 `VEIL_FUNCTIONAL_IDS[i]`。
- *     打掉「长捕食体的那个芽区」⇒ 捕食体不再复活。配对**按摆放顺序**而不是写进 JSON：芽区在数据上
- *     是同一个 def 的 N 份（SPEC §14.2「芽区数量 defer」），把配对钉进数据就等于把数量也钉死了。
- *  ③ **跳数**：`f(hops)` 的唯一输入（SPEC §3 第一律）。
+ *  ② **跳数**：`f(hops)` 的唯一输入（SPEC §3 第一律）。
+ *
+ * ⚠ **v1 删掉了原来的第三件「芽区↔功能体配对」**（SPEC §6.1 芽区群整节删除·作者 2026-07-26）。
+ * **别把它长回来**（SPEC §14.1⑥）。
  *
  * 非战斗相位 / 拿不到场态 ⇒ 原样返回（scenario 直呼 `startCombat` 时也安全）。
  */
@@ -146,25 +147,9 @@ export function attachVeilCombatState(state: GameState, hops: number): GameState
   if (state.phase.kind !== 'combat') return state;
   const combat = state.phase.combat;
   const revivable = combat.enemies.filter((e) => VEIL_FUNCTIONAL_IDS.includes(e.defId));
-  const veil = veilCombatStateFor(revivable, hops);
-  const budZones: Record<string, string> = {};
-  // ⚠ **round-robin 取模、不是下标直取**：芽区数量是 defer 的（SPEC §14.2「建议 3–4」），而功能体类数是 3。
-  // 直取下标时第 4 个及以后的生殖体会配不到东西、整个掉出 `budZones` ⇒ 变成一只**打不打都无所谓**的摆设
-  // （既不抑制任何一类，也不挡 §6 的崩解判定），而 SPEC §6 说的是「**全部**芽区毁掉 + 帘首死」。
-  // 更糟的是它**不报错、门也不会红**——今天 VEIL_BUD_ZONE_COUNT 恰好等于类数所以看不出来，
-  // 作者按 SPEC 建议把它调成 4 的那一刻就静默塌了。取模之后：多出来的芽区与某一类共用，
-  // **杀光该类的全部芽区**才停止复活（见 `combat-veil.ts::suppressedDefIds` 的 every 语义）。
-  combat.enemies
-    .filter((e) => e.defId === VEIL_UNIT_IDS.budZone)
-    .forEach((e, i) => {
-      budZones[e.instanceId] = VEIL_FUNCTIONAL_IDS[i % VEIL_FUNCTIONAL_IDS.length];
-    });
   return {
     ...state,
-    phase: {
-      ...state.phase,
-      combat: { ...combat, veil: Object.keys(budZones).length ? { ...veil, budZones } : veil },
-    },
+    phase: { ...state.phase, combat: { ...combat, veil: veilCombatStateFor(revivable, hops) } },
   };
 }
 

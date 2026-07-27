@@ -46,9 +46,10 @@ export type BossId = (typeof BOSS_IDS)[number];
  * 三条都成立是因为胜利本身要求全场归零：
  *   · `enemy.warren_queen`  巢母死 ⇒ `maybeSwarmCollapse` 已把残余巢群清空（背水一战收尾·combat-mechanics.ts）
  *   · `enemy.scarlet_tyrant` 暴君本体死（四波剧情杀的最后一波）
- *   · `enemy.veil_helm`     帘首死 ⇒ 芽区必然也已清空（`maybeVeilCollapse` 要求帘首死 **且**
- *     所有 budZone 归零才崩解；反过来若芽区还活着，全场没归零就到不了胜利结算）⇒
- *     「帘首死 + 芽区清空」与「胜利那一刻帘首在死者里」**等价**·SPEC §4.1/§7
+ *   · `enemy.veil_helm`     帘首死 ⇒ `maybeVeilCollapse` 当回合把还挂在干管上的器官一起清零
+ *     （中心主义的恶德＝**单点可杀**：一次干净的击杀终结全场）⇒「帘首死」与「胜利那一刻帘首在
+ *     死者里」**等价**·SPEC §4.1/§6/§7。⚠ v1 之前这条还要求「全部芽区也已清空」——芽区群随
+ *     SPEC §6.1 整节删除（2026-07-26），**结论不变、capstone 仍是帘首**
  *
  * ⚠ **`acephalum: null` 不是漏配**：明黄胥吏没有 capstone 单位——`enemy.acephalum_legion_l`
  * （超大菌团）死掉一只不代表任何事，菌势的第一律就是"没有中枢所以杀不完"。它的证据在

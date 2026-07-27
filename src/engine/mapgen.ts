@@ -10,9 +10,12 @@
 //   - 'acephalum'（菌势 boss·SPEC 深海回响_菌势boss_SPEC §7.1）：割点洞——借同一套撒点脊柱产坐标，
 //     再按「生成树 + 只删非树跨界弦」切出多个瓶颈（割点），支线整片挂在少数瓶颈后面。入口唯一。
 //     → mapgen-acephalum.ts
-//   - 'veil'（垂帘 boss·SPEC 深海回响_垂帘boss_SPEC §8.1）：水柱中的**水平帘幕**——内部调 maze 生成器走
-//     horizontal 口径（深度近似恒定、节点沿水平轴铺开、危险轴＝「进来太远」），再做帘首放置后处理：
-//     取最里面那格钉成 `v.helm`、硬保证它到入口 ≥3 跳（＝复活时距表长度）。入口唯一且是唯一上浮口。
+//   - 'veil'（垂帘 boss·SPEC 深海回响_垂帘boss_SPEC §8.1）：水柱中的**分叉生长的树 + 就近织网**——
+//     帘首（`v.helm`）在图心先岔 3–4 条、每往外一环再分叉，相邻枝之间按欧氏距离补短边织出环；
+//     入口＝外圈随便一片叶子（**不再要求是全图最浅**）、唯一且是唯一上浮口。**环＝到帘首的跳数**
+//     ＝复活时距的唯一输入（硬保证入口离帘首 ≥ 复活时距表长度）；**深度由几何派生**（y 仿射）。
+//     （三版已作废·**别长回来**·SPEC §14.1⑧：v0「借 maze 走 horizontal ＝水平帘幕」/ v1「深度随到入口
+//     跳数单调加深」⇒ 倒漏斗 / v1.2「六条刚性辐条」⇒ 中枢一眼可见 + 长弦。）
 //     → mapgen-veil.ts
 // 另有持久多口洞专用入口 generatePersistentCaveMap（→ mapgen-cave.ts·仅 caveEntry 下潜走）。
 //
@@ -115,13 +118,17 @@ export function generateDiveMap(opts: GenOpts): DiveMap {
   // 本行**在生成之后**执行也无所谓——图已经出完了，盖的只是「怎么画」。
   map.layoutStyle = resolveLayoutStyle(zone);
   map.orientation = zone.orientation;
-  // veil 例外：横向口径的**单一真相在 mapgen-veil.ts 内部**（它把 orientation + scatterDomain 都钉成
-  // horizontal 后才交给 maze 生成器·不看 zone 填了什么）⇒ 渲染自描述必须跟着钉，否则落点车道漏填
-  // `orientation` 时会长出「拓扑横向、渲染竖向」两套口径，且**不报错、图照出、门照绿**。zone 显式声明的
-  // layoutStyle 仍优先（作者要给帘幕换个渲染风格时不必绕过这里·换了也不会动图）。
+  // veil 例外：帘幕的朝向**单一真相在 mapgen-veil.ts 的形状里**（分叉树 + 就近织网·几何自带 x/depth）
+  // ⇒ 渲染自描述必须跟着钉成 **vertical**，否则落点车道在 zone 里填错 / 漏填 `orientation` 就会长出
+  // 「拓扑竖向、渲染横向」两套口径，且**不报错、图照出、门照绿**。为什么钉在这儿而不是写进 zones.json：
+  // 这是生成器的形状事实、不是落点可选的一句声明，写进数据就等于允许它被填错。
+  // ⚠ v1 从 'horizontal' 改成 'vertical'：默认竖向布局就是 Y ≡ 真实深度（#92），而 v1 之后帘幕的深度
+  // **本来就是 y 坐标的仿射像** ⇒ 两者是同一个数的两种写法，**不需要 `layoutStyle:'radial'`**。
+  // zone 显式声明的 layoutStyle 仍优先（作者要给帘幕换个渲染风格时不必绕过这里·换了也不会动图——
+  // #339 两轴分家后 `layoutStyle` 纯渲染）。
   if (zone.mapShape === 'veil') {
-    map.orientation = 'horizontal';
-    map.layoutStyle = zone.layoutStyle ?? 'horizontal';
+    map.orientation = 'vertical';
+    map.layoutStyle = zone.layoutStyle ?? 'vertical';
   }
   // 不可信声呐失真 pass（曾给深 band 内部节点挂 spoof/evade 表象）：**感知重做已删**（声呐诚实·SPEC §2.2/§3）。
   // 固定资源耗尽（POI 固定资源耗尽·2026-06-25）：把已采尽的资源点抹平成空节点（确定性·零 rng·gated·post-pass）。

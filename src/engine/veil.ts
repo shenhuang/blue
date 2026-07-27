@@ -35,7 +35,7 @@
 // 复活档位 / 芽体削弱幅度全部集中在下方常量区，**待作者统一调**（[[defer-number-tuning]]·SPEC §14.2）。
 // 改它们不需要碰任何逻辑；门只守**不变量**（纯函数 / 单调 / 阶梯形状 / 不可达＝Infinity）而不守具体数字。
 
-import type { CombatEncounterDef, DiveMap } from '@/types';
+import type { CombatEncounterDef, DiveMap, DiveNode } from '@/types';
 import { hopField } from './graph';
 
 // ============================================================
@@ -44,7 +44,8 @@ import { hopField } from './graph';
 
 /**
  * **帘首**（中枢·干管顶端的气囊体＋神经集中处·SPEC §2）那一格的稳定 id。
- * `mapgen-veil.ts` 后处理挑出偏心率最大的节点后用这个 id 命名它 ⇒ 战斗 / UI / 门三处不必各自「猜哪格是中枢」。
+ * `mapgen-veil.ts` 的辐射蛛网**从图心开始建**（v1·SPEC §8.1），帘首就是那个起点、直接用这个 id 命名
+ * ⇒ 战斗 / UI / 门三处不必各自「猜哪格是中枢」。
  * 手搭夹具图不必用它——`veilHelmNodeId` 有确定性兜底（同 `acephalum.ts::silverNodeId` 的房规）。
  */
 export const VEIL_HELM_NODE_ID = 'v.helm';
@@ -79,24 +80,79 @@ export const VEIL_REVIVE_DELAY_BY_HOPS: readonly number[] = [2, 3, 5];
 export const VEIL_MIN_HELM_HOPS_FROM_ENTRANCE = VEIL_REVIVE_DELAY_BY_HOPS.length;
 
 /**
- * **同一个位置最多回来几次**（SPEC §5「两次复活封顶」）：第 1 次＝完整功能体、第 2 次＝芽体、之后不再复活。
- * 它让战斗**自己收敛**——打到后半场场上剩的全是芽体 ⇒ 收割窗口自然变宽 ⇒ 难度曲线自己往下走，
- * **不需要任何额外的仁慈机制**（SPEC §5）。**占位·待作者统一调**。
+ * **同一个位置的前几次死亡向帘首收费**（SPEC §3.1/§5·v1 2026-07-26·**原名 `VEIL_MAX_REVIVALS`**）。
+ *
+ * v0 这个常量的语义是「最多回来几次」（芽体死后不再复活）。**v1 把封顶换成了免费的幼体尾**
+ * （SPEC §5）：位置**永远长得回来**，但**只有前两次死亡收费**——
+ *
+ *   原体死 → 长完整功能体（**收费**）→ 完整体死 → 长芽体（**收费**）→ 芽体死 → 长幼体（免费）
+ *   → 幼体死 → 再长幼体（免费·无限）
+ *
+ * 于是这个 2 现在同时是**两件事的边界**，改它两边一起动（这正是它只能有一个常量的理由）：
+ *   ① **形态阶梯的长度**（`veilRevivedForm`：0⇒完整 / 1⇒芽体 / ≥2⇒幼体）；
+ *   ② **收费次数**（`veilReviveCostsHelm`）⇒ SPEC §14.2.1 那条判据里的那个 `2`：
+ *      `C ＝ VEIL_REVIVE_HELM_COST × VEIL_CHARGED_REVIVALS × 帘首那一格的位置数`。
+ *
+ * **为什么必须有免费的尾巴**（SPEC §5·别改回封顶）：① 它是「反复杀器官的总收益**有上界**」的唯一来源——
+ * 没有它，放血可以无限；② 位置永远不会真正空掉 ⇒ 就算到了后期，「清空这一格」仍然要求**同时**把场上
+ * 所有活物收掉（§4.1 step 1），§7 那个动词活到最后一秒。**占位·待作者统一调**。
  */
-export const VEIL_MAX_REVIVALS = 2;
+export const VEIL_CHARGED_REVIVALS = 2;
 
 /**
- * **芽体的 HP 乘数**（半透明、没长全·SPEC §5）。**占位·待作者统一调**。
- * 取整口径收在 `veilBudHpMax` 一处（别在战斗层各自 `Math.round` ⇒ 两处必漂）。
+ * **一次复活计数开始时帘首扣的固定 HP**（SPEC §3.1·v1 2026-07-26 作者定·**固定值**）。
+ *
+ * ⚠ **固定值，不按死者算**：作者明确否掉了「按该单位满 HP 的 80%」那一版（SPEC §14.1⑩）——
+ * 按满 HP 会让**杀最厚的泳钟体明显最划算**，玩家会去挑单位杀。固定值把代价与「杀谁」解耦，
+ * **只剩「杀了几只」一个轴**，正好是 §7 要玩家学的那件事。**别改回按 HP 计费。**
+ *
+ * ⚠ **这不违反 §3 第一律**（`reviveDelayForHops` 仍是 arity-1 纯函数）：第一律管的是**等待时距**，
+ * 代价是**另一个量**，且**单向**——它从不回头影响时距。谁要在这里加「扣得多就复活慢」才是违规。
+ *
+ * **25 这个数不是手感，是从一条关系解出来的**（SPEC §14.2.1·调参时必须回头对）：
+ * ```
+ * C ＝ VEIL_REVIVE_HELM_COST × VEIL_CHARGED_REVIVALS × 帘首那一格的位置数
+ * 作者拍：C ≈ 0.5 × H（H ＝ 帘首满血 ＝ 300）⇒ C ≈ 150
+ * 帘首那一格只抽 3 位置编队（`VEIL_FORMATION_SET.helm`·作者 2026-07-26 拍）⇒ 25 × 2 × 3 ＝ 150 ✓
+ * ```
+ * `C ≥ 0.5H` ⇒ 纯靠反复杀器官就能翻进阶段二、中枢变成走过场；`C ≪ 0.5H` ⇒ 杀器官形同白干。
+ * **动帘首 HP、动本常量、或改帘首那一格的编队人数，三者任一都要回头对一次这个式子**——它决定
+ * 「杀器官」和「打中枢」两条通路是不是**都**成立（作者原话：「让两个方向都不是坏选择」）。
+ */
+export const VEIL_REVIVE_HELM_COST = 25;
+
+/**
+ * **帘首过了这个血线 ⇒ 全场永久停止复活**（SPEC §3.2 的闩锁·v1 2026-07-26 作者定）。
+ *
+ * 同一个数还是**泳钟体能不能给帘首输血**的开关（SPEC §2.3）——两条规则是在不同时刻分别拍的，
+ * 拼起来正好是一句话：**过线之后，它不再造新器官，改为喝掉现有的器官**。§6.0 的二阶段因此
+ * 不需要任何「boss 变身」逻辑（**不用 `phases`**·SPEC §14.3②）。
+ *
+ * ⚠ **闩锁是硬要求，不许写成实时判**（SPEC §14.1⑭）：泳钟体在阶段二能把帘首顶回线上，
+ * 实时判会让复活重新开门、来回振荡，玩家也读不出自己在哪个阶段。落点＝`CombatState.veil.reviveHalted`
+ * （只增·`combat-veil.ts::latchVeilPhaseTwo` 是唯一写者）。
+ */
+export const VEIL_PHASE_TWO_HP_RATIO = 0.5;
+
+/**
+ * **退化形态的 HP 乘数**（SPEC §5「逐代退化」）。**占位·待作者统一调**。
+ * 取整口径收在 `veilFormHpMax` 一处（别在战斗层各自乘一遍再 `round` ⇒ 两处必漂）。
  */
 export const VEIL_BUD_HP_MULT = 0.4;
+/** 幼体（形态链第四档·SPEC §5「极易杀·几乎没有功能」）的 HP 乘数。**占位·待作者统一调**。 */
+export const VEIL_JUVENILE_HP_MULT = 0.15;
 
 /**
- * **芽体保留几条攻击表条目**（「攻击表大幅缩水」·SPEC §5）。**占位·待作者统一调**。
- * 语义＝从完整功能体的攻击表**从前往后**保留这么多条（≥1：芽体仍会打你，只是打得少——
- * 它不是无害的靶子，那会让终局变成免费的清扫时间）。
+ * **退化形态保留几条攻击表条目**（「攻击表大幅缩水」·SPEC §5）。**占位·待作者统一调**。
+ * 语义＝从完整功能体的攻击表**从前往后**保留这么多条（≥1：芽体与幼体仍会打你，只是打得少——
+ * 它们不是无害的靶子，那会让终局变成免费的清扫时间）。
+ *
+ * ⚠ **幼体也保留 ≥1 条，别写成 0**：SPEC §5 明写位置永远不会真正空掉，是为了让「清空这一格」到最后
+ * 一秒仍然要求**同时**收割；一格站满不还手的幼体只会把终局拖成没有谜题的清扫时间（同 SPEC §8.3
+ * 「每个组合至少一只捕食体」与 §6.1③ 删芽区是同一条理由）。
  */
 export const VEIL_BUD_ATTACK_KEEP = 1;
+export const VEIL_JUVENILE_ATTACK_KEEP = 1;
 
 // ============================================================
 // §3 第一律：复活等待＝ f(hops)
@@ -123,34 +179,60 @@ export function reviveDelayForHops(hops: number): number | null {
   return VEIL_REVIVE_DELAY_BY_HOPS[hops] ?? null;
 }
 
+/** 形态链的四档（SPEC §5·`'full'` 也是**原体**那一档，`veilRevivedForm` 只吐后三档里的形态）。 */
+export type VeilForm = 'full' | 'bud' | 'juvenile';
+
 /**
- * 某位置**已经复活过 `timesRevived` 次**之后，下一次长出来的是什么（SPEC §5 的阶梯）：
+ * 某位置**已经复活过 `timesRevived` 次**之后，下一次长出来的是什么（SPEC §5 的阶梯·**v1 加了第四档**）：
  *
  *   `0 → 'full'`（第 1 次复活＝完整功能体·满 HP·同 def）
- *   `1 → 'bud'`（第 2 次＝芽体·半透明没长全）
- *   `≥ VEIL_MAX_REVIVALS → null`（芽体死后不再复活）
+ *   `1 → 'bud'`（第 2 次＝芽体·半透明没长全·攻击表缩水）
+ *   `≥ VEIL_CHARGED_REVIVALS → 'juvenile'`（幼体·极易杀·**可无限**）
  *
- * 阶梯的长度由 `VEIL_MAX_REVIVALS` 决定（**别在别处抄那个 2**）：第 0 代永远是完整体，之后到封顶前
- * 全是芽体。脏输入（负数 / 小数 / 非有限）→ `null`，理由同 `reviveDelayForHops`：失败方向必须是变弱。
+ * ⚠ **v1 之后它不再为「封顶」返回 `null`**（原 v0：芽体死后不再复活）。位置**永远长得回来**，
+ * 变的是**收不收费**（`veilReviveCostsHelm`）。这是 SPEC §5 的核心改动，两条理由：
+ * ① 幼体尾是「反复杀器官的总收益**有上界**」的唯一来源（收费只有前两次·`C` 的那个 `2`）；
+ * ② 位置永远不空 ⇒ 「清空这一格」到最后一秒仍然要求**同时**收割（§4.1 step 1）⇒ §7 的动词活到终局。
+ * **`null` 现在只剩「脏输入」一个含义**（负数 / 小数 / 非有限），理由同 `reviveDelayForHops`：
+ * 失败方向必须是变弱。「这个跳数根本不复活」那件事仍然、且只由 `reviveDelayForHops` 回答（§3 的 ≥3 档）。
  *
- * ⚠ **复活出来的是新 instance**（SPEC §5）：新 `instanceId`、满 HP（芽体按 `veilBudHpMax`）、
- * **不继承词条 / 状态 / 伤口**——词条夺取是猩红暴君那套，别在这里混。这条由车道② 的战斗层兑现，
+ * ⚠ **复活出来的是新 instance**（SPEC §5）：新 `instanceId`、满 HP（退化形态按 `veilFormHpMax`）、
+ * **不继承词条 / 状态 / 伤口**——词条夺取是猩红暴君那套，别在这里混。这条由战斗层兑现，
  * 本函数只回答「长出来的是哪一代」。
  */
-export function veilRevivedForm(timesRevived: number): 'full' | 'bud' | null {
+export function veilRevivedForm(timesRevived: number): VeilForm | null {
   if (!Number.isInteger(timesRevived) || timesRevived < 0) return null;
-  if (timesRevived >= VEIL_MAX_REVIVALS) return null;
+  if (timesRevived >= VEIL_CHARGED_REVIVALS) return 'juvenile';
   return timesRevived === 0 ? 'full' : 'bud';
 }
 
 /**
- * 芽体的最大 HP（SPEC §5「HP 低、易杀」）＝完整功能体上限 × `VEIL_BUD_HP_MULT`，**下限 1**
+ * **这一次复活要不要向帘首收费**（SPEC §3.1 的「免费的尾巴」·参数＝该位置**此前**已复活次数）。
+ *
+ * 只有前 `VEIL_CHARGED_REVIVALS` 次收费：原体死 → 长完整体（收）、完整体死 → 长芽体（收）、
+ * 此后全免费。**这条就是「总代价有上界」的实现点**——没有它，反复杀器官可以无限放血
+ * （`C ＝ 固定值 × 2 × 位置数`·SPEC §14.2.1 里那个 `2` 就是本函数）。脏输入 → 不收费（失败方向＝变弱）。
+ */
+export function veilReviveCostsHelm(timesRevived: number): boolean {
+  if (!Number.isInteger(timesRevived) || timesRevived < 0) return false;
+  return timesRevived < VEIL_CHARGED_REVIVALS;
+}
+
+/**
+ * 某形态的最大 HP（SPEC §5「逐代退化」）＝完整功能体上限 × 该形态的乘数，**下限 1**
  * （0 HP 的敌人在战斗层是未定义行为，而「易杀」不等于「不存在」）。
  * 取整口径收在这一处：战斗层直接调它，别各自乘一遍再 `round`（两处必漂）。纯函数·零 RNG。
  */
-export function veilBudHpMax(fullHpMax: number): number {
+export function veilFormHpMax(fullHpMax: number, form: VeilForm): number {
   if (!Number.isFinite(fullHpMax) || fullHpMax <= 0) return 1;
-  return Math.max(1, Math.round(fullHpMax * VEIL_BUD_HP_MULT));
+  const mult = form === 'full' ? 1 : form === 'bud' ? VEIL_BUD_HP_MULT : VEIL_JUVENILE_HP_MULT;
+  return Math.max(1, Math.round(fullHpMax * mult));
+}
+
+/** 某形态保留几条攻击表条目（`'full'` ＝ 不截表·返回 `null` 表示「别写 `phaseAttacksOverride`」）。 */
+export function veilFormAttackKeep(form: VeilForm): number | null {
+  if (form === 'full') return null;
+  return form === 'bud' ? VEIL_BUD_ATTACK_KEEP : VEIL_JUVENILE_ATTACK_KEEP;
 }
 
 // ============================================================
@@ -166,7 +248,11 @@ function eccentricity(map: DiveMap, nodeId: string): number {
 }
 
 /**
- * **图上的帘首是哪一格**（SPEC §8.1「取偏心率最大的节点放帘首」）。
+ * **图上的帘首是哪一格**。
+ *
+ * ⚠ **v1 之后这个函数在真实一局里几乎只走第 ① 段**：辐射蛛网是**从帘首开始建**的（SPEC §8.1），
+ * 那一格出厂就叫 `v.helm`。第 ② 段的「最偏心那格」是**手搭夹具图 / 换生成器**时的确定性兜底，
+ * **不是设计口径**（原 v0「取偏心率最大的节点放帘首」那句已随迷宫拓扑一起作废·SPEC §8.1 v1 重写）。
  *
  * 两段取法，与 `acephalum.ts::silverNodeId` 同一房规：
  *   ① **认 mapgen 钉下的稳定 id**（`VEIL_HELM_NODE_ID`·当且仅当它真在这张图上）；
@@ -295,6 +381,10 @@ export function veilFleeLandingNode(
   let best = Infinity;
   for (const v of neighbors) best = Math.min(best, toEntrance[v] ?? Infinity);
   const tied = neighbors.filter((v) => (toEntrance[v] ?? Infinity) === best);
+  // ⚠ **无并列时不掷骰**（2026-07-26 复核补）：档头承诺「只在『离入口同样近』并列时才被消费 ⇒ 绝大多数
+  // 局面零 RNG 消耗」，而原来这一行对单元素也掷一次——白花一格 RNG，且让那句注释成了假话。
+  // 口径与 `combat-veil-organs.ts::pickTied` 对齐（同一条房规只该有一种写法）。
+  if (tied.length <= 1) return tied[0];
   return tied[Math.min(tied.length - 1, Math.floor(rng() * tied.length))];
 }
 
@@ -303,27 +393,30 @@ export function veilFleeLandingNode(
 // ============================================================
 
 /**
- * 五个单位的稳定 code id（SPEC §2 三层命名的第三层·**俗名与设计简称一律不进 code**·
+ * 四个单位的稳定 code id（SPEC §2 三层命名的第三层·**俗名与设计简称一律不进 code**·
  * 名册单一真相＝`docs/spec/深海回响_Ch1四boss名册.md`·quirk #283 的三层口径）。
  * 放这里是给遭遇构造 / 一局接缝 / 门当**单一来源**，别在各处再抄一遍字面量。
+ *
+ * ⚠ **第五个单位「生殖体 / gonozooid」随 v1 整条删除**（SPEC §6.1·作者 2026-07-26：「芽区没必要，
+ * 就核心就可以了」）。**别把它长回来**（SPEC §14.1⑥ 已收进「别再长回来」清单）：它稀释了「中心主义
+ * ＝单点可杀」这个论点（四点可杀）、它当初要挡的悬崖其实是 §5 的形态链在挡、而它兑现出来是四个沙袋。
+ * 「终局缺进度反馈」不是把它长回来的理由——那个位置现在由**帘首自己在掉的血**（§3.1 每次器官死亡都扣它）
+ * ＋ 形态链 ＋ 50% 闩锁三样一起做（SPEC §6.2）。
  */
 export const VEIL_UNIT_IDS = {
-  /** 捕食体（dactylozooid）＝主要伤害源 */
+  /** 捕食体（dactylozooid）＝主要伤害源·**你不敢留**（高伤、脆、快·整场的时钟） */
   predator: 'enemy.veil_dactylozooid',
-  /** 护卫体（bract）＝高 defense·挡在前面·几乎不输出 */
+  /** 护卫体（bract）＝**吃你的判定次数**（高 defense ＋ 舍身拦截·SPEC §2.2）·自身几乎不输出 */
   guard: 'enemy.veil_bract',
-  /** 泳钟体（nectophore）＝群体收缩／位移 */
+  /** 泳钟体（nectophore）＝**占收割带宽**（高 HP、低伤 ＋ 输血·SPEC §2.3）·这群东西的储备罐 */
   swimmer: 'enemy.veil_nectophore',
-  /** 生殖体（gonozooid）＝中枢那一格里的**芽区**·不作为普通遭遇出现（SPEC §2.1/§6） */
-  budZone: 'enemy.veil_gonozooid',
   /** 帘首＝唯一 `role:'boss'`·不动不攻击·独占 `environmentalPressure`（SPEC §2.1 的 ⚠） */
   helm: 'enemy.veil_helm',
 } as const;
 
 /**
- * **可复活的三类功能体**（SPEC §6「每个芽区只长一类功能体」的那三类）。顺序即**芽区↔功能体的配对顺序**：
- * 终局那一格摆下的第 i 个生殖体负责长第 i 类 —— 打掉「长捕食体的那个芽区」⇒ 捕食体不再复活。
- * 帘首与生殖体**不在此列**（SPEC §6：帘首死＝终局，芽区是可打的独立目标），故它们永不入复活队列。
+ * **可复活的三类功能体**（SPEC §2.1 三条轴各一）。帘首**不在此列**——它是唯一能被永久杀死的东西
+ * （SPEC §6：帘首死＝终局），故永不入复活队列。
  */
 export const VEIL_FUNCTIONAL_IDS: readonly string[] = [
   VEIL_UNIT_IDS.predator,
@@ -345,38 +438,98 @@ export function veilEncounterNodeId(encounterId: string): string | null {
     : null;
 }
 
-/** 终局那一格摆几个芽区（＝功能体类数·SPEC §6「每个芽区只长一类」）。 */
-export const VEIL_BUD_ZONE_COUNT = VEIL_FUNCTIONAL_IDS.length;
+// ============================================================
+// §8.3 编队组合表（v1 2026-07-26 作者定：「给几种组合，从组合里随机选」）
+// ============================================================
 
 /**
- * 一格该打的那场（SPEC §6/§7）。**组合全是占位**（[[defer-number-tuning]]·SPEC §14.2「芽区数量／
- * 各自属性 defer」），本函数只钉住三条**形状**：
+ * **八条编队候选**（SPEC §8.3·下标即表里的编号 −1）。每格从**该格所在环允许的那一组**里取一条，
+ * **按图确定性盖章**（`veilFormationIndexFor`），**不在开战时掷**——守「同地同图」（quirk #98/#100）：
+ * 同一张图重进，编队不变。
  *
- *  ① **帘首只出现在跳数 0 那一格**，且**全场唯一**（SPEC §8.1 不变量 3）；
- *  ② **生殖体（芽区）只出现在帘首那一格**（SPEC §14.3② v0 拍板：非终局节点不零星出现）；
- *  ③ **外圈（`reviveDelayForHops` 为 null ＝ ≥3 跳）就是普通遭遇区**（SPEC §3）——摆得少、且那里
- *     本来就不复活，玩家的安全集结区由此成立。
+ * ⚠ **每个组合至少一只捕食体**（SPEC §8.3 末的硬约束·由 `playthrough-veil-field` 守）：护卫体只保护
+ * 捕食体与泳钟体、泳钟体只喂伤得最重的——**没有捕食体的一格就是一堆互相照顾的沙袋，没人打你**。
+ * 这与 SPEC §6.1③ 删芽区是同一条理由。
  *
- * 内环（0–2 跳）恒摆**三类功能体各一**：SPEC §7 那个把整只 boss 讲清楚的例子就是「节点里三只功能体」，
- * 而「削而不杀、一个窗口内一次收割」这个动词需要**同时存在多个目标**才成立——这不是数值，是形状。
+ * ⚠ **外圈（≥3 跳）不放泳钟体**（作者拍·SPEC §14.1⑬）：那一圈**本来就不复活**，放一个回血单位
+ * 只会把「安全集结区」拖成一场**没有谜题的长仗**。
+ *
+ * 各组合的出现权重全部 defer（SPEC §14.2）——今天是等概率。
  */
-export function buildVeilEncounter(nodeId: string, hops: number): CombatEncounterDef | null {
-  const delay = reviveDelayForHops(hops);
+export const VEIL_FORMATIONS: readonly (readonly string[])[] = [
+  /* 0 (§8.3 #1) 基准三件套 */ [VEIL_UNIT_IDS.predator, VEIL_UNIT_IDS.guard, VEIL_UNIT_IDS.swimmer],
+  /* 1 (#2) 厚墙——两只各 50%，捕食体极难够到 */ [VEIL_UNIT_IDS.predator, VEIL_UNIT_IDS.guard, VEIL_UNIT_IDS.guard],
+  /* 2 (#3) 无护卫 ⇒ 能直接削捕食体，代价是挨打翻倍 */ [VEIL_UNIT_IDS.predator, VEIL_UNIT_IDS.predator, VEIL_UNIT_IDS.swimmer],
+  /* 3 (#4) 双泵·久战型 */ [VEIL_UNIT_IDS.predator, VEIL_UNIT_IDS.guard, VEIL_UNIT_IDS.swimmer, VEIL_UNIT_IDS.swimmer],
+  /* 4 (#5) 满编 */ [VEIL_UNIT_IDS.predator, VEIL_UNIT_IDS.predator, VEIL_UNIT_IDS.guard, VEIL_UNIT_IDS.swimmer],
+  /* 5 (#6) 外圈 */ [VEIL_UNIT_IDS.predator, VEIL_UNIT_IDS.guard],
+  /* 6 (#7) 外圈 */ [VEIL_UNIT_IDS.predator, VEIL_UNIT_IDS.predator],
+  /* 7 (#8) 外圈 */ [VEIL_UNIT_IDS.predator, VEIL_UNIT_IDS.predator, VEIL_UNIT_IDS.guard],
+];
+
+/**
+ * 每一环允许抽哪几条（SPEC §8.3）。
+ *
+ * ⚠ **`helm` 这一档是 2026-07-26 作者拍的**（不是我收窄的）：帘首那一格**只抽 3 位置的组合**，
+ * 理由是 SPEC §14.2.1 那条**判据**——`C ＝ VEIL_REVIVE_HELM_COST × VEIL_CHARGED_REVIVALS × 位置数`
+ * 必须恒等于 `0.5 × 帘首满血`。位置数若在 3–4 之间随机跳，`C` 就跟着在 150–200 浮动，
+ * 「杀器官」与「打中枢」两条通路是否都成立**变成掷骰的结果**，判据当场守不住。
+ * ⇒ **想给帘首那格开 4 位置编队的人：先回去把 `VEIL_REVIVE_HELM_COST` 与帘首 HP 一起重解那条式子。**
+ */
+export const VEIL_FORMATION_SET = {
+  /** 帘首那一格（hops 0）：只抽 3 位置的 #1/#2/#3（见上方 ⚠）。 */
+  helm: [0, 1, 2],
+  /** 内环 hops 1–2（会复活）：内环全表。 */
+  inner: [0, 1, 2, 3, 4],
+  /** 外圈 ≥3 跳（不复活·无泳钟体）。 */
+  outer: [5, 6, 7],
+} as const;
+
+/**
+ * **按图确定性地给一格盖一个编队章**（SPEC §8.3「在 mapgen 阶段按种子盖章，不在开战时掷」）。
+ *
+ * 输入刻意取 **`nodeId` ＋ 该节点的坐标（`depth` / `x`）**，而不是 mapgen 的 rng 或 `map.generatedAt`：
+ *   - `generatedAt` 是 `Date.now()`，**每次生成都变** ⇒ 拿它当种子会让同一张图每次进去编队都不同（破 quirk #98/#100）；
+ *   - 只用 `nodeId` 又太少：新生成器的 id 是 `v.r<环>.<序>`，不同 seed 会复用同一批 id ⇒ 全世界的
+ *     `v.r1.0` 编队都一样，跨局零变化；
+ *   - **坐标是「同 seedKey 恒定、换 seed 就变」的那个量**（mapgen 确定性 ⇒ 同图同坐标）⇒ 两者一拼，
+ *     「同地同图」与「换个种子换套编队」同时成立，且**不需要在 `DiveNode` 上加字段、不需要 mapgen 参与**
+ *     （车道边界因此干净：拓扑归 mapgen，内容归这里）。
+ *
+ * 哈希＝FNV-1a 32 位（确定性·零 RNG·与平台无关）。
+ */
+export function veilFormationIndexFor(node: Pick<DiveNode, 'id' | 'depth' | 'x'>, hops: number): number {
+  const set: readonly number[] =
+    hops === 0 ? VEIL_FORMATION_SET.helm : reviveDelayForHops(hops) != null ? VEIL_FORMATION_SET.inner : VEIL_FORMATION_SET.outer;
+  const key = `${node.id}:${node.depth}:${node.x ?? 0}`;
+  let h = 0x811c9dc5;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return set[h % set.length];
+}
+
+/**
+ * 一格该打的那场（SPEC §6/§7/§8.3）。**三条形状**（不是数值，别 defer 掉）：
+ *
+ *  ① **帘首只出现在跳数 0 那一格**，且**全场唯一**（SPEC §8.1 不变量 1）；
+ *  ② 编队从 §8.3 的组合表里**按图盖章**取一条——不再是固定三件套（v1 作者定）；
+ *  ③ **外圈（`reviveDelayForHops` 为 null ＝ ≥3 跳）就是普通遭遇区**（SPEC §3）——那里本来就不复活，
+ *     玩家的安全集结区由此成立。
+ *
+ * 「削而不杀、一个窗口内一次收割」这个动词需要**同时存在多个目标**才成立 ⇒ 每条组合都 ≥2 位置、
+ * 且都含至少一只捕食体（`VEIL_FORMATIONS` 的 ⚠）。
+ *
+ * ⚠ **帘首排在成员表最前**：终局那一格＝帘首 ＋ 内环 3 位置编队 ＝ 4 个目标。
+ */
+export function buildVeilEncounter(node: Pick<DiveNode, 'id' | 'depth' | 'x'>, hops: number): CombatEncounterDef | null {
   const members: Array<{ defId: string }> = [];
-  if (hops === 0) {
-    members.push({ defId: VEIL_UNIT_IDS.helm });
-    for (let i = 0; i < VEIL_BUD_ZONE_COUNT; i++) members.push({ defId: VEIL_UNIT_IDS.budZone });
-  }
-  if (delay != null) {
-    for (const id of VEIL_FUNCTIONAL_IDS) members.push({ defId: id });
-  } else {
-    // 外圈：普通遭遇区（不复活·摆得少·SPEC §3「≥3 不复活的意义」）
-    members.push({ defId: VEIL_UNIT_IDS.predator });
-    members.push({ defId: VEIL_UNIT_IDS.guard });
-  }
+  if (hops === 0) members.push({ defId: VEIL_UNIT_IDS.helm });
+  for (const defId of VEIL_FORMATIONS[veilFormationIndexFor(node, hops)]) members.push({ defId });
   if (members.length === 0) return null;
   return {
-    id: `${VEIL_ENCOUNTER_PREFIX}${nodeId}`,
+    id: `${VEIL_ENCOUNTER_PREFIX}${node.id}`,
     party: { members },
     introText:
       hops === 0

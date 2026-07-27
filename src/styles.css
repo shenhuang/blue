@@ -1023,8 +1023,12 @@ html, body, #root {
   white-space: nowrap;
 }
 .veil-tag-helm { color: var(--danger); }
-.veil-tag-bud-zone { color: var(--warn); }
+/* 阶段二（帘首 <50% ⇒ 复活永久停止·垂帘 SPEC §3.2 闩锁）——玩家唯一读得到的阶段分界 */
+.veil-tag-phase2 { color: var(--accent); }
+/* 「被挡」＝这只正被 N 只存活护卫体保护（§2.2）·打它有概率被接走 */
+.veil-tag-shield { color: var(--warn); }
 .veil-tag-bud { color: var(--text-faint); }
+.veil-tag-juvenile { color: var(--text-faint); opacity: 0.7; }
 
 @media (max-width: 480px) {
   .enemy-card {

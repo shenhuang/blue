@@ -47,7 +47,6 @@ import {
   maybeEnemySplit,
   maybeCorpseEat,
   maybeMetamorphosis,
-  maybeInterceptJuvenile,
   maybeConsumeJuvenile,
   applyMaternalEnrageIfAlone,
   maybeSwarmQueenRelocate,
@@ -68,6 +67,7 @@ import { applyVeilVictory } from './veil-run'; // 垂帘胜利回写（节点标
 import { applyBerserkExtraAttacks, applyRegenAtTurnStart, applyVenomOnHit } from './combat-affixes';
 import { maybeScarletAct, distributeScarletWaveAffixes, maybeScarletFinaleInterception } from './combat-scarlet'; // 猩红暴君 boss（§2/§3/§5·外移守 file-budget·顶层互不调用不入环）
 import { runTurnEndHooks } from './combat-turnend'; // 回合末钩子链（链鳗 enrage / 茧化倒计时 / 垂帘复活·整条外移守 file-budget）
+import { maybeIntercept, maybeVeilTransfuse } from './combat-veil-organs'; // 拦截分派器（垂帘护卫体 ?? 口孵深鱼母鱼）+ 泳钟体输血·**净 0 行接线**：本文件余量为零，见该文件档头 ①
 
 // ——— 数据索引 ———
 
@@ -608,11 +608,10 @@ function applyAttack(state: GameState, action: CombatAction, targetId?: string):
     }
   }
   // 突袭暴击已删（战斗系统改版 2026-07-10）：ambushing 玩家状态下线（迎战先手改由「首回合免费行动」承载·task6）。
-  // 口孵深鱼截击（maternalBehavior·interceptChance）：命中护巢仔时母鱼有概率截下这一击。
-  // interceptChance≥1 时 rollChance 不消耗 RNG ⇒ 零额外 RNG 成本·既有 baseline 逐字节不变（守 #99）。
-  // 在装甲计算**之前**截住 pre-armor rawDmg，母鱼用自己的 armorWhileProtected 减伤（非双重减伤）。
+  // 拦截分派（`combat-veil-organs.ts::maybeIntercept`＝垂帘护卫体 §2.2 ?? 口孵深鱼母鱼 maternalBehavior）：
+  // 敌人集互斥·都在装甲计算**之前**截住 pre-armor rawDmg·都用拦截者自己的甲/防重算（非双重减伤）·非垂帘 + interceptChance≥1 ⇒ 零 RNG（守 #99）。
   {
-    const intercepted = maybeInterceptJuvenile(state, target, dmg, eff.damageType, action.name);
+    const intercepted = maybeIntercept(state, target, dmg, eff.damageType, action.name);
     if (intercepted !== null) return intercepted;
   }
   // 灵巧词条（nimble·敌人词条系统试点 2026-07-12）：伤害结算前掷一次闪避——命中则这一击归零，
@@ -850,9 +849,9 @@ function runEnemyTurn(state: GameState): GameState {
   // The Warren 女王·身体库存主线 dispatcher（§15·#271）：每女王敌方回合从六分支优先级树择一（feed>screen>lay/force-hatch>detonate>hatch>cocoon-boost·
   // 女王无攻击表·威胁来自巢）·「一回合一动作」天然保凿破卵窗（lay/force-hatch 互斥回合）·退役 droneReplenish→繁殖储备节流（§15.1）。
   s = maybeWarrenQueenAct(s);
-  // 口孵深鱼（maternalBehavior）：母鱼回合开头检查 HP < 50%——有存活护巢仔时消耗一只回血。
-  // 在 order 捕获**之前**执行：被消耗的护巢仔 HP→0 后不会出现在行动队列里（无幽灵行动）。
-  s = maybeConsumeJuvenile(s);
+  // 口孵深鱼（maternalBehavior）：母鱼回合开头检查 HP < 50%——有存活护巢仔时消耗一只回血。同一行搭上垂帘泳钟体输血
+  // （§2.3·**本文件零余量**·调用点为什么在这儿见 combat-veil-organs.ts 档头）。在 order 捕获**之前**执行：被消耗的护巢仔 HP→0 后不进行动队列（无幽灵行动）。
+  s = maybeVeilTransfuse(maybeConsumeJuvenile(s));
   s = maybeScarletAct(s); // 猩红暴君/噬亲者·吃活同伴夺词条（§2·非 scarletFeed def 零成本 no-op·先于 order 捕获·被吞不进行动队列）
 
   // 按 aggro 降序，每个活着的敌人依次行动（战斗状态系统 SPEC §2.3：眩晕不再是「预先滤掉」——
