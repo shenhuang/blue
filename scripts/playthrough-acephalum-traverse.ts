@@ -36,21 +36,26 @@ import { executeAscent, isAscentBlocked, resolveAscent } from '../src/engine/asc
 import { hopField } from '../src/engine/graph';
 import {
   REGROW_EVERY_STEPS,
+  acephalumClearedFlag,
   buildAcephalumEncounter,
   entryNodeId,
   harvestSilverNodule,
   isNodeClear,
+  mapDepthSpan,
   readAcephalumField,
   sealNode,
   silverNodeId,
   silverNoduleRemaining,
+  stepsUntilRegrow,
   type InfestationMap,
 } from '../src/engine/acephalum';
-import { acephalumFleeBlockedReason, acephalumMoveBlockReason } from '../src/engine/acephalum-run';
+import { acephalumFleeBlockedReason, acephalumMoveBlockReason, acephalumNodeActions } from '../src/engine/acephalum-run';
 import { pingSonar } from '../src/engine/dive-sensors';
 // §7 的两个被测对象：数据源（纯函数）+ 真渲染（SSR·证明数据源确实接进了标记层，而不是只有函数对）。
 import { acephalumSonarMarks, sonarInfestedSnapshot } from '../src/ui/sonarAcephalum';
 import { SonarScanPanel } from '../src/ui/SonarScanPanel';
+// §8 的被测对象：节点选择面（移动时钟的显示位·E5）。
+import { NodeSelectView } from '../src/ui/NodeSelectView';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { makeHarness, type PtAssert } from './lib/pt';
@@ -188,6 +193,8 @@ assert(
 assert(isNodeClear(fieldOf(s0), SILVER), '0: 银未采空 ⇒ 银矿节点也恒干净');
 assert(totalCount(s0) > 0, '0: 首次进洞其余节点应满上限（SPEC §6.2 与首潜同源）');
 const HOPS = hopField(MAP, [ENTRY]);
+/** 本图的深度跨度——体型分布按**洞内相对深度**分档（acephalum.ts::compositionFor 档头）⇒ 建遭遇要带上它。 */
+const SPAN = mapDepthSpan(MAP);
 L(`  0 持久轨：${Object.keys(MAP.nodes).length} 节点 · 入口 ${ENTRY} · 初始总菌团 ${totalCount(s0)} ✓`);
 
 // ============================================================
@@ -335,7 +342,7 @@ L(`  0 持久轨：${Object.keys(MAP.nodes).length} 节点 · 入口 ${ENTRY} ·
     ...s,
     run: { ...s.run!, currentNodeId: C!, currentDepth: MAP.nodes[C!].depth, prevNodeId: farther },
   };
-  s2 = startCombat(s2, buildAcephalumEncounter(C!, 3, MAP.nodes[C!].depth)!);
+  s2 = startCombat(s2, buildAcephalumEncounter(C!, 3, MAP.nodes[C!].depth, SPAN)!);
   assert(s2.phase.kind === 'combat', '3②: 应重新开战');
   s2 = fleeUntilOut(s2);
   assert(
@@ -363,7 +370,7 @@ L(`  0 持久轨：${Object.keys(MAP.nodes).length} 节点 · 入口 ${ENTRY} ·
     ...s,
     run: { ...s.run!, currentNodeId: C3!, currentDepth: MAP.nodes[C3!].depth, prevNodeId: ns3[0] },
   };
-  s3 = startCombat(s3, buildAcephalumEncounter(C3!, 3, MAP.nodes[C3!].depth)!);
+  s3 = startCombat(s3, buildAcephalumEncounter(C3!, 3, MAP.nodes[C3!].depth, SPAN)!);
   const blockedReason = acephalumFleeBlockedReason(s3);
   assert(blockedReason === '被堵住 · 无法逃跑', `3③: 应给出「被堵住·无法逃跑」（实际 ${blockedReason}）`);
   const fleeAction = listAvailableActions(s3).find((a) => a.action.effect.kind === 'flee');
@@ -418,7 +425,7 @@ L(`  0 持久轨：${Object.keys(MAP.nodes).length} 节点 · 入口 ${ENTRY} ·
     if (acephalumMoveBlockReason(f) !== null) {
       f = moveToNode(topUp(f), nbrs(MAP, here)[0]);
       assert(f.run!.currentNodeId === here, '3④: 没清干净时移动必须被拒（模糊测试里也不例外）');
-      f = startCombat(f, buildAcephalumEncounter(here, countAt(f, here), MAP.nodes[here].depth)!);
+      f = startCombat(f, buildAcephalumEncounter(here, countAt(f, here), MAP.nodes[here].depth, SPAN)!);
       continue;
     }
     const opts = nbrs(MAP, here);
@@ -607,6 +614,80 @@ L(`  0 持久轨：${Object.keys(MAP.nodes).length} 节点 · 入口 ${ENTRY} ·
     assert(!ctlHtml.includes(token), `7f: 非菌势 zone 的声呐标记层不该出现 ${token}（零回归）`);
   }
   L('    7f 非菌势 zone（已扫）：四个新符号一个都不出现 ✓');
+}
+
+// ============================================================
+// §8 移动时钟对玩家可见（SPEC §4·2026-08-03 E5）
+// ============================================================
+//
+// 为什么这条门必须存在：SPEC §0 把这只 boss 定成「算术，不是掷骰子」，而算术的两个输入是
+// **这一格还剩几团**（战斗屏明牌）与**再走几步它会长回来**。后者此前只活在引擎里——`run.acephalumSteps`
+// 在 `src/ui/` 里**零匹配**，只有 playthrough 脚本读得到 ⇒ 玩家只能自己数步，账算不出来。
+// 断言口径同 §7 分两层：**引擎谓词**（`acephalumNodeActions().regrowClock` ← `stepsUntilRegrow`·
+// 周期字面量的单一来源）+ **SSR 真渲染**（证明数字确实进了 JSX，而不是只有函数对）。
+{
+  const renderNodeSelect = (st: GameState): string =>
+    renderToStaticMarkup(createElement(NodeSelectView, { state: st, choices: [], onStateChange: () => {} }));
+
+  clearAll(s0);
+  let s = topUp(s0);
+
+  // (a) 引擎谓词与 UI 同源：倒计时恒在 [1, 周期]，且渲染里出得来这个数。
+  const clock0 = acephalumNodeActions(s)?.regrowClock;
+  assert(clock0 != null, '8a: 菌势 run 上应给出移动时钟读数（regrowClock）');
+  assert(
+    clock0!.everySteps === REGROW_EVERY_STEPS && clock0!.stepsUntilRegrow === stepsUntilRegrow(s.run!.acephalumSteps ?? 0),
+    '8a: 读数必须来自引擎单点（stepsUntilRegrow / REGROW_EVERY_STEPS·UI 不许自己算周期）',
+  );
+  const html0 = renderNodeSelect(s);
+  assert(
+    html0.includes(`再走 ${REGROW_EVERY_STEPS} 步`),
+    `8a: 一步没走时界面应写「再走 ${REGROW_EVERY_STEPS} 步」（实际渲染里没有这句）`,
+  );
+  L(`    8a 引擎谓词 regrowClock ＝ ${clock0!.stepsUntilRegrow}/${clock0!.everySteps} · 渲染里出得来 ✓`);
+
+  // (b) 走一步 ⇒ 倒计时减一；走满一个周期 ⇒ 回到整周期（与 §2 实测的触发点严格对齐）。
+  const near = nbrs(MAP, ENTRY)[0];
+  const seen: number[] = [];
+  for (let i = 0; i < REGROW_EVERY_STEPS; i++) {
+    s = moveToNode(topUp(s), i % 2 === 0 ? near : ENTRY);
+    const c = acephalumNodeActions(s)!.regrowClock!;
+    seen.push(c.stepsUntilRegrow);
+    assert(
+      renderNodeSelect(s).includes(`再走 ${c.stepsUntilRegrow} 步`),
+      `8b: 走了 ${s.run!.acephalumSteps} 步后界面应写「再走 ${c.stepsUntilRegrow} 步」`,
+    );
+  }
+  const expected = [...Array(REGROW_EVERY_STEPS).keys()].map((i) =>
+    i === REGROW_EVERY_STEPS - 1 ? REGROW_EVERY_STEPS : REGROW_EVERY_STEPS - 1 - i,
+  );
+  assert(
+    JSON.stringify(seen) === JSON.stringify(expected),
+    `8b: 一个周期内的倒计时应为 ${expected.join('→')}（实测 ${seen.join('→')}）——` +
+      '最后一步触发再生、随即重新显示整整一个周期',
+  );
+  L(`    8b 一个周期内倒计时 ${seen.join(' → ')}（走满即触发·随即重置）✓`);
+
+  // (c) 通关之后不再长 ⇒ 这一行必须消失（`acephalumTransitPatch` 的 `!cleared` 短路的显示侧对应物·
+  //     否则界面上挂着一个永不到期的倒计时，那是骗人）。
+  const clearedState: GameState = {
+    ...s,
+    profile: { ...s.profile, flags: new Set([...s.profile.flags, acephalumClearedFlag(MAP_ID)]) },
+  };
+  assert(acephalumNodeActions(clearedState)?.regrowClock === null, '8c: 通关后 regrowClock 应为 null');
+  assert(!renderNodeSelect(clearedState).includes('再走'), '8c: 通关后界面不该再挂倒计时（洞已是安全的资源图）');
+  L('    8c 通关后（flag.acephalum_cleared.<图>）倒计时整行消失 ✓');
+
+  // (d) 零回归：非菌势 zone 一个字都不出（整个 acephalum-actions 段本就不渲染）。
+  let ctl: GameState = createInitialGameState();
+  ctl = { ...ctl, run: createNewRun({ zoneId: 'zone.vertical_test' }) };
+  ctl = startDive(ctl, 'zone.vertical_test');
+  assert(acephalumNodeActions(ctl) === null, '8d: 非菌势 run 的节点动词 bundle 恒 null');
+  const ctlHtml = renderNodeSelect(ctl);
+  for (const token of ['再走', 'acephalum-regrow-clock', 'acephalum-actions']) {
+    assert(!ctlHtml.includes(token), `8d: 非菌势 zone 的节点选择面不该出现 ${token}（旧界面逐字节不变）`);
+  }
+  L('    8d 非菌势 zone：倒计时与整段菌势动词一个字都不出 ✓');
 }
 
 pt.done();

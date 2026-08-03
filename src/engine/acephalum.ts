@@ -77,16 +77,31 @@ export const CAP_MAX = 5;
  */
 export const SPREAD_DIVISOR = 4;
 
-/** 超大菌团（`_l`）开始出现的深度（米）。**占位·待作者统一调**。 */
-const LARGE_ONSET_DEPTH = 200;
-/** 超大菌团占比达上限的深度（米）。**占位·待作者统一调**。 */
-const LARGE_FULL_DEPTH = 600;
+// —— 三体型分布的深度阈值：**口径＝洞内相对深度**（`relativeDepth`·与 `nodeCap` 同一条·2026-08-03 改）——
+//
+// 为什么不是绝对米数（这一改修的就是这个 bug）：旧版写的是绝对阈值（`LARGE_ONSET_DEPTH = 200` /
+// `MEDIUM_ONSET_DEPTH = 60`），而 `zone.acephalum` 的 `depthRange` 是 **[45, 85]** ⇒ 超大菌团的占比在整张图上
+// 恒为 0，`enemy.acephalum_legion_l`（**全 boss 里唯一标 `role:'boss'` 的菌势单位**）一次都刷不出来，是死代码；
+// 中号也几乎全平（120 seed 实测占比 2.9%、约每图 2 只）。这正是 `nodeCap` 档头早就点名的失效模式：
+// 「深度窗一宽一窄会让绝对阈值要么全饱和、要么全平」。⇒ 体型分布改用与上限曲线**同一条**口径：在本洞自己的
+// `[d0,d1]` 里归一化，**每个 zone 的深度带自己决定大的什么时候出现**。
+//
+// 副产品（也是这条口径最要紧的性质）：占比对深度窗**尺度不变**——实测 45–85m / 180–240m / 300–500m 三张洞
+// 的 s/m/l 占比一模一样（50.7% / 31.9% / 17.4%）⇒ 换深度窗**不可能**意外放大某一档的密度。
+// 将来作者要加**绝对**深度项（「更深的洞整体更凶」）——那条钩子仍在 `nodeCap` 档头写的那一处，别在这儿
+// 另起一套绝对阈值（两套口径必漂，上面那个 bug 就是第二套口径漂出来的）。
+//
+// 数值仍**全部占位·待作者统一调**（[[defer-number-tuning]]·SPEC §14.2）；改它们不影响任何不变量。
+/** 超大菌团（`_l`）开始出现的**洞内相对深度**（0＝洞口 / 1＝最深）。0.6 ⇒ 只在洞的下四成露面（不是一进洞就见）。 */
+const LARGE_ONSET_T = 0.6;
+/** 超大菌团占比达上限的洞内相对深度。1 ⇒ 只有最深的那一带吃满。 */
+const LARGE_FULL_T = 1;
 /** 超大菌团的占比上限（0–1·必须 <1，否则组合会把 s/m 挤空）。**占位·待作者统一调**。 */
 const LARGE_FRAC_MAX = 0.5;
-/** 中号菌团（`_m`）开始出现的深度（米）。**占位·待作者统一调**。 */
-const MEDIUM_ONSET_DEPTH = 60;
-/** 中号菌团占比达上限的深度（米）。**占位·待作者统一调**。 */
-const MEDIUM_FULL_DEPTH = 400;
+/** 中号菌团（`_m`）开始出现的洞内相对深度。0.15 ⇒ 门口那一带（最浅 15%）纯迷你菌团。 */
+const MEDIUM_ONSET_T = 0.15;
+/** 中号菌团占比达上限的洞内相对深度。 */
+const MEDIUM_FULL_T = 0.85;
 /** 中号菌团在「扣掉超大之后」的占比上限（0–1·必须 <1）。**占位·待作者统一调**。 */
 const MEDIUM_FRAC_MAX = 0.6;
 
@@ -134,19 +149,27 @@ export function mapDepthSpan(map: DiveMap): { d0: number; d1: number } {
 }
 
 /**
+ * **洞内相对深度** `t ∈ [0,1]`（0＝本洞最浅处 / 1＝本洞最深处）——本文件所有深度曲线的**单一归一化口径**
+ * （`nodeCap` 的上限曲线与 `compositionFor` 的体型分布共用它，两处各写一份必漂）。
+ * 退化深度窗（`d0 === d1`）兜底成 0；窗外 clamp 到 [0,1]。纯函数·零 RNG。
+ */
+export function relativeDepth(depth: number, span: { d0: number; d1: number }): number {
+  const range = span.d1 - span.d0;
+  const t = range > 0 ? (depth - span.d0) / range : 0;
+  return t < 0 ? 0 : t > 1 ? 1 : t;
+}
+
+/**
  * 节点菌团上限（SPEC §4「每节点有上限，越深上限越高」·曲线 defer）。
  *
- * **口径＝洞内相对深度**（在本洞自己的 [d0,d1] 里归一化），不是绝对米数。为什么：本洞的深度柱归属
- * 未定（SPEC §12.2 只框到「热液 t4 或海沟 t4」），而深度窗一宽一窄会让绝对阈值要么全饱和、要么全平——
- * 相对口径下**洞内**的「越深越高」在任何深度窗里都成立，这正是玩家在一次下潜里感受得到的那条梯度。
- * 将来作者要加**绝对**深度项（「更深的洞整体更凶」）就在这里加一项，别去改结算。
+ * **口径＝洞内相对深度**（`relativeDepth`·在本洞自己的 [d0,d1] 里归一化），不是绝对米数。为什么：本洞的
+ * 深度柱归属未定（SPEC §12.2 只框到「热液 t4 或海沟 t4」），而深度窗一宽一窄会让绝对阈值要么全饱和、
+ * 要么全平——相对口径下**洞内**的「越深越高」在任何深度窗里都成立，这正是玩家在一次下潜里感受得到的
+ * 那条梯度。将来作者要加**绝对**深度项（「更深的洞整体更凶」）就在这里加一项，别去改结算。
  * 线性 + 就近取整（`round`）·纯函数·零 RNG。
  */
 export function nodeCap(node: DiveNode, span: { d0: number; d1: number }): number {
-  const range = span.d1 - span.d0;
-  const t = range > 0 ? (node.depth - span.d0) / range : 0;
-  const clamped = t < 0 ? 0 : t > 1 ? 1 : t;
-  return CAP_MIN + Math.round(clamped * (CAP_MAX - CAP_MIN));
+  return CAP_MIN + Math.round(relativeDepth(node.depth, span) * (CAP_MAX - CAP_MIN));
 }
 
 // ============================================================
@@ -267,6 +290,25 @@ export function advanceClock(steps: number): { steps: number; fires: boolean } {
 }
 
 /**
+ * **「再走几步它就长回来」**——移动时钟的读数侧（`advanceClock` 的逆问句·2026-08-03 加）。
+ * 返回 `1..REGROW_EVERY_STEPS`：值为 `k` 就是「再走 `k` 步触发下一记再生」，**恒 ≥1**（0 步没有意义：
+ * 刚触发完的那一刻，下一次仍在整整一个周期之后）。
+ *
+ * —— 为什么它必须住在 engine ——
+ * SPEC §4 的整只 boss 靠「玩家算得清账」立命，而 `run.acephalumSteps` 在 UI 里此前是**零匹配**的
+ * （只有 playthrough 脚本读得到）⇒ 玩家只能自己数步。要把它显示出来，周期算术必须留在这一侧：
+ * `REGROW_EVERY_STEPS` 是本文件的单一来源，UI 抄一份字面量 3 就是第二套口径（也过不了 `engine ↛ ui`
+ * 那条边界门的精神·quirk #95）。UI 只渲染这个数。
+ *
+ * 与 `advanceClock` 严格互逆（由门守）：`stepsUntilRegrow(s) === 1  ⟺  advanceClock(s).fires`。
+ * 纯函数·零 RNG。
+ */
+export function stepsUntilRegrow(steps: number): number {
+  const cur = Math.max(0, Math.floor(steps));
+  return REGROW_EVERY_STEPS - (cur % REGROW_EVERY_STEPS);
+}
+
+/**
  * 跨潜次结转（SPEC §6.2）：**已装装置的节点保持干净（棘轮·玩家的投资不蒸发）；其余全部回满上限**
  * （作者原话「都隔了一天，早超过 3 回合了」）。⇒ 反复短潜白嫖磨掉整个洞的路径被堵死，装置数是唯一不蒸发的东西。
  * 入口（那台科技派留下的装置）与未采空的银矿节点同样保持 0——它们在传进来的干净集里。入参不被修改；返回新表。
@@ -342,11 +384,14 @@ function hash01(s: string): number {
   return h / 4294967296;
 }
 
-/** 深度 → 某体型的占比（onset 以浅为 0·full 以深为 max·中间线性）。 */
-function sizeFrac(depth: number, onset: number, full: number, max: number): number {
-  if (full <= onset) return depth >= full ? max : 0;
-  const t = (depth - onset) / (full - onset);
-  return (t < 0 ? 0 : t > 1 ? 1 : t) * max;
+/**
+ * **洞内相对深度** → 某体型的占比（onset 以浅为 0·full 以深为 max·中间线性）。
+ * 入参 `t` / `onsetT` / `fullT` 全是 `relativeDepth` 那把尺子上的数（0–1），**不是米**（见常量区档头）。
+ */
+function sizeFrac(t: number, onsetT: number, fullT: number, max: number): number {
+  if (fullT <= onsetT) return t >= fullT ? max : 0;
+  const u = (t - onsetT) / (fullT - onsetT);
+  return (u < 0 ? 0 : u > 1 ? 1 : u) * max;
 }
 
 /** `x` 的确定性取整：整数部分 + 「小数部分 > 该节点的固定阈值」时进一（无 RNG·同 nodeId 恒同结果）。 */
@@ -359,22 +404,29 @@ function quantize(x: number, threshold: number): number {
  * 把节点上的**菌团数 N** 确定性地摊成三体型组合（SPEC §2「菌团＝可战斗单位」⇒ N 个菌团＝ N 个单位，
  * 体型决定各自要挨几刀：1/3/10）。**越深越可能出大的**（SPEC §14.2 列的「三体型在各深度的分布」）。
  *
- * 算法：先按深度算出 `l` 的占比 → 取整；剩下的按深度算 `m` 的占比 → 取整；余下全是 `s`。
+ * 算法：先按**洞内相对深度**算出 `l` 的占比 → 取整；剩下的同样按相对深度算 `m` 的占比 → 取整；余下全是 `s`。
  * 取整的小数部分用 **nodeId 的固定哈希**当阈值（不是 RNG）——同一个节点永远给同一种组合，
  * 但不同节点不会整齐划一，于是同一张图上有「贵的房间」和「便宜的房间」而玩家仍算得清账（SPEC §0）。
  * 恒等式 `s + m + l === count` 由构造保证（由门守）。
  *
+ * ⚠ **`span` 是必填的**（`mapDepthSpan(map)`·2026-08-03 起）：体型分布的深度阈值是**本洞里的相对位置**，
+ * 不是绝对米数——理由与那次修的死代码见常量区档头。做成必填参数而不是可选兜底，是为了让 typecheck
+ * 把每一个调用点都逼着交出它所在的那张图的跨度（可选兜底＝第二套口径＝必漂）。
+ *
  * ⚠ 占比曲线与阈值**全是占位**（[[defer-number-tuning]]）；调它们不影响任何不变量。
  */
-export function compositionFor(nodeId: string, count: number, depth: number): LegionComposition {
+export function compositionFor(
+  nodeId: string,
+  count: number,
+  depth: number,
+  span: { d0: number; d1: number },
+): LegionComposition {
   if (!Number.isFinite(count) || count <= 0) return { s: 0, m: 0, l: 0 };
   const n = Math.floor(count);
-  const l = quantize(n * sizeFrac(depth, LARGE_ONSET_DEPTH, LARGE_FULL_DEPTH, LARGE_FRAC_MAX), hash01(`${nodeId}#l`));
+  const t = relativeDepth(depth, span);
+  const l = quantize(n * sizeFrac(t, LARGE_ONSET_T, LARGE_FULL_T, LARGE_FRAC_MAX), hash01(`${nodeId}#l`));
   const rest = n - l;
-  const m = quantize(
-    rest * sizeFrac(depth, MEDIUM_ONSET_DEPTH, MEDIUM_FULL_DEPTH, MEDIUM_FRAC_MAX),
-    hash01(`${nodeId}#m`),
-  );
+  const m = quantize(rest * sizeFrac(t, MEDIUM_ONSET_T, MEDIUM_FULL_T, MEDIUM_FRAC_MAX), hash01(`${nodeId}#m`));
   return { s: rest - m, m, l };
 }
 
@@ -410,7 +462,8 @@ export function acephalumEncounterNodeId(encounterId: string | undefined): strin
 }
 
 /**
- * 某节点当前的菌团遭遇（`count` 团按 `compositionFor` 摊成 s/m/l·SPEC §2/§3）。`count<=0` ⇒ null
+ * 某节点当前的菌团遭遇（`count` 团按 `compositionFor` 摊成 s/m/l·SPEC §2/§3·`span`＝`mapDepthSpan(map)`，
+ * 体型按**洞内相对深度**分档·见 `compositionFor` 档头）。`count<=0` ⇒ null
  * ＝**这节点已经清干净了，不该开战**（调用方据此 fall through 到原有到站路由）。
  *
  * `showIntro:false`——它不还手、也不需要一段过场（SPEC §1.2「它对你没有敌意」）；每进一个节点弹一次
@@ -418,8 +471,13 @@ export function acephalumEncounterNodeId(encounterId: string | undefined): strin
  * 玩家本来就看得见几只、各几格 —— 声呐的「只报感染不报规模」是**远看**的分辨率限制·SPEC §8，
  * 不是站在它面前还看不清）。纯函数·零 RNG·不读 GameState。
  */
-export function buildAcephalumEncounter(nodeId: string, count: number, depth: number): CombatEncounterDef | null {
-  const comp = compositionFor(nodeId, count, depth);
+export function buildAcephalumEncounter(
+  nodeId: string,
+  count: number,
+  depth: number,
+  span: { d0: number; d1: number },
+): CombatEncounterDef | null {
+  const comp = compositionFor(nodeId, count, depth, span);
   const members = compositionEnemyIds(comp).map((defId) => ({ defId }));
   if (members.length === 0) return null;
   return {

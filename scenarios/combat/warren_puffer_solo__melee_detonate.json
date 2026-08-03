@@ -1,5 +1,5 @@
 {
-  "_comment": "The Warren·Puffer 自爆·近战击破溅伤（SPEC §9.9）：低氧→T1 evade 让巢囊结茧（不破茧）→ T2 knife_slash 命中已羽化的 armed 活炸弹 → 当场引爆·溅玩家（体力+理智）。理智掉＝自爆确证（刀/氧/该场无其它理智源）→ 对照 ranged_defuse（同布局换远程＝不溅）。selfDestruct 数值占位·调后 sanityDeltaAtMost 仍稳（掉≥1 即可）。seed 1。",
+  "_comment": "The Warren·Puffer 自爆·近战击破溅伤（SPEC §9.9）：低氧→T1 evade 让巢囊结茧（不破茧）→ T2 knife_slash 命中已羽化的 armed 活炸弹 → 当场引爆·溅玩家（落生命伤）→ 对照 ranged_defuse（同布局换远程＝不溅·那条 finalHp 满）。溅伤确证＝hpLossAtLeast（见 notes）；原先靠理智掉确证，理智值系统整删（quirk #241）后 sanityDeltaAtMost 成哑弹、这条 scenario 一度什么都没在验（已由 runner 未知键门堵死）。**这条用不了 logIncludes**：引爆发生在收胜那一回合，而 combatScenario 在 phase 离开 combat 后拿不到该回合 log（turnLog=[]）⇒ 任何针对终局回合文案的 logIncludes 都不可能命中（对照 onturn_detonate：引爆在敌回合、战斗未终结 ⇒ log 抓得到）。seed 1。",
   "combatId": "combat.warren_puffer_solo",
   "seed": 1,
   "bonuses": { "staminaMaxBonus": 300, "oxygenMaxBonus": 100 },
@@ -14,7 +14,7 @@
     "survived": true,
     "finalPhase": "dive",
     "enemiesAlive": 0,
-    "sanityDeltaAtMost": -1,
-    "notes": "sanityDeltaAtMost -1＝近战引爆确证（自爆带理智伤·刀无理智伤·该场无其它理智源）。对照 ranged_defuse 同布局无理智掉＝远程豁免。"
+    "hpLossAtLeast": 5,
+    "notes": "hpLossAtLeast 5＝近战引爆确证（替回原 sanityDeltaAtMost）：本场玩家掉血只可能来自①巢囊蹭咬 1-2 ②自爆 7-11；两回合最多挨两次蹭咬＝4 ⇒ 掉 ≥5 只能是爆炸落到了玩家身上。实测掉 8（100→92）·对照 ranged_defuse 同布局掉 0。阈值 5 卡在「蹭咬上限」与「爆伤下限」之间，不锁具体数值；若日后把爆伤调到 5 以下，请连同本阈值一起复核。"
   }
 }

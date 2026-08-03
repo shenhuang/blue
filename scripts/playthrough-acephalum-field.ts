@@ -19,6 +19,7 @@
 
 import type { CavePortal, DiveMap, PersistentDiveMap } from '../src/types';
 import { generateDiveMap } from '../src/engine/mapgen';
+import { getZone } from '../src/engine/zones';
 import { articulationPoints, hopField } from '../src/engine/graph';
 import {
   ACEPHALUM_LEGION_IDS,
@@ -28,6 +29,8 @@ import {
   advanceClock,
   compositionEnemyIds,
   compositionFor,
+  relativeDepth,
+  stepsUntilRegrow,
   SILVER_NODULE_PER_HARVEST,
   SILVER_NODULE_TOTAL,
   effectiveCleanSet,
@@ -197,7 +200,28 @@ L('========== A. 纯函数单元（上限曲线 / 时钟 / 干净集 / 体型组
   );
   assert(!advanceClock(0).fires, '第 1 步不该触发（触发在第 3 步）');
   assert(advanceClock(REGROW_EVERY_STEPS - 1).fires, `第 ${REGROW_EVERY_STEPS} 步必须触发`);
-  L(`  ✓ 移动时钟恰好每 ${REGROW_EVERY_STEPS} 步触发一次（${CLOCK_STEPS} 步内 ${firedAt.length} 次·点位精确）`);
+
+  // —— A2b. stepsUntilRegrow：时钟的**读数侧**（UI 显示「再走 N 步」的单一来源·2026-08-03 E5） ——
+  // 与 advanceClock **严格互逆**：值恒落在 [1, REGROW_EVERY_STEPS]，且「＝1」⟺「下一步就触发」。
+  // 钉死这条＝UI 那句倒计时永远与真正的结算点同步（周期字面量只此一份·UI 不抄）。
+  for (let s = 0; s <= CLOCK_STEPS; s++) {
+    const left = stepsUntilRegrow(s);
+    assert(
+      left >= 1 && left <= REGROW_EVERY_STEPS,
+      `stepsUntilRegrow(${s}) = ${left} 越出 [1, ${REGROW_EVERY_STEPS}]（0 步的倒计时没有意义）`,
+    );
+    assert(
+      (left === 1) === advanceClock(s).fires,
+      `stepsUntilRegrow 与 advanceClock 必须互逆：steps=${s} 时倒计时 ${left} 而 fires=${advanceClock(s).fires}`,
+    );
+  }
+  assert(stepsUntilRegrow(0) === REGROW_EVERY_STEPS, '一步没走时应显示整整一个周期');
+  assert(
+    stepsUntilRegrow(REGROW_EVERY_STEPS) === REGROW_EVERY_STEPS,
+    '刚触发完的那一刻应重新显示整整一个周期（不是 0）',
+  );
+  assert(stepsUntilRegrow(-5) === REGROW_EVERY_STEPS && stepsUntilRegrow(1.7) === stepsUntilRegrow(1), '负数/小数应与 advanceClock 同样兜底');
+  L(`  ✓ 移动时钟恰好每 ${REGROW_EVERY_STEPS} 步触发一次（${CLOCK_STEPS} 步内 ${firedAt.length} 次·点位精确）· 读数侧 stepsUntilRegrow 与之互逆`);
 
   // —— A3. effectiveCleanSet：**只认传进来的那张表**（2026-07-25 改设计 B 收口） ——
   // 旧版这里另挂了一条「入口当且仅当银未采空时也算干净」的派生分支 ⇒ 同一个概念两个来源。现在派生
@@ -211,30 +235,54 @@ L('========== A. 纯函数单元（上限曲线 / 时钟 / 干净集 / 体型组
   assert(effectiveCleanSet(line, ['no.such.node']).size === 0, '不存在的 id 应被忽略（不污染干净集）');
   L('  ✓ 干净集只认传进来的那张表 · 零隐式成员 · 陈旧 id 被忽略（派生收口在 readAcephalumField）');
 
-  // —— A4. compositionFor：恒等式 + 确定性 + 越深越大 ——
+  // —— A4. compositionFor：恒等式 + 确定性 + 越深越大 + **深度口径是「洞内相对」而非绝对米** ——
+  // 参照窗刻意开得很宽（0–800m）：本小节验的是曲线形状，真实 zone 的落地由 §H 单独钉。
+  const WIDE = { d0: 0, d1: 800 };
   let deepLarge = 0;
   let shallowLarge = 0;
   for (let i = 0; i < 200; i++) {
     const id = `a.n${i}`;
     for (const count of [0, 1, 2, 3, 5, 8]) {
       for (const depth of [30, 150, 350, 800]) {
-        const c = compositionFor(id, count, depth);
+        const c = compositionFor(id, count, depth, WIDE);
         assert(
           c.s + c.m + c.l === count && c.s >= 0 && c.m >= 0 && c.l >= 0,
           `compositionFor(${id},${count},${depth}) = ${JSON.stringify(c)} 未摊平成 ${count}（或出现负数）`,
         );
         assert(
-          JSON.stringify(compositionFor(id, count, depth)) === JSON.stringify(c),
+          JSON.stringify(compositionFor(id, count, depth, WIDE)) === JSON.stringify(c),
           'compositionFor 必须确定性（同参同结果·零 RNG）',
         );
         assert(compositionEnemyIds(c).length === count, 'compositionEnemyIds 长度应＝菌团数');
       }
     }
-    deepLarge += compositionFor(id, 4, 800).l;
-    shallowLarge += compositionFor(id, 4, 30).l;
+    deepLarge += compositionFor(id, 4, 800, WIDE).l;
+    shallowLarge += compositionFor(id, 4, 30, WIDE).l;
   }
-  assert(shallowLarge === 0, `浅处（30m）不该出超大菌团，实测 ${shallowLarge} 只`);
-  assert(deepLarge > 0, '深处（800m）应出得了超大菌团（否则深度趋势没接上）');
+  assert(shallowLarge === 0, `洞的浅处（0–800m 窗里的 30m）不该出超大菌团，实测 ${shallowLarge} 只`);
+  assert(deepLarge > 0, '洞的深处（0–800m 窗里的 800m）应出得了超大菌团（否则深度趋势没接上）');
+
+  // —— A4b. **同一个绝对深度，换一张洞的深度带就该换答案**（2026-08-03 E4 的核心性质） ——
+  // 这条正是旧实现（绝对米阈值 LARGE_ONSET_DEPTH=200）**做不到**的：它对同一个 85m 恒给同一个答案，
+  // 于是 [45,85] 那张洞里超大菌团恒为 0（`enemy.acephalum_legion_l` ＝全 boss 里唯一标 role:'boss'
+  // 的菌势单位，整条死代码）。改成洞内相对深度后，「85m 是不是深处」由**那张洞自己的深度带**说了算。
+  let bottomOfShallowCave = 0;
+  let sameDepthInDeepCave = 0;
+  for (let i = 0; i < 200; i++) {
+    const id = `a.n${i}`;
+    bottomOfShallowCave += compositionFor(id, 4, 85, { d0: 45, d1: 85 }).l; // 浅洞的洞底
+    sameDepthInDeepCave += compositionFor(id, 4, 85, { d0: 0, d1: 800 }).l; // 深洞的洞口附近
+  }
+  assert(
+    bottomOfShallowCave > 0,
+    `浅洞（45–85m）的**洞底**必须出得了超大菌团，实测 ${bottomOfShallowCave} 只——` +
+      '深度阈值退回绝对米数（旧 LARGE_ONSET_DEPTH=200）就会在这里变红',
+  );
+  assert(
+    sameDepthInDeepCave === 0,
+    `同样是 85m，落在 0–800m 那张深洞里只是**洞口附近**，不该出超大菌团（实测 ${sameDepthInDeepCave} 只）`,
+  );
+  L(`  ✓ 体型分布的深度口径＝洞内相对深度（同一个 85m：浅洞洞底出 ${bottomOfShallowCave} 只大的 / 深洞洞口 0 只）`);
   const idSet = new Set(compositionEnemyIds({ s: 1, m: 1, l: 1 }));
   assert(
     idSet.has(ACEPHALUM_LEGION_IDS.s) && idSet.has(ACEPHALUM_LEGION_IDS.m) && idSet.has(ACEPHALUM_LEGION_IDS.l),
@@ -674,6 +722,108 @@ L('\n========== G. 逃跑落点优先级（来时节点 → 离入口更近 → 
   const highRng = fleeLandingNode(map, tie, 'cur', undefined, [], { entryNodeId: 'entry' }, () => 0.999);
   assert(lowRng === 'b' && highRng === 'c', `并列 tiebreak 应可由注入 rng 钉死（实测 ${lowRng} / ${highRng}）`);
   L('  ✓ 来时节点 → 离入口更近 → 可注入随机 · 未清理节点永不成为落点 · 无候选返回 null · 装置恒是合法落点');
+}
+
+// ============================================================
+// H. **真实 zone.acephalum**：超大菌团不是死代码（2026-08-03·E4）
+// ============================================================
+//
+// **为什么这一节破例读 `src/data/zones.json`**（本门其余各节刻意只用夹具·见档头）：
+// 被这一节钉住的不是「曲线形状对不对」（§A4 已钉），而是**这条曲线落在作者真正发布的那张深度带上
+// 会不会退化**。2026-08-03 之前它退化了：阈值写成绝对米数（`LARGE_ONSET_DEPTH = 200`），而
+// `zone.acephalum.depthRange` 是 **[45, 85]** ⇒ 超大菌团的占比在整张图上恒为 0，
+// `enemy.acephalum_legion_l`（**全 boss 里唯一标 `role:'boss'` 的菌势单位**·hitsToKill=10·
+// 它自己的 combat baseline 都在 `scenarios/combat/` 躺着）一次都刷不出来。
+// typecheck 绿、既有五条 acephalum 门全绿、`check-enemy-refs` 也绿——**没有任何门看得见它**，
+// 因为每一条都只跑自己的夹具窗。这一节就是补上那只眼睛：**曲线必须在真实落点上活着**。
+//
+// ⇒ 将来 lane ⑥ 改这个洞的 `depthRange`（作者 2026-07-26 已经为了房间密度从 100m 收到 40m 一次），
+// 或谁把体型阈值改回绝对米数，都会在这里当场变红，而不是静默退化成「洞里只有小菌团」。
+L('\n========== H. 真实 zone.acephalum：三体型都活着（体型分布落在真实深度带上不退化） ==========');
+{
+  const REAL_ZONE_ID = 'zone.acephalum';
+  /** 扫多少 seed。60＝本节只做纯函数派生（不跑再生结算）·比 B–E 便宜得多，整节 <1s。 */
+  const REAL_SEEDS = 60;
+  /**
+   * 「深处」的判据：出得了超大菌团的节点，其**洞内相对深度**必须严格大于此值。
+   * 0.5 ＝「至少要过了洞的一半」——比曲线里的 `LARGE_ONSET_T`（0.6）宽一档，留出调参裕量：
+   * 本节守的是「不是一进洞就见」这条设计意图，不是守某个具体的 onset 数字（数值 defer）。
+   */
+  const LARGE_MIN_RELATIVE_DEPTH = 0.5;
+
+  const zone = getZone(REAL_ZONE_ID);
+  assert(!!zone, `H: 找不到 ${REAL_ZONE_ID}（zone 被删/改名 ⇒ 整只 boss 没有落点·先修那边）`);
+  assert(zone!.mapShape === 'acephalum', `H: ${REAL_ZONE_ID} 的 mapShape 应为 'acephalum'（谜题图形状·别改）`);
+
+  let minLargeT = Infinity;
+  let shallowestLargeDepth = Infinity;
+  let totalL = 0;
+  let totalM = 0;
+  let totalS = 0;
+  let seedsWithLarge = 0;
+
+  for (let s = 0; s < REAL_SEEDS; s++) {
+    const map = generateDiveMap({ zone: zone!, profileFlags: new Set<string>(), seedKey: `acephalum.realzone.${s}` });
+    const span = mapDepthSpan(map);
+    const ids = Object.keys(map.nodes).sort();
+    // 干净集传空：本节只问「体型分布」，不问「哪一格干净」（那是 B–E 的活）⇒ 每格都按自己的上限满团。
+    const init = initialInfestation(map, []);
+    const deepest = ids.reduce((a, b) => (map.nodes[a].depth >= map.nodes[b].depth ? a : b));
+    const shallowest = ids.reduce((a, b) => (map.nodes[a].depth <= map.nodes[b].depth ? a : b));
+
+    // ① 最深处必须真的派生得出超大菌团（**这一条就是 legion_l 死代码的证伪点**）。
+    const deepComp = compositionFor(deepest, init[deepest].count, map.nodes[deepest].depth, span);
+    assert(
+      deepComp.l >= 1,
+      `H[seed ${s}]：真实 zone（${zone!.depthRange[0]}–${zone!.depthRange[1]}m）最深处 ${deepest}` +
+        `（${map.nodes[deepest].depth}m·${init[deepest].count} 团）派生出 ${JSON.stringify(deepComp)}——` +
+        '一只超大菌团都没有 ⇒ `enemy.acephalum_legion_l`（全 boss 里唯一标 role:\'boss\' 的菌势单位）是死代码。' +
+        '体型阈值退回绝对米数就会长这样（2026-08-03 前正是如此）。',
+    );
+    seedsWithLarge++;
+
+    // ② 但**不是一进洞就见**：出大的那些节点必须都在洞的深处；最浅的那一格必须纯小。
+    const shallowComp = compositionFor(shallowest, init[shallowest].count, map.nodes[shallowest].depth, span);
+    assert(
+      shallowComp.l === 0,
+      `H[seed ${s}]：洞最浅处 ${shallowest}（${map.nodes[shallowest].depth}m）不该出超大菌团（实测 ${JSON.stringify(shallowComp)}）`,
+    );
+    for (const id of ids) {
+      const node = map.nodes[id];
+      const comp = compositionFor(id, init[id].count, node.depth, span);
+      totalS += comp.s;
+      totalM += comp.m;
+      totalL += comp.l;
+      if (comp.l > 0) {
+        const t = relativeDepth(node.depth, span);
+        assert(
+          t > LARGE_MIN_RELATIVE_DEPTH,
+          `H[seed ${s}]：${id} 在洞内相对深度 ${t.toFixed(2)}（${node.depth}m）就出了超大菌团——` +
+            `应只在深处（>${LARGE_MIN_RELATIVE_DEPTH}）出现，否则一进洞就撞十下的账`,
+        );
+        minLargeT = Math.min(minLargeT, t);
+        shallowestLargeDepth = Math.min(shallowestLargeDepth, node.depth);
+      }
+      // 恒等式在真实图上再钉一次（§A4 用的是合成 id·这里是真 mapgen 出的 id + 真 cap）。
+      assert(
+        comp.s + comp.m + comp.l === init[id].count,
+        `H[seed ${s}]：${id} 的组合 ${JSON.stringify(comp)} 未摊平成 ${init[id].count} 团`,
+      );
+    }
+  }
+
+  // ③ 三体型**都**要有量：任一档恒 0 就是又一条静默死代码（中号在旧实现里也几乎全平：
+  //    MEDIUM_ONSET_DEPTH=60 落在 45–85m 窗里 ⇒ 120 seed 全库只出 240 只、约每图 2 只）。
+  assert(totalS > 0 && totalM > 0 && totalL > 0, `H: 三体型都该出得来，实测 s=${totalS} m=${totalM} l=${totalL}`);
+  assert(seedsWithLarge === REAL_SEEDS, `H: 每一个 seed 的最深处都该出得了超大菌团（${seedsWithLarge}/${REAL_SEEDS}）`);
+  L(
+    `  ✓ 真实 zone.acephalum（${zone!.depthRange[0]}–${zone!.depthRange[1]}m·${REAL_SEEDS} seed）：` +
+      `每图最深处必出超大菌团 · 三体型实测 s=${totalS} / m=${totalM} / l=${totalL}`,
+  );
+  L(
+    `  ✓ 大的只在深处：出超大菌团的最浅节点在相对深度 ${minLargeT.toFixed(2)}（${shallowestLargeDepth}m）` +
+      `> 门槛 ${LARGE_MIN_RELATIVE_DEPTH}`,
+  );
 }
 
 pt.done();

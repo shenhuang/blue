@@ -44,10 +44,13 @@ import {
   fleeLandingNode,
   isFieldFullyContained,
   isNodeClear,
+  mapDepthSpan,
   readAcephalumField,
   refillBetweenDives,
   regrow,
   silverNoduleRemaining,
+  REGROW_EVERY_STEPS,
+  stepsUntilRegrow,
 } from './acephalum';
 
 /** 本 run 的菌势句柄（`run` + 它的持久图 + 场态 + 通关标记）。非菌势 run ⇒ 拿不到。 */
@@ -196,7 +199,9 @@ export function acephalumArrivalEncounter(state: GameState, target: DiveNode): C
   const ctx = acephalumContext(state);
   if (!ctx) return null;
   const count = ctx.field.infestation[target.id]?.count ?? 0;
-  return buildAcephalumEncounter(target.id, count, target.depth);
+  // 深度跨度取**冻结原图**（`pmap.map`）而不是本潜工作副本：与 `regrow`/`initialInfestation` 同源
+  // （拓扑与 id 完全一致，工作副本只叠了尸体/采尽的 overlay）⇒ 「这一格该出几只大的」跨潜次恒定。
+  return buildAcephalumEncounter(target.id, count, target.depth, mapDepthSpan(ctx.pmap.map));
 }
 
 // ============================================================
@@ -439,6 +444,22 @@ export interface AcephalumNodeActions {
    * 已经有那张图——否则同一潜里能反复调查、反复发图（flag 要等回港才置）。
    */
   deviceInspectable: boolean;
+  /**
+   * **移动时钟的读数**（SPEC §4·2026-08-03 加）——`null` ＝这一潜里洞不会再长（`cleared`：这张图已通关，
+   * 跨潜次不回满、潜内也不结算 ⇒ 显示一个永不到期的倒计时是骗人）。
+   *
+   * 为什么挂在这个 bundle 上而不是让 UI 自己算：`run.acephalumSteps` 此前在 `src/ui/` 里**零匹配**——
+   * 时钟是玩家算账的另一半（另一半是「读数即剩余成本」的菌团数），却只有 playthrough 脚本读得到，
+   * 玩家只能自己数步。挂在这里 ⇒ ① 周期算术留在 engine（`stepsUntilRegrow`·`REGROW_EVERY_STEPS`
+   * 单一来源·UI 不抄字面量 3·守 quirk #95）；② 非菌势 run 上整个 bundle 恒 `null` ⇒ 旧界面逐字节不变，
+   * 不需要在 UI 侧另加一条 zone 判断。
+   */
+  regrowClock: {
+    /** 再走几步触发下一记再生（`1..everySteps`·恒 ≥1）。 */
+    stepsUntilRegrow: number;
+    /** 周期长度（＝`REGROW_EVERY_STEPS`·给 UI 写「每 N 步」用·别在 UI 抄字面量）。 */
+    everySteps: number;
+  } | null;
 }
 
 /**
@@ -455,7 +476,7 @@ export interface AcephalumNodeActions {
 export function acephalumNodeActions(state: GameState): AcephalumNodeActions | null {
   const ctx = acephalumContext(state);
   if (!ctx) return null;
-  const { run, pmap, field } = ctx;
+  const { run, pmap, field, cleared } = ctx;
   const nodeId = run.currentNodeId;
   if (!nodeId) return null;
 
@@ -500,5 +521,9 @@ export function acephalumNodeActions(state: GameState): AcephalumNodeActions | n
     installBlockedReason,
     nodule,
     deviceInspectable: isEntry && !hasBlueprint,
+    // 通关之后洞里不再长菌（`acephalumTransitPatch` 的 `!cleared`）⇒ 时钟不再有后果，不显示。
+    regrowClock: cleared
+      ? null
+      : { stepsUntilRegrow: stepsUntilRegrow(run.acephalumSteps ?? 0), everySteps: REGROW_EVERY_STEPS },
   };
 }

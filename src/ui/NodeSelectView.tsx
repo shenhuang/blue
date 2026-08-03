@@ -232,6 +232,15 @@ export function NodeSelectView({ state, choices, features, onStateChange }: Prop
             不可用时按钮留在原地、灰着、下面写明理由（同「被堵住·无法逃跑」的处理：别让门只是消失）。 */}
         {acts && (
           <div className="acephalum-actions">
+            {/* 移动时钟（SPEC §4「每 N 个移动回合，没钉住的地方按邻居长回来」）：这只 boss 要的是**玩家算得清账**，
+                而时钟此前只活在引擎里（`run.acephalumSteps` 在 src/ui 零匹配）⇒ 玩家只能自己数步。倒计时与周期
+                都由引擎单点给（acephalumNodeActions.regrowClock ← stepsUntilRegrow / REGROW_EVERY_STEPS·
+                UI 不抄周期字面量·守 engine↛ui quirk #95）。通关后恒 null ⇒ 这一行消失；非菌势 zone 整段不渲染。 */}
+            {acts.regrowClock && (
+              <p className="dim acephalum-regrow-clock">
+                再走 {acts.regrowClock.stepsUntilRegrow} 步，没钉住的地方会顺着邻近的黄再长一次（每 {acts.regrowClock.everySteps} 步一次）。
+              </p>
+            )}
             <div className="acephalum-act-row">
               {acts.sealedHere ? (
                 <span className="acephalum-act-btn is-sealed" aria-label="这一格已装抑菌装置">

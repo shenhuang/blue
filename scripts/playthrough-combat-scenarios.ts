@@ -14,15 +14,31 @@
 //   - turnsElapsed      number（严格相等）
 //   - survived          boolean
 //   - finalPhase        string
+//   - finalHp / finalOxygen / finalPower
+//                       number（末态绝对值·严格相等）
 //   - enemiesAlive      number（活敌数量，严格相等）
 //   - lootGained        { itemId: qty }（每个 itemId 的 qty 至少要够）
-//   - statsDelta        { stat: number }（严格相等）
+//   - statsDelta        { stat: number }（严格相等·机械字段·--bless 会重录）
+//                       ⚠ 只含 **stamina / oxygen / nitrogen**：引擎 summary.statsDelta 由
+//                       `scenarioShared.ts::diffStats` 算，那里只 diff 事件轴三项——**hp / thermalStress
+//                       结构上永远看不到**。要断言生命请用 finalHp（绝对值）或 hpLossAtLeast（下界）。
+//   - hpLossAtLeast     number（"这一场玩家至少掉了这么多生命"·人写意图字段·bless 不动。
+//                       实测 = 开跑前 run.stats.hp − summary.finalHp，不走 statsDelta ⇒ 看得见生命伤。
+//                       用途：钉住"某个伤害机制确实落到了玩家身上"而不锁死具体数值（数值 defer·调完仍绿））
 //   - hpDeltaAtMost / oxygenDeltaAtMost
-//                       number（实际 delta ≤ 给定值；用于"至少损失这么多"断言）
-//   - injuriesFinal     { defId: tier }（**精确集合匹配**：总数一致且每条档位相等；
-//                       {} = 断言全程无伤。负伤 SPEC §10 baseline 用）
+//                       number（实际 statsDelta ≤ 给定值＝"至少掉了这么多"。⚠ `hpDeltaAtMost` 实际读的是
+//                       **stamina** delta——战斗改版（#290·HP/体力拆开）之前"hp 即体力"的旧命名残留、
+//                       语义没跟着改名。别用它写新断言；要断言生命写 hpLossAtLeast）
 //   - logIncludes       string[]（每个子串须出现在战斗全程 log 里·脚本化叙事节拍断言：
 //                       boss 阶段过渡 / 链鳗头节 enrage 等。注意：断言的子串=当前文案·改文案需同步更新 baseline）
+//   - notes             string（人写说明·不参与断言）
+//
+// **未知键门（机制·CLAUDE.md 元准则）**：baseline JSON 里出现任何不在上表 / CombatScenarioInput 里的键
+// ⇒ 加载即 throw ⇒ 套件红 ⇒ `npm run regress` 红。历史教训：本脚本过去把不认识的键**静默丢弃**
+// （顶层 `...input` 直接透传引擎、expect 只挑自己认识的字段读），于是理智值系统整删（quirk #241）后，
+// 三条 warren baseline 里残留的 `sanityDeltaAtMost` 变成哑弹——`warren_puffer_solo__melee_detonate`
+// 整条 scenario 实际上什么都没在验，套件却一直报绿。键表用 `Record<keyof T, true>` 声明，
+// 引擎侧类型加 / 删字段时 **typecheck 门**先红（表不会悄悄漂）。
 //
 // 详见 docs/STATUS.md "战斗回归框架（Phase 3）" 一节。
 
@@ -31,10 +47,17 @@ import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
 import {
   runCombatScenario,
+  type CombatActionInput,
   type CombatScenarioInput,
   type CombatScenarioResult,
 } from '../src/engine/combatScenario';
 import { makeLcg } from '../src/engine/rng';
+import type {
+  EquipmentInstance,
+  EquipmentLoadout,
+  InventoryItem,
+  Stats,
+} from '../src/types';
 
 // 焊死 flaky（同 quirk #129/#157·playthrough.ts / playthrough-corpse.ts）：本套件此前从不播种
 // 全局 Math.random，战斗里的命中/分裂等 roll 走真随机 → 偶发红（如 fissure_sphere__split_trigger
@@ -72,29 +95,170 @@ const FILTER_TERMS = _argv.filter((a) => !a.startsWith('--'));
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SCENARIO_DIR = resolve(__dirname, '..', 'scenarios', 'combat');
 
+interface ScenarioExpect {
+  outcome?: string;
+  turnsElapsed?: number;
+  survived?: boolean;
+  finalPhase?: string;
+  finalHp?: number;
+  finalOxygen?: number;
+  finalPower?: number;
+  enemiesAlive?: number;
+  lootGained?: Record<string, number>;
+  statsDelta?: Record<string, number>;
+  hpLossAtLeast?: number;
+  hpDeltaAtMost?: number;
+  oxygenDeltaAtMost?: number;
+  logIncludes?: string[];
+  notes?: string;
+}
+
 interface ScenarioFile extends CombatScenarioInput {
   _comment?: string;
-  expect?: {
-    outcome?: string;
-    turnsElapsed?: number;
-    survived?: boolean;
-    finalPhase?: string;
-    finalHp?: number;
-    finalOxygen?: number;
-    finalPower?: number;
-    enemiesAlive?: number;
-    lootGained?: Record<string, number>;
-    statsDelta?: Record<string, number>;
-    hpDeltaAtMost?: number;
-    oxygenDeltaAtMost?: number;
-    injuriesFinal?: Record<string, number>;
-    logIncludes?: string[];
-    notes?: string;
-  };
+  expect?: ScenarioExpect;
 }
 
 function fail(name: string, msg: string): never {
   throw new Error(`[${name}] ${msg}`);
+}
+
+// ---------------------------------------------------------------------------
+// 未知键门：合法键表（每张表都用 `Record<keyof T, true>` 钉在引擎类型上 ⇒ 类型漂移 typecheck 先红）
+// ---------------------------------------------------------------------------
+
+/** CombatScenarioInput 的全部输入键（引擎侧加字段 → 这张表编译不过 → 顺手补上即可）。 */
+const INPUT_KEYS: Record<keyof CombatScenarioInput, true> = {
+  combatId: true,
+  enemyDefIds: true,
+  stats: true,
+  equipment: true,
+  inventory: true,
+  unlockedUpgrades: true,
+  zoneId: true,
+  depth: true,
+  seed: true,
+  maxTurns: true,
+  actions: true,
+  wornSkin: true,
+  warrenLastStand: true,
+  bonuses: true,
+};
+
+/** 顶层 = 输入键 + 本脚本自己吃掉的两个（_comment 人写说明 / expect 断言块）。 */
+const TOP_LEVEL_KEYS: Record<keyof ScenarioFile, true> = {
+  ...INPUT_KEYS,
+  _comment: true,
+  expect: true,
+};
+
+/** expect 块：**必须与 assertScenario 实际消费的字段一一对应**（加断言 → 加键 → 加校验）。 */
+const EXPECT_KEYS: Record<keyof ScenarioExpect, true> = {
+  outcome: true,
+  turnsElapsed: true,
+  survived: true,
+  finalPhase: true,
+  finalHp: true,
+  finalOxygen: true,
+  finalPower: true,
+  enemiesAlive: true,
+  lootGained: true,
+  statsDelta: true,
+  hpLossAtLeast: true,
+  hpDeltaAtMost: true,
+  oxygenDeltaAtMost: true,
+  logIncludes: true,
+  notes: true,
+};
+
+const STAT_KEYS: Record<keyof Stats, true> = {
+  hp: true,
+  stamina: true,
+  oxygen: true,
+  nitrogen: true,
+  thermalStress: true,
+};
+
+const BONUS_KEYS: Record<keyof NonNullable<CombatScenarioInput['bonuses']>, true> = {
+  staminaMaxBonus: true,
+  oxygenMaxBonus: true,
+  hpMaxBonus: true,
+};
+
+const ACTION_KEYS: Record<keyof CombatActionInput, true> = {
+  actionId: true,
+  targetIndex: true,
+};
+
+const EQUIPMENT_SLOT_KEYS: Record<keyof EquipmentLoadout, true> = {
+  tank: true,
+  suit: true,
+  light: true,
+  sonar: true,
+  tool: true,
+  ranged: true,
+  charm: true,
+  charm2: true,
+  charm3: true,
+};
+
+const EQUIPMENT_INSTANCE_KEYS: Record<keyof EquipmentInstance, true> = {
+  itemId: true,
+  slot: true,
+  level: true,
+  affixes: true,
+  mod: true,
+};
+
+const INVENTORY_ITEM_KEYS: Record<keyof InventoryItem, true> = {
+  itemId: true,
+  qty: true,
+};
+
+function collectUnknownKeys(
+  where: string,
+  obj: unknown,
+  allowed: Record<string, true>,
+  out: string[],
+): void {
+  if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return;
+  for (const k of Object.keys(obj as Record<string, unknown>)) {
+    if (!allowed[k]) {
+      out.push(`${where} 未知键 "${k}"（合法：${Object.keys(allowed).sort().join(' / ')}）`);
+    }
+  }
+}
+
+/**
+ * 未知键门（见文件头）：逐层校验 baseline JSON 的键名，任何不认识的键 ⇒ throw ⇒ 套件红。
+ * 未知键＝哑弹：静默丢弃的断言键会让一条 scenario 看着在验、实际什么都没验（sanityDeltaAtMost 前科）。
+ * 键表钉在引擎类型上，故这里只需按层调用；**加新断言字段时记得同步 EXPECT_KEYS**（否则新字段自己先红）。
+ */
+function assertNoUnknownKeys(file: string, scenario: ScenarioFile): void {
+  const errs: string[] = [];
+  collectUnknownKeys('顶层', scenario, TOP_LEVEL_KEYS, errs);
+  collectUnknownKeys('stats', scenario.stats, STAT_KEYS, errs);
+  collectUnknownKeys('bonuses', scenario.bonuses, BONUS_KEYS, errs);
+  collectUnknownKeys('equipment', scenario.equipment, EQUIPMENT_SLOT_KEYS, errs);
+  for (const [slot, inst] of Object.entries(scenario.equipment ?? {})) {
+    collectUnknownKeys(`equipment.${slot}`, inst, EQUIPMENT_INSTANCE_KEYS, errs);
+  }
+  (scenario.inventory ?? []).forEach((it, i) =>
+    collectUnknownKeys(`inventory[${i}]`, it, INVENTORY_ITEM_KEYS, errs),
+  );
+  (scenario.actions ?? []).forEach((a, i) =>
+    collectUnknownKeys(`actions[${i}]`, a, ACTION_KEYS, errs),
+  );
+  const expect = scenario.expect;
+  if (expect) {
+    collectUnknownKeys('expect', expect, EXPECT_KEYS, errs);
+    collectUnknownKeys('expect.statsDelta', expect.statsDelta, STAT_KEYS, errs);
+  }
+  if (errs.length > 0) {
+    fail(
+      file,
+      `baseline 键校验失败（未知键＝哑弹·见脚本头「未知键门」）：\n      - ${errs.join('\n      - ')}`,
+    );
+  }
 }
 
 function runOne(file: string): { name: string; result: CombatScenarioResult; scenario: ScenarioFile } {
@@ -180,10 +344,28 @@ function assertScenario(name: string, result: CombatScenarioResult, expect: Scen
     }
   }
 
+  // 仅供 hpDeltaAtMost / oxygenDeltaAtMost 两个历史别名用（读 summary.statsDelta ⇒ 只有事件轴三项可读·
+  // `hpDeltaAtMost` 实读 stamina·见文件头）。要断言生命用 hpLossAtLeast。
   function atMost(field: 'stamina' | 'oxygen', threshold: number, label: string) {
     const got = (s.statsDelta as Record<string, number | undefined>)[field] ?? 0;
     if (got > threshold) {
       fail(name, `${label} 不符：期望 ≤ ${threshold}，实际 ${got}`);
+    }
+  }
+
+  // hpLossAtLeast（人写意图字段·bless 不动）：这一场玩家**至少**掉了这么多生命。
+  // 为什么不走 statsDelta：`scenarioShared.ts::diffStats` 只 diff 事件轴三项（stamina/oxygen/nitrogen），
+  // hp 结构上不出现在 summary.statsDelta 里 ⇒ 任何 `statsDelta.hp` 形状的断言都只能是哑弹。这里改从
+  // 「开跑前的 run.stats.hp」减「末态 finalHp」自算（finalHp 在败北路径也有末态兜底·见 combatScenario）。
+  // 用途＝钉住"某个伤害机制确实落到了玩家身上"而不锁死具体数值（数值 defer·调完仍绿）。
+  if (expect.hpLossAtLeast !== undefined) {
+    const startHp = result.resolvedInitialState.run?.stats.hp;
+    if (startHp === undefined) {
+      fail(name, `hpLossAtLeast 无法判定：resolvedInitialState 没有 run（scenario 构造失败？）`);
+    }
+    const loss = startHp - s.finalHp;
+    if (loss < expect.hpLossAtLeast) {
+      fail(name, `hpLossAtLeast 不符：期望玩家至少掉 ${expect.hpLossAtLeast} 生命，实际掉 ${loss}（${startHp} → ${s.finalHp}）`);
     }
   }
 
@@ -321,6 +503,28 @@ function main() {
   if (FILTER_TERMS.length) files = files.filter((f) => FILTER_TERMS.some((t) => f.includes(t)));
   if (files.length === 0) {
     console.error(`scenarios/combat/ 没有匹配的 .json${FILTER_TERMS.length ? `（过滤：${FILTER_TERMS.join(',')}）` : ''}`);
+    process.exitCode = 1;
+    return;
+  }
+
+  // 未知键门（见文件头）：**先整批校验、再开跑**。放在跑之前 ⇒ 报错干净——不会因为某条 scenario
+  // 被跳过而移位全局 Math.random 连续流（quirk #291）、连累后面几十条一起红。bless 路径同样先过这道门
+  // （不给哑弹键被 bless 顺手写回去的机会）。
+  const keyErrs: string[] = [];
+  for (const f of files) {
+    try {
+      const parsed = JSON.parse(readFileSync(resolve(SCENARIO_DIR, f), 'utf8')) as ScenarioFile;
+      assertNoUnknownKeys(f, parsed);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      keyErrs.push(msg.startsWith(`[${f}]`) ? msg : `[${f}] JSON 解析失败：${msg}`);
+    }
+  }
+  if (keyErrs.length > 0) {
+    console.log(`========== baseline 键校验 (${files.length} scenarios) ==========`);
+    for (const e of keyErrs) console.log(`  ✗ ${e}`);
+    console.log('');
+    console.log(`✗ ${keyErrs.length} 个 scenario 键不合法·未开跑（合法键表见脚本头「未知键门」）`);
     process.exitCode = 1;
     return;
   }
