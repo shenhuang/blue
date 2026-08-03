@@ -1095,3 +1095,32 @@
     **回归**：`npm run regress:sandbox` **107/107 全绿**（沙箱 build 按 #147/#272 自动跳·留 Mac/nightly）；`playthrough-combat-scenarios` **55/55**（**零字节改动**·零影响红线守住）；SAVE 不变(21)。改动 8 个文件：`engine/combat.ts` / `engine/combatScenario.ts` / `engine/mapgen-veil.ts` / `scripts/playthrough-{veil-combat,veil-mapgen,depth-tiers,combat-scenarios}.ts` / 垂帘 SPEC。
 
     **遗留**：**垂帘还没有人真的玩过一整局**（27–31 格 × 每格一场是不是太长 / 护卫体拦截读不读得懂 / 50% 闩锁那一刻有没有感觉到阶段变了·`?editor=playtest` → 中层区 → 悬粒水柱 → 启动下潜）；数值统一调（`defer-number-tuning`·⚠ 帘首 `hp:300` ↔ `VEIL_REVIVE_HELM_COST=25` ↔ 帘首那格恒 3 位置由 `C=0.5H` 锁死·动其一两条门会红）；主线仍是空框架 ⇒ 四条 boss anchor 的真实发现门/打赢标记/章尾归属全部等主线重建。
+
+345. **四只 boss 实机试玩的第一批修：缺氧规则重做（氧不再是资源门·氧≤0 一律溺亡·单点收口）+ 战场压力/零伤两条文案 + scenario runner 未知键报错 + 菌势两条死代码（2026-08-01 试玩 → 2026-08-02 修·Cowork 交互 session·Opus + 2 只并行 subagent·作者五问一次拍完·`regress:sandbox` 108/108 全绿·55/55 combat baseline **逐字节不变**·新 quirk #292/#293·SAVE 不变(21)·push 留 Mac/nightly）**——上一轮的实机试玩把四只 boss 各摸了一遍，留下 A–E 五组发现；本轮作者逐条拍板后做掉其中的机制/死代码类，数值类按 [[defer-number-tuning]] 归入将来那次统一调。
+
+    **⓪ 先核实、再提问（[[verify-dont-assume]]）**：作者对低氧死区选了「(a) 死亡判定在行动之前也跑一次」，但**(a) 字面上是空操作**——死区在氧 ∈ [1, 最低税后耗氧)，而判定是 `oxygen <= 0`，挪到行动之前在氧=1 时照样不触发。实测成因写清后回给作者，作者改出了更好的一条：**「氧气可以为负，但这个动作之后还没救活自己就判定为死亡」**。核实这条能不能成立时又发现两件事：① `advanceTurn` 的**胜利判定（步 4）/脱战判定（步 5）本来就排在死亡判定（步 7）之前** ⇒ 「最后一击收尾」「逃跑成功」天然是两条能在窒息前离场的通路；② `beginAscent` 不查氧、`resolveAscent` 缺氧不致死 ⇒ 0 氧赢下战斗后立刻上浮**能活着回港**。把这两条摆出来后作者选了最硬的一档：**「上浮也该查氧，赢了照样溺亡」＋「小于等于 0 氧就死」**。
+
+    **① 不需要让氧气变负**：`clampStats` 把氧兜在 0，而判定是 `<= 0` ⇒ 兜到 0 已完全等价触发。改 clamp 会波及 hp/stamina/nitrogen 四条轴，收益为零。⇒ 实装只动两处语义：**删掉资源门 + 补齐死亡判定**。
+
+    **② 氧不再回答「买不买得起」，只回答「买完之后还剩不剩命」**（quirk #292）。`checkActionAvailability` 里那条与体力对称的氧气门整个删除 ⇒ 氧 ≥ 1 时每个行动恒可买（含 `costStamina=0` 的调息）⇒ **冻结在结构上不可能再出现**；而「封闭水域低氧＝有意 attrition」（作者 2026-07-05 拍）第一次被**兑现成一次真实的溺亡**，不再是一个动不了的界面。**体力门有意保留**（体力＝行动预算·两件事）。
+
+    **③ 「氧 ≤ 0 ⇒ 立即溺亡」收成单一真相 `death.ts::anoxiaDeath`**，无例外。战斗内那条摆在 `finalizeVictory` / `finalizeFlee` / `finalizeSwarmRelocate` **之前**——三者都不读玩家的氧，放它们之后就等于「靠最后一击躲过窒息」，而作者要的是赢了照样溺亡（`playthrough-anoxia §B` 正是钉这个顺序）。**收成函数当场兑现了它的价值**：这条判定原本以字面量散在六处（combat / dive-move / dive-actions ×4），而 **`executeAscent` 整条漏掉**——上浮把氧扣到 0 也照样浮上岸，散文层面没人发现，因为没有任何东西负责「这条规则一共该出现在哪些地方」。
+
+    **④ 配套警示（作者选「给警示、按钮仍可点」）**：`ActionAvailability.fatalWarning` ——「点得了、但点了会死」，与 `reason`（＝点不了）严格分工。氧气门删掉之后氧=1 时每个按钮都是亮的，少这一句就是偷袭玩家。
+
+    **⑤ 两道门，其中一道当场抓到我自己**：`check-boundaries 规则十一`（engine 内除 `death.ts` 外禁止内联 `.oxygen <= 0` / `< 1` / `=== 0`）第一次跑就报红——**红的是 `fatalWarning` 的预告判据**，它在复制死亡规则。⇒ 分出 `death.ts::isAnoxic(oxygen)`，预告与致死共用同一条判据（预告问的是「假设扣完之后」的氧，没法直接调 `anoxiaDeath`，但可以共用谓词）。行为门＝新增 `scripts/playthrough-anoxia.ts`：§A 无冻结（氧=1 体力=0 时 `legalActions` 非空·兜底那条必须是调息）／§B 赢了照样溺亡（+ 氧充足时同一击 victory 的非空对照）／§C 上浮也判（+ 多留 1 点氧就上岸的对照）／§D 预告与判定同源（说了就真死、没说就真不死）。**三条回滚实测皆红**：装回氧气门 → A1 红「实际可用 0 个」；判定挪到胜利之后 → B1 红「实际 victory」；删掉上浮那条 → C1 红「实际 phase=resolution」。
+    ⚠ §C1 起初写的断言是「溺亡时 `runsCompleted === 0`」，实跑红——核实后是**断言错了**：`executeDeath` 自己也 `+1`（死也算结束了一局）。改成钉「恰好 1」，它同时是一条更好的断言：变成 2 就说明死亡返回漏在了生还结算之后。
+
+    **⑥ 文案两条**（quirk #293）。**战场压力**从「每回合刷一行」改成「进场说一次 + 战场状态条常显」：垂帘 31 回合的仗里那一行占掉三分之一日志，同一句重复 31 遍不是强调，是把真正在变的信息（谁替它接下了这一刀、谁死了）整个淹掉。实装＝`CombatState.pressureAnnounced`（战斗内瞬态纯加字段·`?? false` 兜底·不 bump SAVE）＋ `combat-mechanics.ts::activeEnvironmentalPressure`（**实时**随存活敌人变小·纯派生·守 engine↛ui）＋ `CombatView` 的 `.combat-pressure` 窄行。进场句改成数据驱动的 `EnvironmentalPressure.enterText`、**每只 boss 各写各的**——原来全库共用的「它堵住了出口」套在 Warren 女王身上与她「不攻击·威胁来自巢」（蜂群 SPEC §5）的定位直接打架：堵住出口的是巢腔，她一动没动。
+    **零伤不再写「（生命 -0）」**：`resolveDamage` 下限是 0（重甲挡弱器＝真打不动·有意设计），垂帘的泳钟体/护卫体 `[1,3]` 伤撞上潜水衣后整场都在刷这句。**不静默掉**（那会让玩家以为攻击根本没发生），换成「潜水衣挡下了」；非物理伤（电/火走 `defense=0`）另给一句「没能伤到你」——说「潜水衣挡下」在那条通道上是错的。
+
+    **⑦ `combat.ts` 的 file-budget 当场拦了一次**（1205 > 1160）。按 SPEC §13.2「同批净挪出等量行」处理：把解释性散文压进 quirk #292、把零伤文案构造整块挪去 `combat-mechanics.ts::enemyHitLogText`（`combat ↔ combat-mechanics` 互为静态 import 是既有约定）⇒ **1156 → 1160**，余量归零。
+
+    **⑧ 三条并行车道**（两只 subagent·共享主树·车道严格无重叠·[[cowork-parallel-agents]]）：
+    · **scenario runner 未知键报错**——runner 静默忽略未知键 ⇒ 理智值系统整套删除（quirk #241）后三条 baseline 残留的 `sanityDeltaAtMost` 变成哑弹，其中 `warren_puffer_solo__melee_detonate` 原本**全靠它**验证「自爆有没有真的命中玩家」，键被忽略后那条 scenario 什么都没在验。改成整批预校验、未知键即 exit 1 **一条都不跑**（若在 `runOne` 里抛，那条会被跳过、移位全局 RNG 流、后面几十条陪红）；键表写成 `Record<keyof T, true>` 钉在引擎类型上 ⇒ 引擎加删字段时 `typecheck-scripts` 先红。顺带删掉 `injuriesFinal`（#290 负伤系统删除后留下的第二枚哑弹）。补回的断言是新字段 `hpLossAtLeast: 5`（本场掉血只可能来自蹭咬 1–2 或自爆 7–11，两回合最多挨两次蹭咬＝4 ⇒ 掉 ≥5 只能是爆炸落在玩家身上·实测掉 8·对照 `ranged_defuse` 掉 0）。反证：塞 `sanityFloor` + `sanityDeltaAtMost` 两枚假键，实测都抓到、exit 1。
+    · **菌势大型体按 zone 派生**——`LARGE_ONSET_DEPTH=200` × 菌势 zone `depthRange:[45,85]` ⇒ `enemy.acephalum_legion_l`（**全 boss 唯一 `role:'boss'` 的菌势单位**）恒刷不出来＝死代码。体型阈值从绝对米数换成**洞内相对深度**（新 `relativeDepth` ＝本文件所有深度曲线的单一归一化点·`nodeCap` 重构成调它），中号一并换口径（否则同一函数两套口径、三档阶梯缺一级）。`span` 参数做成必填，让 typecheck 逼出每个调用点。**实测而非推断**：RNG 消耗零变化（`Math.random` 打桩计数 0 次·`hash01` 是 nodeId 的 FNV-1a 纯函数）；4 份 `acephalum_legion_*` baseline 全走静态 encounter、不经 `buildAcephalumEncounter` ⇒ 结构上不可能移位；120 seed × 三档深度窗对拍，新口径下三张洞占比一模一样（**尺度不变**）⇒「换个 zone 意外放大某一档」结构上不可能发生，唯一真建遭遇的夹具（300–500m）大型体反而降 37%。门＝`playthrough-acephalum-field §H`（真实 zone × 60 seed·最深处必出 `l`、最浅处必不出）+ `§A4b`（同一个 85m：浅洞洞底出得了 / 深洞洞口出 0 只 ⇒ 直接钉住「按 zone 派生」这条性质）·反证两次皆红。
+    · **移动时钟上 UI**——`run.acephalumSteps` 在 `src/ui` 零匹配，玩家只能自己数步。engine 出谓词 `stepsUntilRegrow`（与 `advanceClock` 严格互逆），`NodeSelectView` 只渲染一行、周期数从 `everySteps` 取**不抄字面量 3**；非菌势 run 整个 bundle 恒 null ⇒ 旧界面逐字节不变。门＝`traverse §8`（引擎谓词 + SSR 真渲染双层）+ `field §A2b`（互逆）。
+
+    **⑨ 同批先落的两条**（上一轮试玩当场修好、本轮开工前单独提交）：`PlaytestPanel` 在 `startDive` 后**无条件** `enterNodeSelection`，把 `startDive` 自己开好的起手落点战斗（`veilArrivalCombat` / `acephalumArrivalEncounter`）盖成选点 ⇒ 面板里的垂帘是一张死图（站在 95m 入口，打不了、走不动，只剩上浮）；`NodeSelectView` 只问 `acephalumMoveBlockReason`、漏问 `veilMoveBlockReason` ⇒ 垂帘推进门在 UI 上**零表现**（按钮不置灰、不给理由、点了没反应·从 #339 到 #344 一直如此）。各配一道门：`check-dev-panels ⑤`（判据写在 phase 上、不写 zone 名）、`check-boundaries 规则十`（扫 engine 的 `*MoveBlockReason` 导出、逐个要求在 `NodeSelectView` 里有消费点 ⇒ 加第三只 boss 时不写门也会红）。两门回滚实测皆红。
+
+    **遗留（等作者拍）**：**D4 相邻格编队重复**（垂帘入口与 `v.r3.0` 都是 2× 捕食体·要动 `veilFormationIndexFor` 的盖章函数＝机制不是文案·开工前已标「可剔除」）；**E1 warren 外层 Spawn 防守接线**——读完蜂群 SPEC §3 后确认它需要一次设计裁决而不是接线：`warrenArrivalEncounterId` 对**任何非卵室节点**直接 `return null`，`combat.warren_approach` 因此全仓零调用点；而 `warrenSpawnDensity` 的密度表 `[3,2,1,0]` 是**按距女王的跳数**排的（越近越密），若照它把非卵室节点也接上遭遇，等于追猎途中每一格都开打——而实机试玩的 B 组读数已经说明玩家的氧根本不够打完一场，所以「接哪些格」是个真裁决，留给作者。**B 组数值全部按 [[defer-number-tuning]] 归入将来那次统一调**（作者：以后会加强装备选择和升级）；**C 组「垂帘只打器官是永动路」作者判定合理、不改**。
