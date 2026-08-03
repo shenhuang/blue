@@ -74,6 +74,22 @@ for (const rel of ENTRY_FILES) {
   }
 }
 
+// ⑤ 潜点面板不得盖掉「起手落点战斗」 ---------------------------------------------------------
+//   `startDive` 会在起手那格还挂着活物时**直接返回一个战斗态**（dive-start.ts 的 acephalumArrivalEncounter /
+//   veilArrivalCombat 两条纵深防御）。PlaytestPanel 若在其后**无条件** enterNodeSelection，就把那场战斗盖成
+//   选点；而两只 boss 的推进门都要求「脚下已清空」⇒ 打不了、走不动，面板里的垂帘直接变成一张死图
+//   （2026-08-01 实测：站在 95m 入口只剩「↑ 此处上浮」）。⇒ 那一行必须被 phase 条件守着。
+//   判据写在 phase 上、不写 zone 名（将来第三只 boss 加起手落点战斗时自动被守）。
+const playtestPanel = read('src/ui/dev/PlaytestPanel.tsx');
+const GUARDED_ENTER_RE = /if\s*\([^)]*phase\.kind\s*!==\s*['"]combat['"][^)]*\)\s*s\s*=\s*enterNodeSelection\(/;
+if (playtestPanel.includes('enterNodeSelection(') && !GUARDED_ENTER_RE.test(playtestPanel)) {
+  fail(
+    'PlaytestPanel.tsx 的 enterNodeSelection 没有被「非战斗态」条件守着 —— 会盖掉 startDive 已开好的起手落点战斗\n' +
+      '      （veilArrivalCombat / acephalumArrivalEncounter），面板里那张图会变成「打不了也走不动」的死图。\n' +
+      "      修：if (s.run && s.phase.kind !== 'combat') s = enterNodeSelection(s);",
+  );
+}
+
 // ---- 汇报 ----
 if (errors.length) {
   console.error(`✗ check-dev-panels: dev 工作台漂移门发现 ${errors.length} 处：\n`);
@@ -81,5 +97,5 @@ if (errors.length) {
   process.exit(1);
 }
 console.log(
-  '✓ check-dev-panels: 两条 dev 面板门通过（战场压力存活聚合 / 游戏入口 App+main 不挂 dev 面板）',
+  '✓ check-dev-panels: 三条 dev 面板门通过（战场压力存活聚合 / 游戏入口 App+main 不挂 dev 面板 / 潜点面板不盖起手落点战斗）',
 );

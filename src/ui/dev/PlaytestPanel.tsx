@@ -143,7 +143,12 @@ export function PlaytestPanel() {
     s = persistentPoi
       ? startDiveFromPoi(s, persistentPoi, { carryItems: kit })
       : startDive(s, zoneId, { seedKey: playtestSeedKey(zoneId) });
-    if (s.run) s = enterNodeSelection(s);
+    // ⚠ **只在还没开战时才进选点**（2026-08-01 修）：`startDive` 自己会在「起手落点上有活物」时**直接返回一个
+    // 战斗态**（`dive-start.ts` 的 `acephalumArrivalEncounter` / `veilArrivalCombat` 两条纵深防御）。此处原本
+    // 无条件 `enterNodeSelection` ⇒ 把那场战斗整个盖成选点，而推进门又要求脚下已清空 ⇒ **面板里的垂帘是一张
+    // 死图**：站在入口，打不了、走不动，只剩上浮（实测·截图为证）。菌势入口恒 `ascent_point` 故不触发，
+    // 但同一条盖法对它同样成立 ⇒ 判据写在 phase 上、不写 zone 名。
+    if (s.run && s.phase.kind !== 'combat') s = enterNodeSelection(s);
     // 兜底再钉一次 devFlags 到最终 run（防 startDive 内部重建丢失·守 gameplay guard 生效）。
     // huntEnabled 不在此碰（#318）：它是图的属性（zone.hunts·startDive 已落）·启动器不覆写。
     if (s.run) s = { ...s, run: { ...s.run, devFlags } };

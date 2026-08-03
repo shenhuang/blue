@@ -18,6 +18,7 @@ import { activeDecoy } from '@/engine/stalker';
 import { getItemDef } from '@/engine/items';
 import { zoneAllowsBacktrack } from '@/engine/zones';
 import { acephalumMoveBlockReason, acephalumNodeActions } from '@/engine/acephalum-run';
+import { veilMoveBlockReason } from '@/engine/veil-run';
 import { DiveHeader } from './DiveHeader';
 
 interface Props {
@@ -56,10 +57,13 @@ export function NodeSelectView({ state, choices, features, onStateChange }: Prop
     ? deriveGateNotice(curNode, run, getUpgradeBonuses(state.profile).revealCorpseHint)
     : null;
 
-  // 菌势推进门（菌势boss SPEC §5.1「当前节点必须清干净才能移动」）：脚下这一格还有菌 ⇒ **每一个**出口都走不动
-  // （不是某条路被锁，是你被按在原地）。判定是引擎单点谓词（moveToNode 用同一个它拒绝移动·守 engine↛ui quirk #95）；
-  // 这里只把它渲染成「一句理由 + 出口全灰」。非菌势 zone 恒 null ⇒ 旧界面逐字节不变。
-  const moveBlocked = acephalumMoveBlockReason(state);
+  // 推进门（菌势 SPEC §5.1 / 垂帘 SPEC §4.2，同一套通行语法、只换里面的时钟）：脚下这一格没清干净
+  // ⇒ **每一个**出口都走不动（不是某条路被锁，是你被按在原地）。判定是引擎单点谓词（`moveToNode` 用**同一个**
+  // 它拒绝移动·守 engine↛ui quirk #95）；这里只把它渲染成「一句理由 + 出口全灰」。两只 boss 之外的 zone
+  // 两条恒 null ⇒ 旧界面逐字节不变。
+  // ⚠ **两条都要问**：`dive-move.ts` 的拒绝分支是两条并列的（acephalum → veil），UI 少问一条 ⇒ 那只 boss 的
+  // 出口按钮不置灰、也不给理由，玩家点了"没反应"（垂帘此前正是如此·实测 2026-08-01）。加第三只 boss 时同步加。
+  const moveBlocked = acephalumMoveBlockReason(state) ?? veilMoveBlockReason(state);
 
   // 菌势节点动词（SPEC §6 安装抑菌装置 / §12.1 凿银矿 / 改设计 B 调查洞口那台装置）：**可用性全由引擎单点谓词给**
   // （acephalumNodeActions·与 dive-actions 的两个 action 兜底判定是同一个它 ⇒ 灰按钮与真拒绝永不脱节·

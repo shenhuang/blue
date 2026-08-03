@@ -51,6 +51,15 @@
 //   （静默无效：hasAffix 永远查不到）、同一敌人重复声明同一词条（无意义·堆叠语义未定义）、或
 //   count 越界（0 抽不出任何词条 / 越过池大小的部分抽不到，静默截断误导编数据的人）。
 //
+// 规则十：engine 导出的每个 `*MoveBlockReason` 都必须被 NodeSelectView 消费（推进门可读性·2026-08-01）。
+//   两只 boss（菌势 §5.1 / 垂帘 §4.2）复用同一套「脚下没清干净 ⇒ 每一个出口都走不动」的通行语法，
+//   引擎侧 `dive-move.ts` 是**两条并列的拒绝分支**，UI 侧却只有**一处** `moveBlocked`。少问一条的后果不是
+//   报错而是**静默**：出口按钮不置灰、`move-blocked-notice` 不出现，玩家点了"没反应"（垂帘从 #339 到 #344
+//   一直如此·2026-08-01 实测发现，而 `veil-run.ts` 的档头注释还写着"NodeSelectView 用同一个它把出口一并
+//   置灰并给出理由"——散文描述了一条不存在的接线，正是本门要焊住的那类漂移）。
+//   判据：扫 src/engine/*.ts 的 `export function xxxMoveBlockReason`，逐个要求在 NodeSelectView.tsx 里
+//   出现同名标识符。加第三只 boss 时不写门也会红。
+//
 // 把此前靠散文（CLAUDE.md / 评审记忆）维持的解耦约定做成会在 `npm run regress`
 // 里失败的门。现状 0 违例 → 直接绿；以后谁越界，这个门会红——不再靠下一个
 // agent 读懂散文来遵守。
@@ -314,7 +323,39 @@ for (const name of readdirSync(ENEMIES_DIR)) {
   }
 }
 
+// ── 规则十：engine 的每个 `*MoveBlockReason` 导出都要被 NodeSelectView 消费（推进门可读性·2026-08-01）──
+// 引擎侧是并列的多条拒绝分支（dive-move.ts），UI 侧只有一处 moveBlocked ⇒ 少问一条＝那只 boss 的
+// 出口不置灰、不给理由、点了没反应（**静默**，不报错）。这里把「两边条数对齐」焊成会红的检查。
+const NODE_SELECT_FILE = resolve(ROOT, 'src/ui/NodeSelectView.tsx');
+const nodeSelectSrc = readFileSync(NODE_SELECT_FILE, 'utf-8');
+const MOVE_BLOCK_EXPORT_RE = /export\s+function\s+(\w*MoveBlockReason)\b/g;
+const moveBlockViolations = [];
+for (const file of engineFiles) {
+  const text = readFileSync(file, 'utf-8');
+  let m;
+  MOVE_BLOCK_EXPORT_RE.lastIndex = 0;
+  while ((m = MOVE_BLOCK_EXPORT_RE.exec(text))) {
+    const fn = m[1];
+    if (!new RegExp(`\\b${fn}\\b`).test(nodeSelectSrc)) {
+      moveBlockViolations.push({ file: relative(ROOT, file), line: lineOf(text, m.index), fn });
+    }
+  }
+}
+
 let failed = false;
+
+if (moveBlockViolations.length) {
+  failed = true;
+  console.error('✘ 推进门未接进 UI：engine 的 *MoveBlockReason 必须被 NodeSelectView 消费\n');
+  for (const v of moveBlockViolations) {
+    console.error(`  ${v.file}:${v.line}  ${v.fn}() 在 src/ui/NodeSelectView.tsx 里没有消费点`);
+  }
+  console.error(
+    `\n共 ${moveBlockViolations.length} 处。moveToNode 会用它**静默**拒绝移动，UI 不问就没有任何表现` +
+      `\n（按钮不置灰、不给理由、玩家点了"没反应"）。修：把它并进 NodeSelectView 的 moveBlocked` +
+      `\n（\`a() ?? b()\`），出口置灰与理由那两处自动跟上。\n`,
+  );
+}
 
 if (importViolations.length) {
   failed = true;
@@ -433,6 +474,7 @@ console.log(
     `；nitrogen 债务写口收窄（engine 内仅 nitrogen/ascent/events/state 写）` +
     `；profile.trust 触碰面收口（engine 内仅 trust/state）` +
     `；敌人 JSON 无 evasion/hitBonus 惰性键` +
-    `；敌人 JSON 词条字段合法且不重复（affixes/randomAffixes/affixesOverride·登记 id ${VALID_AFFIX_IDS.size} 个）`,
+    `；敌人 JSON 词条字段合法且不重复（affixes/randomAffixes/affixesOverride·登记 id ${VALID_AFFIX_IDS.size} 个）` +
+    `；engine 的 *MoveBlockReason 全部接进 NodeSelectView`,
 );
 process.exit(0);
