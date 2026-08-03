@@ -14,6 +14,9 @@
 //   §C **上浮也要判** —— `executeAscent` 此前**整条漏掉**这条判定：扣完氧只 clamp 到 0、照样浮上岸。
 //       这是「收成一个函数」最直接的收益：散成字面量时，谁也不负责「这条规则一共该出现在哪些地方」。
 //
+//   §E **气穴＝这条规则唯一的活口** —— 到达气穴即换气（**吸满**）且排在缺氧判定之前 ⇒ 「最后一格游进
+//       气穴」真的救得回来，而不是差一口气死在门口。带两条对照：普通格照死 / 已吸空的气穴照死。
+//
 //   §D **预告与判定同源** —— `fatalWarning` 说的「这一动之后你会窒息」必须与真实结果一致：
 //       说了就真死、没说就真不死。两边各写一个 `<= 0` 迟早会分叉（故 death.ts 导出 `isAnoxic`）。
 //
@@ -22,11 +25,13 @@
 //
 // 跑法： npx tsx scripts/playthrough-anoxia.ts
 
-import type { GameState, RunState } from '../src/types';
+import type { DiveMap, DiveNode, GameState, RunState } from '../src/types';
 import { buildCombatEntryState, type CombatScenarioInput } from '../src/engine/combatScenario';
 import { applyPlayerAction, checkActionAvailability, getAction, listAvailableActions } from '../src/engine/combat';
 import { executeAscent, planAscent } from '../src/engine/ascent';
 import { createInitialGameState, createNewRun } from '../src/engine/state';
+import { moveToNode } from '../src/engine/dive-move';
+import { enterNodeSelection } from '../src/engine/dive-select';
 import { anoxiaDeath, isAnoxic } from '../src/engine/death';
 import { makeHarness, type PtAssert } from './lib/pt';
 
@@ -191,6 +196,64 @@ L('========== §D fatalWarning 与真实结果一致 ==========');
   // 谓词与致死函数同源：无 run 时不该假装死了。
   assert(anoxiaDeath(createInitialGameState()) === null, 'D3: 无 run 时 anoxiaDeath 应返回 null（不是死亡态）');
   L('  isAnoxic 判据 `<= 0` / 无 run 不误判 ✓');
+}
+
+// ============================================================
+// §E 气穴＝这条规则唯一的活口（到达即换气·在缺氧判定之前）
+// ============================================================
+L('========== §E 最后一格游进气穴能救活自己 ==========');
+{
+  /** 两格小图：n0 起点 → n1（kind 由调用方给）。移动耗氧＝1 回合 tick（同深度 ⇒ transitionTurns=1）。 */
+  function twoNodeMap(targetKind: DiveNode['kind']): DiveMap {
+    const mk = (id: string, kind: DiveNode['kind'], connectsTo: string[]): DiveNode => ({
+      id, layer: 0, depth: 20, zoneTag: 'reef', kind, connectsTo, preview: '',
+    });
+    return {
+      zoneId: FREE_ZONE,
+      generatedAt: 0,
+      startNodeId: 'n0',
+      nodes: { n0: mk('n0', 'rest', ['n1']), n1: mk('n1', targetKind, ['n0']) },
+    };
+  }
+  function atN0(oxygen: number, targetKind: DiveNode['kind']): GameState {
+    const r0 = createNewRun({ zoneId: FREE_ZONE });
+    const run: RunState = {
+      ...r0, zoneId: FREE_ZONE, map: twoNodeMap(targetKind), currentNodeId: 'n0',
+      currentDepth: 20, visitedNodeIds: ['n0'], stats: { ...r0.stats, oxygen },
+    };
+    // 用引擎自己的入口进选点态（choices 由它派生·手搓一个空 choices 就等于在夹具里复制一份路由逻辑）。
+    return enterNodeSelection({ ...createInitialGameState(), run, phase: { kind: 'dive', subPhase: { kind: 'rest' } } });
+  }
+
+  // 氧=1，走一格耗掉它 ⇒ 到达时氧归 0。落在气穴上：先吸满、再判死 ⇒ 活。
+  const saved = moveToNode(atN0(1, 'air_pocket'), 'n1');
+  assert(
+    saved.phase.kind !== 'funeral',
+    `E1 ★ 最后一格游进气穴必须救得回来（到达即换气排在 anoxiaDeath 之前），实际 phase=${saved.phase.kind}`,
+  );
+  assert(
+    saved.run?.stats.oxygen === saved.run?.oxygenMax,
+    `E1: 气穴是**吸满**不是 +6（作者 2026-08-02 拍·旧值让绕路净亏），实际 ${saved.run?.stats.oxygen}/${saved.run?.oxygenMax}`,
+  );
+  L(`  氧=1 → 走进气穴 → 活着且氧满（${saved.run?.oxygenMax}）✓`);
+
+  // 非空对照①：同样的氧、同样的一格，但那格不是气穴 ⇒ 死。证明救你的是气穴，不是「移动本身不判死」。
+  const drowned = moveToNode(atN0(1, 'rest'), 'n1');
+  assert(drowned.phase.kind === 'funeral', `E2 对照: 同一步走进普通格应溺亡，实际 phase=${drowned.phase.kind}`);
+  L('  对照：同一步走进普通格 → 溺亡 ✓');
+
+  // 非空对照②：气穴一格一次性 —— 已吸空的救不了你（`breatheAtAirPocket` 自己 no-op）。
+  const usedStart = atN0(1, 'air_pocket');
+  const usedState: GameState = {
+    ...usedStart,
+    run: { ...usedStart.run!, activeFlags: new Set([...usedStart.run!.activeFlags, 'air_used:n1']) },
+  };
+  const noRescue = moveToNode(usedState, 'n1');
+  assert(
+    noRescue.phase.kind === 'funeral',
+    `E3 对照: 已吸空的气穴不该救你（一格一次性），实际 phase=${noRescue.phase.kind}`,
+  );
+  L('  对照：已吸空的气穴 → 照样溺亡 ✓');
 }
 
 pt.done();

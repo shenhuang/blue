@@ -8,6 +8,7 @@ import { tickTurns, evalCondition } from './events';
 import { appendLog } from './state';
 import { executeDeath, anoxiaDeath, MADNESS_ASCENT_CAUSE } from './death';
 import { enterNodeSelection } from './dive-select';
+import { breatheAtAirPocket } from './dive-actions'; // 气穴到达即换气（quirk #292 的活口·见 moveToNode）
 import { stalkerStep, weakStalkerStep, maybeApproachEncounter } from './dive-stalker';
 import { startCombat } from './combat';
 import { buildWarrenArrival } from './combat-warren';
@@ -130,6 +131,13 @@ export function moveToNode(state: GameState, nodeId: string): GameState {
 
   // 过渡（tick + 洋流消耗 + 叙事）
   let s = applyTransit(state, target);
+
+  // —— 气穴到达即换气（作者 2026-08-02 拍·**必须在缺氧判定之前**）——
+  // 这是 quirk #292「氧≤0 一律溺亡」唯一的活口：气穴回满氧且不收任何费用，所以「最后一格游进气穴」
+  // 应当真的救得回来，而不是差一口气死在门口（`applyTransit` 已把 currentNodeId 换成 target）。
+  // 改成到达自动触发（而非 RestView 里那颗按钮）的理由：判定就发生在到达那一刻，留给玩家按一下的时机
+  // 根本不存在。已吸空的气穴 ⇒ 函数内自己 no-op（只写一行日志）⇒ 救不了你，这是有意的。
+  if (target.kind === 'air_pocket') s = breatheAtAirPocket(s);
 
   // 检查氧气死亡（洋流耗氧也算）·判定单点在 death.ts::anoxiaDeath（quirk #292）
   {

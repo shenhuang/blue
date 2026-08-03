@@ -23,6 +23,7 @@ export {
   exploreFeature,
   restAtNode,
   breatheAtAirPocket,
+  airPocketUsed,
   campAtNode,
   installInhibitor,
   mineSilverNodule,

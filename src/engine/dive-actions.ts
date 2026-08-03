@@ -92,21 +92,36 @@ export function restAtNode(state: GameState, turns: number = 3): GameState {
  * 一次性——用过把节点记进 `run.activeFlags`（`air_used:<nodeId>`），重访不再生效，
  * 避免迷路图里来回蹭气穴刷无限氧气。
  */
+/** 该节点的气穴用过没有（单一真相·别在 UI 里自己拼 `air_used:` 那个 flag 串）。 */
+export function airPocketUsed(state: GameState, nodeId: string): boolean {
+  return state.run?.activeFlags.has(`air_used:${nodeId}`) ?? false;
+}
+
+/**
+ * 气穴换气（**吸满**·一格一次性·作者 2026-08-02 拍）。
+ *
+ * ⚠ 两条都是同一次拍板的一部分，别只改一半：
+ * ① **回满而不是 `+6`**——旧值让气穴成了净亏（试玩实测：绕一趟要 12–14 氧、只回 6），
+ *    于是这个地标从来不值得去，它在图上等于不存在。
+ * ② **无条件回满，氧已经见底也照吸**（作者原话「到了负数也直接吸满」）——它是缺氧那条硬规则
+ *    （quirk #292）唯一的活口：`moveToNode` 在到达气穴时**先**调本函数、**再**判 `anoxiaDeath`
+ *    ⇒ 「最后一格游进气穴」是真的能救活自己，而不是差一口气死在门口。
+ *
+ * 本函数**不扣任何东西**（不 tick 回合、不耗氧）：代价已经付在「游过去」那一段路上了。
+ */
 export function breatheAtAirPocket(state: GameState): GameState {
   let s = state;
   const run = s.run;
   if (!run || !run.currentNodeId) return s;
-  const usedFlag = `air_used:${run.currentNodeId}`;
-  if (run.activeFlags.has(usedFlag)) {
+  if (airPocketUsed(s, run.currentNodeId)) {
     return appendLog(s, { tone: 'realistic', text: '气穴已经被你吸空了，水面不再晃。' });
   }
-  const oxygen = Math.min(run.oxygenMax, run.stats.oxygen + 6);
   const activeFlags = new Set(run.activeFlags);
-  activeFlags.add(usedFlag);
-  s = { ...s, run: { ...run, stats: { ...run.stats, oxygen }, activeFlags } };
+  activeFlags.add(`air_used:${run.currentNodeId}`);
+  s = { ...s, run: { ...run, stats: { ...run.stats, oxygen: run.oxygenMax }, activeFlags } };
   s = appendLog(s, {
     tone: 'realistic',
-    text: '你的头露出水面。空气有股陈年的金属味，但能用。你深吸了几口。（氧气 +6）',
+    text: '你的头露出水面。空气有股陈年的金属味，但能用。你一直吸到胸口发胀才停下。（氧气回满）',
   });
   return s;
 }
