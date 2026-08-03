@@ -28,7 +28,7 @@ import {
   equipmentUnlocksAction,
   installedModMeta,
 } from './equipment';
-import { executeDeath } from './death';
+import { executeDeath, anoxiaDeath, isAnoxic } from './death';
 import { settleStatusesAtTurnStart, isStatusImmune } from './status';
 import { getItemDef } from './items';
 import { resolveEncounterMember, enemySeenFlag, markVictoryRecords } from './enemyLibrary';
@@ -53,7 +53,7 @@ import {
   maybeSwarmCollapse,
   pufferArmed,
   detonateSelfDestruct,
-  maybePufferMeleeDetonate, capHitDamage,
+  maybePufferMeleeDetonate, capHitDamage, enemyHitLogText,
 } from './combat-mechanics';
 // The Warren 女王身体库存主线（§15·#271·从 combat-mechanics 外移·守 file-budget）：六分支树 + 动态 screen 门 + 起盾 + 伤害计数。
 import { maybeWarrenQueenAct, queenScreened, recordQueenDamage, warrenInitScreen, finalizeSwarmRelocate, applyWarrenVictory } from './combat-warren';
@@ -251,6 +251,8 @@ export function setCombat(state: GameState, mutator: (c: CombatState) => CombatS
 export interface ActionAvailability {
   available: boolean;
   reason?: string;
+  /** 「点了会死」（quirk #292·A3）：与 `reason`（＝点不了）严格分工——行动仍可用，只把后果先说出来。 */
+  fatalWarning?: string;
 }
 
 /**
@@ -332,9 +334,9 @@ export function checkActionAvailability(
   if (run.stats.stamina < costs.stamina) {
     return { available: false, reason: `体力不足（需 ${costs.stamina}）` };
   }
-  if (run.stats.oxygen < costs.oxygen) {
-    return { available: false, reason: `氧气不足（需 ${costs.oxygen} 回合）` };
-  }
+
+  // —— 与体力对称的那条氧气门已**整个删掉**（作者 2026-08-02 拍·quirk #292·门 `playthrough-anoxia §A`）：氧不再是
+  // 「买不买得起」的门而是「买完还剩不剩命」（扣完由 `anoxiaDeath` 单点判）；它造的低氧死区见 quirk #292。
   if (action.requiresEquipment) {
     const slot = action.requiresEquipment;
     if (!run.equipment[slot]) {
@@ -396,7 +398,9 @@ export function checkActionAvailability(
     return { available: false, reason: '肉盾还挡在她前面——先凿穿挡路的，才够得着她。' };
   }
 
-  return { available: true };
+  // 警示判据与 `anoxiaDeath` 同源（`isAnoxic`·UI 不另算）。⚠ 只预告氧：HP 侧取决于敌人这回合摇多少伤，不可预知。
+  const doom = isAnoxic(run.stats.oxygen - costs.oxygen) ? '氧气见底——这一动之后你会窒息' : undefined;
+  return { available: true, fatalWarning: doom };
 }
 
 // ——— 一次玩家行动的应用 ———
@@ -503,6 +507,11 @@ export function applyPlayerAction(
     // —— 3. 一次性玩家状态清理已删（战斗系统改版 2026-07-10）：PlayerStatus（evading/ambushing）下线，无一次性状态需消耗。
   }
 
+  // —— 3b. 缺氧判定（quirk #292「氧≤0 一律溺亡」）：**必须在胜利/脱战/撤走三条收束之前**——三个 finalize 都不读
+  // 玩家的氧，放它们之后＝靠最后一击躲过窒息，而作者要的是「赢了照样溺亡」。理由同上面 DoT 致死那条。
+  const drownedAct = anoxiaDeath(s, '战斗中窒息');
+  if (drownedAct) return { state: drownedAct, outcome: 'defeat' };
+
   // —— The Warren：女王死（仅死角 the Hatchery）→ 残余崩解（取胜＝女王死·§9.6 演出·令 allEnemiesDefeated 成立）——
   s = maybeSwarmCollapse(s);
 
@@ -534,13 +543,11 @@ export function applyPlayerAction(
 
   // —— 7. 玩家死亡判定 ——
   if (!s.run) return { state: s, outcome: 'defeat' };
-  // 战斗中两条即死窗（战斗系统改版 2026-07-10）：氧气耗尽（窒息）/ 生命耗尽（重伤不治）。
-  // **体力≤0 不再致死**（体力＝行动预算·只是无法行动·须调息回复）；伤害归 HP，HP≤0 才死。
-  // 出口是 flee / beginAscent（都不经本函数）：开阔水或站在上浮口 → CombatView 弃战上浮（beginAscent·零成本·任意回合）；
-  // 其余水域靠 action.flee（需氧≥3）。**封闭水域低氧确实无出路＝有意 attrition**（蓝洞头顶岩顶·作者 2026-07-05 拍·非 bug）。
-  if (s.run.stats.oxygen <= 0) {
-    return { state: executeDeath(s, '战斗中窒息'), outcome: 'defeat' };
-  }
+  // 两条即死窗（2026-07-10 改版）：氧尽（窒息）/ HP 尽（重伤不治）。**体力≤0 不再致死**（体力＝行动预算·调息回复）。
+  // 出口是 flee（需氧≥3）/ beginAscent（都不经本函数）。**封闭水域低氧＝有意 attrition**（作者 2026-07-05 拍），
+  // 自 2026-08-02 兑现成真实溺亡而非冻结（quirk #292）。这一处收**敌人回合**造成的缺氧；玩家那一动在 3b 已判。
+  const drownedEnemy = anoxiaDeath(s, '战斗中窒息');
+  if (drownedEnemy) return { state: drownedEnemy, outcome: 'defeat' };
   if (s.run.stats.hp <= 0) {
     return { state: executeDeath(s, '重伤不治'), outcome: 'defeat' };
   }
@@ -1017,10 +1024,7 @@ export function enemyAttackPlayer(state: GameState, enemy: EnemyInstance): GameS
 
   // 伤害落点＝生命值（战斗系统改版 2026-07-10）：敌攻改扣 HP（体力≤0 不再致死·体力＝行动预算）。
   let s = applyStatsDelta(state, { hp: -dmg });
-  s = pushCombatLog(s, {
-    actor: 'enemy',
-    text: `${chosen.description}（生命 -${dmg}）`,
-  });
+  s = pushCombatLog(s, { actor: 'enemy', text: enemyHitLogText(chosen, dmg) }); // 零伤换文案·D3·非零伤逐字节不变
 
   // 负伤判定已删（战斗系统改版 2026-07-10·负伤系统整套下线）：敌攻不再掷骰给玩家负伤——伤害统一落 HP。
 

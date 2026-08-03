@@ -22,7 +22,9 @@
         "collapseText": "它终于不再搏动。没有了那个中心，剩下的东西开始互相撕咬——它们连方向都没有了，很快什么都不剩。"
       },
       "environmentalPressure": {
-        "oxygenDrainBonus": 1
+        "oxygenDrainBonus": 1,
+        "_comment": "enterText 是她自己的（2026-08-02·D2）：原来全库共用「它堵住了出口」，套在女王身上直接与 §5「她不攻击·威胁来自巢」打架——堵住出口的是巢腔，她一动没动。措辞守剧透红线（quirk #117）：只写你身上读得到的，不点破她是什么。",
+        "enterText": "巢腔在你身后合拢。这里的水已经被呼吸过很多遍了。"
       },
       "warrenFeed": {
         "triggerHpRatio": 0.5,

@@ -14,7 +14,7 @@ import {
   removeFromInventory,
   totalRunInventoryWeight,
 } from './state';
-import { executeDeath } from './death';
+import { anoxiaDeath } from './death';
 import { featureDoneFlag, enterNodeSelection } from './dive-select';
 import { passTurnsWithStalker } from './dive-stalker';
 import { weightForItem } from './items';
@@ -58,7 +58,10 @@ export function exploreFeature(state: GameState, featureId: string): GameState {
   let s: GameState = { ...state, run: { ...ticked, activeFlags } };
 
   // 氧气死亡判定（与 moveToNode 同口径——连探也会把氧耗到见底）
-  if (s.run!.stats.oxygen <= 0) return executeDeath(s, '氧气耗尽，溺亡');
+  {
+    const drowned = anoxiaDeath(s);
+    if (drowned) return drowned;
+  }
 
   return { ...s, phase: { kind: 'dive', subPhase: { kind: 'event', eventId: feat.eventId } } };
 }
@@ -191,7 +194,10 @@ export function installInhibitor(state: GameState): GameState {
     text: `你把管口抵住岩壁，一下一下砸进去，直到三片倒刺吃住石头。银盐膏顺着管身渗开，在石面上洇出一圈白。这一格，往后不会再长了。（还剩 ${acts.inhibitorsCarried - 1} 台）`,
   });
   // 氧气死亡判定（与 exploreFeature / moveToNode 同口径——凿桩也会把氧耗到见底）。
-  if (s.run!.stats.oxygen <= 0) return executeDeath(s, '氧气耗尽，溺亡');
+  {
+    const drowned = anoxiaDeath(s);
+    if (drowned) return drowned;
+  }
   // 结局（SPEC §10）：这一根若正好把最后一格补上（`sealed ∪ 已清空` 覆盖全图）⇒ 进结局事件，不回选点屏。
   // 战斗那条路径走 `applyAcephalumVictory` 的同一个触发器（一次性由 profile flag 守·见 acephalumEndingTrigger）。
   const ending = acephalumEndingTrigger(s, 'node');
@@ -245,7 +251,10 @@ export function mineSilverNodule(state: GameState): GameState {
       ? '最后几块凿下来，凿头碰到的只剩素净的岩。这条脉到头了——这一格，从现在起和洞里其它地方没有分别。'
       : `凿头咬进矿脉，敲下几块沉甸甸的料，断面灰白。剩下的还嵌在岩里，下次再来。（余 ${acts.nodule.remaining - took} 块）`,
   });
-  if (s.run!.stats.oxygen <= 0) return executeDeath(s, '氧气耗尽，溺亡');
+  {
+    const drowned = anoxiaDeath(s);
+    if (drowned) return drowned;
+  }
   return enterNodeSelection(s);
 }
 
@@ -270,6 +279,9 @@ export function inspectAcephalumDevice(state: GameState): GameState {
 
   const ticked = tickTurns(ctx.run, DEVICE_INSPECT_TURNS);
   const s: GameState = { ...state, run: ticked };
-  if (s.run!.stats.oxygen <= 0) return executeDeath(s, '氧气耗尽，溺亡');
+  {
+    const drowned = anoxiaDeath(s);
+    if (drowned) return drowned;
+  }
   return { ...s, phase: { kind: 'dive', subPhase: { kind: 'event', eventId: ACEPHALUM_DEVICE_EVENT_ID } } };
 }

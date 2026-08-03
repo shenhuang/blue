@@ -84,6 +84,17 @@ export interface EnvironmentalPressure {
   oxygenDrainBonus?: number;
   /** 每回合额外体力流失 */
   staminaTickBonus?: number;
+  /**
+   * 进场那一句（2026-08-02·D1/D2）。**只在这场战斗第一次生效时打一次**，之后压力改由战场状态条常显
+   * （`activeEnvironmentalPressure` → CombatView）——原本是每回合刷一行，垂帘那种 31 回合的仗里它占掉
+   * 三分之一的日志，等于把日志变成噪声。
+   *
+   * 每只 boss 各写各的（**别共用一句**）：原来全库共用「它堵住了出口」，套在 Warren 女王身上直接与她
+   * 「不攻击、被巢一节节抬向更深」的定位打架——堵出口的是巢，不是她。
+   * 不填 → 回落一句中性的（见 combat-mechanics.ts::applyEnvironmentalPressure）。
+   * ⚠ 数值不写进这句：`（每回合 氧气 -N）` 那截由引擎按**存活敌人实时累加**后拼上，写死会与叠加语义脱节。
+   */
+  enterText?: string;
 }
 
 /** 背景/图鉴文本（喂未来图鉴 + 辅助判断场景契合·非机器过滤项·能过滤的信息一律走 bands/biomes/role）。 */

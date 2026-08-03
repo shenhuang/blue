@@ -103,6 +103,39 @@ function pickName(seed: number): string {
 export const MADNESS_ASCENT_CAUSE = '理智崩溃，疯狂上浮';
 
 /**
+ * **缺氧致死的单一真相**（作者 2026-08-02 拍·quirk #292）：任何时刻 `stats.oxygen <= 0` ⇒ 立即溺亡，
+ * **无例外**——赢下最后一击、脱战成功、正在上浮，一律不豁免（作者原话「小于等于 0 氧就死」）。
+ *
+ * 为什么要收成一个函数：此前这条判定以字面量 `if (run.stats.oxygen <= 0) return executeDeath(...)` 散在
+ * 六处（combat / dive-move / dive-actions ×4），**而 `executeAscent` 整条漏掉**——上浮把氧扣到 0 也照样
+ * 浮上去。散文层面没人发现，是因为没有任何一处东西负责「这条规则一共该出现在哪些地方」。收成单点后，
+ * 新增任何一条会扣氧的出口，只要调它就自动守住；漏调则由 `check-boundaries 规则十一` 报红
+ * （扫 engine 内直接内联 `stats.oxygen <= 0` 的地方）。
+ *
+ * 用法约定：返回 `null` ＝ 没死、调用方照常往下走；返回 `GameState` ＝ 已死、**调用方必须立刻 return 它**。
+ * 之所以不做成 `(state) => GameState`（内部判断后原样返回），是因为那样调用方无法区分「死了」与「没事」，
+ * 会把死亡状态继续喂给后面的胜利/脱战收束（正是 DoT 致死那条注释里说的同一类失败）。
+ *
+ * ⚠ 判据是 `<= 0` 不是 `< 0`：`clampStats` 把氧兜在 0（不入负），扣到 0 即触发。**不要为了「让氧变负」
+ * 去改 clamp**——判定是 `<= 0`，兜到 0 已经完全等价，改 clamp 只会波及 hp/stamina/nitrogen 四条轴。
+ */
+export function anoxiaDeath(state: GameState, cause = '氧气耗尽，溺亡'): GameState | null {
+  if (!state.run) return null;
+  if (!isAnoxic(state.run.stats.oxygen)) return null;
+  return executeDeath(state, cause);
+}
+
+/**
+ * 缺氧判据本身（`anoxiaDeath` 与「这一动之后会不会淹死」的**预告**共用同一条）。
+ * 分出来是因为预告要问的是**假设扣完之后**的氧（`checkActionAvailability` 的 `fatalWarning`），
+ * 而不是当前 state ⇒ 它没法调 `anoxiaDeath`。两边内联同一个 `<= 0` 就是两份真相：
+ * 哪天判据改了（比如将来加「濒死缓冲」），预告会静默地继续报旧规则。
+ */
+export function isAnoxic(oxygen: number): boolean {
+  return oxygen <= 0;
+}
+
+/**
  * 死亡时调用。
  * 1) 把当前 run 快照成 DeathRecord 入 profile.deaths（diedOnDay = 当天·age 纯派生）
  * 2) 把已有 deaths 老化到当天（按 diedOnDay 派生 age·SPEC §2.2）

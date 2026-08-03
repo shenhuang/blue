@@ -148,7 +148,7 @@
       "initialStance": "unaware",
       "aiPattern": "observer",
       "attacks": [],
-      "environmentalPressure": { "oxygenDrainBonus": 2 },
+      "environmentalPressure": { "oxygenDrainBonus": 2, "enterText": "帘子在你四周合拢了一点。这片水是它的胃口的一部分。" },
       "loot": {
         "guaranteed": [{ "itemId": "item.manganese_nodule", "qty": [8, 12], "weight": 1 }],
         "rolls": [],

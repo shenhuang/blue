@@ -129,6 +129,13 @@ export interface CombatState {
    */
   preemptive?: boolean;
 
+  /**
+   * 战场压力的进场句已经打过了（2026-08-02·D1）。压力**扣减每回合照旧**，只有那一行叙述打一次——
+   * 之后由战场状态条常显（`activeEnvironmentalPressure`）。缺省 undefined＝还没打过。
+   * 与 playerStatuses 同一口径的战斗内瞬态纯加字段：读点 `?? false` 兜底，不 bump SAVE_VERSION（quirk #99）。
+   */
+  pressureAnnounced?: boolean;
+
   /** 战斗已进行回合 */
   turn: number;
 

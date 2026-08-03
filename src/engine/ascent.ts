@@ -3,7 +3,7 @@
 
 import type { GameState, RunState, Stats } from '@/types';
 import { clampStats, appendLog } from './state';
-import { executeDeath, ageAndDecayDeaths, getPreservationBonus } from './death';
+import { executeDeath, anoxiaDeath, ageAndDecayDeaths, getPreservationBonus } from './death';
 import { miraOfferFor } from './port';
 import { getZone } from './zones';
 import { getCave } from './caves';
@@ -304,6 +304,18 @@ export function executeAscent(state: GameState, mode: AscentMode): AscentResult 
       turn: run.turn + turns,
     },
   };
+
+  // —— 上浮途中缺氧（作者 2026-08-02 拍「小于等于 0 氧就死」·quirk #292·**本处此前整条漏掉**）——
+  // 上浮要花 `turns` 回合的氧（应急再额外 -5），此前扣完只 clamp 到 0、**不判死**：氧刚好见底也照样浮上岸。
+  // 与「氧≤0 一律溺亡」冲突，也架空了「回程的氧要留够」这条主柱（菌势 §9「唯一死法＝深入之后付不起回程」）。
+  // ⚠ 摆在减压病叙述**之前**、profile 结算（runsCompleted/day/战利品）之前：淹死在半路的人不算完成一次 run。
+  // ⚠ 也摆在 IV 型判定**之后**：氮气炸开是更早发生的那件事，死因不该被后来的缺氧盖掉。
+  {
+    const drowned = anoxiaDeath(s, '上浮途中氧气耗尽');
+    if (drowned) {
+      return { state: drowned, bendsType: bends, narrative: [...narrative, '你看见水面在上头晃——只是没能游到那儿。'] };
+    }
+  }
 
   if (bends === 1) narrative.push('上岸后你皮肤上有几片瘙痒的红斑——I 型减压病，几天就消。');
   if (bends === 2) narrative.push('膝盖和肩膀像是被人拧过——II 型减压病。下次出海体力会差一些。');

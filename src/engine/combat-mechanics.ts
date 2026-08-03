@@ -123,36 +123,86 @@ export function maybeChainEelEnrage(state: GameState): GameState {
 }
 
 /**
+ * 敌人这一击的日志行（2026-08-02·D3·从 combat.ts 挪出来腾预算·纯函数）。
+ *
+ * `resolveDamage` 的下限是 0（重甲挡弱器＝真打不动·有意设计），于是弱攻击撞上潜水衣时原来那行会变成
+ * 每回合一句「（生命 -0）」——垂帘的泳钟体/护卫体伤害是 `[1,3]`，实机试玩里整场都在刷这个。
+ * **不静默掉**（那会让玩家以为攻击根本没发生），而是把「挡下了」这件事说出来。
+ * 物理 / 非物理分两句：非物理伤（电/火）走 `defense=0`，它掉到 0 是伤害骰本身就是 0 ——
+ * 说「潜水衣挡下」是错的（那件衣服在这条通道上根本不参与）。**非零伤逐字节不变。**
+ */
+export function enemyHitLogText(attack: { description: string; damageType?: string }, dmg: number): string {
+  if (dmg > 0) return `${attack.description}（生命 -${dmg}）`;
+  return attack.damageType === 'physical'
+    ? `${attack.description}（潜水衣挡下了）`
+    : `${attack.description}（没能伤到你）`;
+}
+
+/** 战场压力的实时聚合（存活敌人 · 纯派生 · 不改 state）。无压力 → null。 */
+export interface ActivePressure {
+  oxygenDrainBonus: number;
+  staminaTickBonus: number;
+  /** 各压力源的进场句（去重后按声明序）；用于日志那一次，UI 状态条不重复它。 */
+  flavors: string[];
+  /** `氧气 -2 · 体力 -1` 这样的短标签（战场状态条用）。 */
+  label: string;
+}
+
+/**
+ * activeEnvironmentalPressure：把**当前存活**敌人的战场压力累加成一条可渲染的派生（2026-08-02·D1）。
+ * 战场压力从「每回合刷一行日志」改成「常显状态条」之后，UI 需要一个随时可问的现值——而判定必须留在
+ * engine（守 engine↛ui·quirk #95）：压力会随器官被清掉而实时变小，UI 自己算一份必然与扣减那份分叉。
+ * 纯函数·不消耗 RNG·无压力时返回 null ⇒ 绝大多数战斗的界面逐字节不变。
+ */
+export function activeEnvironmentalPressure(state: GameState): ActivePressure | null {
+  if (state.phase.kind !== 'combat') return null;
+  let oxygenDrainBonus = 0;
+  let staminaTickBonus = 0;
+  const flavors: string[] = [];
+  for (const e of state.phase.combat.enemies) {
+    if (e.hp <= 0) continue;
+    const ep = getEnemyDef(e.defId)?.environmentalPressure;
+    if (!ep) continue;
+    oxygenDrainBonus += ep.oxygenDrainBonus ?? 0;
+    staminaTickBonus += ep.staminaTickBonus ?? 0;
+    if (ep.enterText && !flavors.includes(ep.enterText)) flavors.push(ep.enterText);
+  }
+  if (oxygenDrainBonus === 0 && staminaTickBonus === 0) return null;
+  const parts: string[] = [];
+  if (oxygenDrainBonus > 0) parts.push(`氧气 -${oxygenDrainBonus}`);
+  if (staminaTickBonus > 0) parts.push(`体力 -${staminaTickBonus}`);
+  return { oxygenDrainBonus, staminaTickBonus, flavors, label: parts.join(' · ') };
+}
+
+/**
  * applyEnvironmentalPressure：累计所有存活 boss 的战场压力并扣减资源。
  * 在每回合 tick 处调用（applyPlayerAction 步骤 0b·紧随 staminaTickPerTurn）。
  * 多 boss 并存时线性叠加（oxygenDrainBonus / staminaTickBonus）。
+ *
+ * **日志只打第一次**（2026-08-02·D1·作者拍）：扣减照旧每回合发生，但那一行叙述只在本场战斗第一次
+ * 生效时打，之后交给战场状态条常显（`activeEnvironmentalPressure`）。原实现每回合刷一行，垂帘 31 回合的
+ * 仗里它占掉三分之一日志——同一句话重复 31 遍不是强调，是把真正在变的信息（谁挡了、谁死了）淹掉。
  */
 export function applyEnvironmentalPressure(state: GameState): GameState {
   if (state.phase.kind !== 'combat' || !state.run) return state;
-  const combat = state.phase.combat;
 
-  let oxygenDrain = 0;
-  let staminaDrain = 0;
-
-  for (const e of combat.enemies) {
-    if (e.hp <= 0) continue;
-    const def = getEnemyDef(e.defId);
-    if (!def?.environmentalPressure) continue;
-    const ep = def.environmentalPressure;
-    oxygenDrain += ep.oxygenDrainBonus ?? 0;
-    staminaDrain += ep.staminaTickBonus ?? 0;
-  }
-
-  if (oxygenDrain === 0 && staminaDrain === 0) return state;
+  const active = activeEnvironmentalPressure(state);
+  if (!active) return state;
 
   let s = state;
-  if (oxygenDrain > 0) {
-    s = applyStatsDelta(s, { oxygen: -oxygenDrain });
-    s = pushCombatLog(s, { actor: 'system', text: `它堵住了出口——氧气消耗加快（氧气 -${oxygenDrain}）。` });
-  }
-  if (staminaDrain > 0) {
-    s = applyStatsDelta(s, { stamina: -staminaDrain });
-    s = pushCombatLog(s, { actor: 'system', text: `战场压力让你消耗更快（体力 -${staminaDrain}）。` });
+  if (active.oxygenDrainBonus > 0) s = applyStatsDelta(s, { oxygen: -active.oxygenDrainBonus });
+  if (active.staminaTickBonus > 0) s = applyStatsDelta(s, { stamina: -active.staminaTickBonus });
+
+  // 进场那一句：本场只打一次。`pressureAnnounced` 是 CombatState 上的纯加字段（战斗内瞬态·`?? false`
+  // 兜底·按 quirk #99 不 bump SAVE_VERSION）。判据用「已宣告过没有」而不是「turn === 1」——压力源可能
+  // 是中途才登场/被揭示的敌人，那时才该说这句。
+  if (s.phase.kind === 'combat' && !s.phase.combat.pressureAnnounced) {
+    const flavor =
+      active.flavors.length > 0
+        ? active.flavors.join('')
+        : '这片水不站在你这边——它替它们收着你的氧。';
+    s = pushCombatLog(s, { actor: 'system', text: `${flavor}（每回合 ${active.label}）` });
+    s = setCombat(s, (c) => ({ ...c, pressureAnnounced: true }));
   }
 
   return s;

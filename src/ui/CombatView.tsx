@@ -8,6 +8,7 @@ import { getAffixMeta } from '@/engine/affixes';
 // 小助手（守 engine↛ui·quirk #95：UI 不自己解读 combat.veil 的内部形状）。
 import { veilRevivalFor, veilFormOf } from '@/engine/combat-veil';
 import { veilGuardsProtecting } from '@/engine/combat-veil-organs';
+import { activeEnvironmentalPressure } from '@/engine/combat-mechanics';
 import { VEIL_UNIT_IDS, veilFormHpMax, type VeilForm } from '@/engine/veil';
 import { beginAscent } from '@/engine/transitions';
 import { isCombatAscentBlocked } from '@/engine/ascent';
@@ -47,6 +48,8 @@ export function CombatView({ state, onStateChange }: Props) {
   if (state.phase.kind !== 'combat' || !state.run) return null;
   const combat = state.phase.combat;
   const aliveEnemies = combat.enemies.filter((e) => e.hp > 0);
+  // 战场压力现值（D1·随存活敌人实时变化·无压力恒 null）。
+  const pressure = activeEnvironmentalPressure(state);
   const actions = listAvailableActions(state);
   // 道具行动（消耗背包里的消耗品·非攻击）折进抽屉：急救包/声诱/光诱等；耗弹的远程攻击（effect.kind==='attack'）仍留主行动区。
   const isItemAction = (a: CombatAction) => a.consumesItem === true && a.effect.kind !== 'attack';
@@ -81,9 +84,12 @@ export function CombatView({ state, onStateChange }: Props) {
   }
 
   // 单个行动按钮（主行动区与道具抽屉共用·战斗系统改版 2026-07-10）。
+  // ⚠ `fatalWarning` 与 `reason` 是两件事（2026-08-02·A3）：`reason` ＝ 点不了（按钮灰）；
+  // `fatalWarning` ＝ **点得了、但点了会死**（按钮照常亮，只把后果说出来）。氧气门删掉之后氧=1 时
+  // 每个按钮都是亮的，少了这一句就是偷袭玩家。判据在引擎侧（checkActionAvailability），UI 不另算。
   const actionButton = (action: CombatAction, availability: ActionAvailability) => (
     <button
-      className={`btn event-option ${!availability.available ? 'disabled' : ''}`}
+      className={`btn event-option ${!availability.available ? 'disabled' : ''} ${availability.fatalWarning ? 'action-fatal' : ''}`}
       onClick={() => availability.available && handleAction(action)}
       disabled={!availability.available}
       title={action.description}
@@ -102,6 +108,9 @@ export function CombatView({ state, onStateChange }: Props) {
         {action.description}
         {!availability.available && availability.reason && (
           <span className="warn"> · {availability.reason}</span>
+        )}
+        {availability.available && availability.fatalWarning && (
+          <span className="warn action-fatal-note"> · {availability.fatalWarning}</span>
         )}
       </div>
     </button>
@@ -193,6 +202,17 @@ export function CombatView({ state, onStateChange }: Props) {
           用 .dive-pinned（同事件栏机制）：桌面进 .app-dive 网格左列；手机 sticky 钉顶。不带 .dive-header＝无抽屉。 */}
       <div className="dive-pinned">
         <StatusBar run={state.run} />
+        {/* 战场压力常显标（2026-08-02·D1）：这一条**取代**了原来每回合刷一行的日志——同一句话在垂帘
+            31 回合的仗里重复 31 遍，把真正在变的信息（谁挡了这一下、谁死了）整个淹掉。日志现在只在
+            进场时说一次，持续状态挂在这里。数值是**实时**的（器官被清掉压力就变小），派生在引擎侧
+            （activeEnvironmentalPressure·守 engine↛ui），UI 不自己算。无压力的战斗恒 null ⇒ 旧界面逐字节不变。 */}
+        {pressure && (
+          <div className="combat-pressure" title={pressure.flavors.join('') || undefined}>
+            <span className="combat-pressure-tag">场地</span>
+            <span className="combat-pressure-cost">{pressure.label}</span>
+            <span className="dim"> / 回合</span>
+          </div>
+        )}
       </div>
 
       {/* 桌面（≥1200px）敌人是 .dive 网格里真正独立的第三栏（PC 端敌人栏改版 2026-07-25）——

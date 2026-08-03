@@ -6,7 +6,7 @@
 import type { GameState, DiveNode, CurrentStrength } from '@/types';
 import { tickTurns, evalCondition } from './events';
 import { appendLog } from './state';
-import { executeDeath, MADNESS_ASCENT_CAUSE } from './death';
+import { executeDeath, anoxiaDeath, MADNESS_ASCENT_CAUSE } from './death';
 import { enterNodeSelection } from './dive-select';
 import { stalkerStep, weakStalkerStep, maybeApproachEncounter } from './dive-stalker';
 import { startCombat } from './combat';
@@ -130,11 +130,11 @@ export function moveToNode(state: GameState, nodeId: string): GameState {
 
   // 过渡（tick + 洋流消耗 + 叙事）
   let s = applyTransit(state, target);
-  const ticked = s.run!;
 
-  // 检查氧气死亡（洋流耗氧也算）
-  if (ticked.stats.oxygen <= 0) {
-    return executeDeath(s, '氧气耗尽，溺亡');
+  // 检查氧气死亡（洋流耗氧也算）·判定单点在 death.ts::anoxiaDeath（quirk #292）
+  {
+    const drowned = anoxiaDeath(s);
+    if (drowned) return drowned;
   }
   // 地点缝 seam（二态致命节点门·**DORMANT**·见 types/dive.ts DiveNode.seam）：进入声明了 seam 的节点时，
   // 若玩家不具备 seam.bypassCapability 能力 → 视作「疯狂上浮」当场致死（复用 evalCondition 的 hasCapability

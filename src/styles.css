@@ -757,6 +757,37 @@ html, body, #root {
   color: var(--text-faint);
 }
 
+/* 战场压力常显标（2026-08-02·D1）：贴在状态栏下方的一条窄行。读作「这片水本身在收费」——
+   所以用 --danger 的字、不给底色：它是持续的背景条件，不该抢每回合真正在变的那些信息。 */
+.combat-pressure {
+  display: flex;
+  align-items: baseline;
+  gap: 0.4em;
+  padding: 0.25em 0.6em;
+  font-size: 0.85em;
+  border-left: 2px solid var(--danger);
+}
+
+.combat-pressure-tag {
+  color: var(--text-faint);
+  letter-spacing: 0.08em;
+}
+
+.combat-pressure-cost {
+  color: var(--danger);
+}
+
+/* 「点了会死」的行动（2026-08-02·氧气门删除后的配套警示）：**仍然可点**，所以不能套 .disabled 那套灰
+   ——它得读成「危险但可选」而不是「不可选」。借 --danger 描边（同 .danger），但不改文字色：整颗按钮
+   变红会盖掉行动本身的可读性，而这一刻玩家最需要读清的恰恰是「我还剩哪些动作」。 */
+.event-option.action-fatal {
+  border-color: var(--danger);
+}
+
+.action-fatal-note {
+  color: var(--danger);
+}
+
 .warn {
   color: var(--warn);
   margin-left: 8px;

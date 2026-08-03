@@ -67,7 +67,8 @@
         }
       ],
       "environmentalPressure": {
-        "oxygenDrainBonus": 1
+        "oxygenDrainBonus": 1,
+        "enterText": "它吸水的时候，整个岩腔跟着往里一沉。"
       },
       "loot": {
         "guaranteed": [

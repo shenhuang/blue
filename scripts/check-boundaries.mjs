@@ -60,6 +60,10 @@
 //   判据：扫 src/engine/*.ts 的 `export function xxxMoveBlockReason`，逐个要求在 NodeSelectView.tsx 里
 //   出现同名标识符。加第三只 boss 时不写门也会红。
 //
+// 规则十一：缺氧致死只许走 death.ts::anoxiaDeath（`氧 ≤ 0 ⇒ 立即溺亡` 单一真相·2026-08-02·quirk #292）。
+//   这条判定此前以字面量散在六处，**而 executeAscent 整条漏掉**（上浮扣氧到 0 也照样浮上岸）。
+//   判据：engine 内除 death.ts 外，非注释行不得出现 `.oxygen <= 0` / `< 1` / `=== 0`。
+//
 // 把此前靠散文（CLAUDE.md / 评审记忆）维持的解耦约定做成会在 `npm run regress`
 // 里失败的门。现状 0 违例 → 直接绿；以后谁越界，这个门会红——不再靠下一个
 // agent 读懂散文来遵守。
@@ -342,7 +346,43 @@ for (const file of engineFiles) {
   }
 }
 
+// ── 规则十一：缺氧致死只许走 death.ts::anoxiaDeath，engine 内不得内联 `stats.oxygen <= 0`（2026-08-02）──
+// 这条判定原本以字面量散在六处（combat / dive-move / dive-actions ×4），**而 executeAscent 整条漏掉**——
+// 上浮把氧扣到 0 也照样浮上岸。散文层面没人发现，因为没有任何东西负责「这条规则一共该出现在哪些地方」。
+// 收进 anoxiaDeath 之后，把「别再内联」焊成检查：新增任何会扣氧的出口，漏调时这里会红。
+// 判据故意写得宽（`.oxygen` 后跟 `<= 0` / `< 1` / `=== 0`）——想绕开它得先写一句显然可疑的代码。
+// 白名单：death.ts 自己（谓词的家）。
+const ANOXIA_INLINE_RE = /\.oxygen\s*(?:<=\s*0|<\s*1|===\s*0)\b/g;
+const anoxiaInlineViolations = [];
+for (const file of engineFiles) {
+  const rel = relative(ROOT, file);
+  if (rel === 'src/engine/death.ts') continue;
+  const text = readFileSync(file, 'utf-8');
+  let m;
+  ANOXIA_INLINE_RE.lastIndex = 0;
+  while ((m = ANOXIA_INLINE_RE.exec(text))) {
+    const line = lineOf(text, m.index);
+    // 注释行不算（档头解释这条规则本身时会引用它）
+    const lineText = text.split('\n')[line - 1] ?? '';
+    if (/^\s*(\/\/|\*|\/\*)/.test(lineText)) continue;
+    anoxiaInlineViolations.push({ file: rel, line, snippet: lineText.trim().slice(0, 80) });
+  }
+}
+
 let failed = false;
+
+if (anoxiaInlineViolations.length) {
+  failed = true;
+  console.error('✘ 缺氧致死内联：engine 内不得自己判 `oxygen <= 0`，走 death.ts::anoxiaDeath\n');
+  for (const v of anoxiaInlineViolations) {
+    console.error(`  ${v.file}:${v.line}  ${v.snippet}`);
+  }
+  console.error(
+    `\n共 ${anoxiaInlineViolations.length} 处。「氧 ≤ 0 ⇒ 立即溺亡」是单一真相（作者 2026-08-02 拍·quirk #292）：` +
+      `\n散成字面量的下场是 executeAscent 漏了整整一条、上浮扣到 0 也不死。` +
+      `\n修：\`const drowned = anoxiaDeath(s, '死因'); if (drowned) return drowned;\`\n`,
+  );
+}
 
 if (moveBlockViolations.length) {
   failed = true;
@@ -475,6 +515,7 @@ console.log(
     `；profile.trust 触碰面收口（engine 内仅 trust/state）` +
     `；敌人 JSON 无 evasion/hitBonus 惰性键` +
     `；敌人 JSON 词条字段合法且不重复（affixes/randomAffixes/affixesOverride·登记 id ${VALID_AFFIX_IDS.size} 个）` +
-    `；engine 的 *MoveBlockReason 全部接进 NodeSelectView`,
+    `；engine 的 *MoveBlockReason 全部接进 NodeSelectView` +
+    `；缺氧致死无内联（唯一判点 death.ts::anoxiaDeath）`,
 );
 process.exit(0);
