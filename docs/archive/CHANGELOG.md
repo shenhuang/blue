@@ -1128,3 +1128,25 @@
     门＝`playthrough-anoxia §E`：E1 氧=1 走进气穴 ⇒ 活着且氧满 / E2 对照同一步走进普通格 ⇒ 溺亡（证明救你的是气穴、不是「移动本身不判死」）/ E3 对照已吸空的气穴 ⇒ 照样溺亡。**两条反证皆红**（把自动换气挪到判定之后 → E1 红「实际 phase=funeral」；改回 `+6` → E1 红「实际 6/60」）。
 
     **遗留（等作者拍）**：**D4 相邻格编队重复**（垂帘入口与 `v.r3.0` 都是 2× 捕食体·要动 `veilFormationIndexFor` 的盖章函数＝机制不是文案·开工前已标「可剔除」）；**E1 warren 外层 Spawn 防守接线**——读完蜂群 SPEC §3 后确认它需要一次设计裁决而不是接线：`warrenArrivalEncounterId` 对**任何非卵室节点**直接 `return null`，`combat.warren_approach` 因此全仓零调用点；而 `warrenSpawnDensity` 的密度表 `[3,2,1,0]` 是**按距女王的跳数**排的（越近越密），若照它把非卵室节点也接上遭遇，等于追猎途中每一格都开打——而实机试玩的 B 组读数已经说明玩家的氧根本不够打完一场，所以「接哪些格」是个真裁决，留给作者。**B 组数值全部按 [[defer-number-tuning]] 归入将来那次统一调**（作者：以后会加强装备选择和升级）；**C 组「垂帘只打器官是永动路」作者判定合理、不改**。
+
+346. **Ch1 四 boss 俗名换轴（中国宫廷 → 博物学绰号）+ 链鳗 / 口孵深鱼两族整删 + 「目标不可选」门接进 UI（2026-08-07·Cowork 交互·Opus + 2 只并行 Explore subagent·作者三问一次拍完·commit `56ec059`·`regress:sandbox` **108/108**）**——一条命名整改牵出两族死机制的清理，再牵出一个从落地起就没人发现的静默 bug。
+
+    **① 俗名换轴（作者拍板·名册 §1/§6 批次四）**：作者看四只 boss 的名字，除猩红暴君外「名字和当前风格不太搭配……不需要中国宫廷风格的，那太奇怪了」。原家族「一色 + 一种权力形态」的**权力那半全从中国宫廷取材**（深宫 / 胥吏 / 垂帘听政），换成「**一色 + 一件看得见的东西**」的博物学绰号——**锚仍是猩红暴君**（它本来就是博物学式绰号·同「暴龙」的 tyrant，旧家族硬把它读成「一个人的权力」才显得四只齐平）。**玄青深宫→玄青巢冢**（`冢` 直指蜂群 SPEC §1「整窝把自己吃到只剩一具肉囊」·既是窝又是坟）/ **明黄胥吏→蜡黄蔓生**（`蜡黄`＝真菌质感·`蔓生`＝它唯一在做的事）/ **苍白垂帘→苍白垂幕**（只换一个字摘掉「垂帘听政」）。英文只动两格：**Court→Barrow**（barrow ＝兽穴 × 坟丘·正对中文两义）、**Clerks→Creep**（园艺/真菌学的匍匐蔓生·头韵接上 Sable/Scarlet），`the Scarlet Tyrant` 与 `the Pallid Veil` 按作者拍**不动**。色字口径同批收紧：`明黄`（帝王专色）与 `玄`（冕服正色）的典故价值作废，四个色字现在全是纯颜色词。
+
+    **落点比档里写的多一处——名册 §4.1 那句「四只里只有猩红暴君是真的玩家可见字符串」已过期**：`boss_codex.json`（#340 图鉴整体条目层·同一天稍晚落地）之后四个俗名**全是**玩家可见字段 ⇒ 改名＝改 `name`/`nameEn` 六个字段 + 名册 §1，本次一次到位并把 §4.1 重写成两行落点表。**四段 `overview`/`defeatedNote` 一个字没改**——`boss_codex.json` 档头那条「文案里不写帝王 / 朝廷意象」当初就守住了，换轴才不用重写正文（档里已注明「别以为是漏改」）。
+
+    **② 退役俗名焊成禁词（名册 §3 第 4 条推翻一半）**：`玄青深宫` / `明黄胥吏` / `苍白垂帘` / `the Sable Court` / `the Saffron Clerks` 五条进 `check-terminology` 的 BANNED（roots: src/scripts/scenarios·docs 豁免）。2026-07-26 那条「不加禁词」的理由（`菌势`/`蜂群` 仍是合法用词、会大面积误报）**对设计简称今天仍然成立、别去加**；但退役俗名在任何一层都不再合法 ⇒ 零误报，且复发路径真实（旧名活在 CHANGELOG 与 git 历史里，下个 session 一抄就回来）。**同一条元准则，答案随对象不同。**
+
+    **③ 名册 §2 补齐「巢障」**：作者核对单位名时发现档里那行漏了 `enemy.warren_guard`（六种写成五种）。数据是真相。
+
+    **④ 两族敌人整删（作者「噙卵深鱼和链鳗的全部机制都可以删了」）**：**链鳗**＝`engine/chain-eel.ts` 整文件 + `attackInOrder`（CombatState/EncounterDef）+ `headEnrage`/`SegmentEnrage` + 按序目标门 + 头节 party-state enrage（`maybeChainEelEnrage`·连带 `combat-turnend` 链条首位）+「越杀越短越危险」威胁派生 + 卡片 blocked UI/CSS + `check-enemy-refs` 的 (c4) 按序门 + `smoke-combat-panel` 两段；**口孵深鱼**（噙卵深鱼 + 护巢幼鱼·测试里叫 mouthbrooder）＝`shieldedBy` 静态护卫门 + `maternalBehavior` + 三个钩子（`maybeInterceptJuvenile` / `maybeConsumeJuvenile` / `applyMaternalEnrageIfAlone`）。数据两个 JSON + 5 条 baseline 一并删，`gen:enemies` 重生 registry（敌人 18 族 / scenario 50 条）。**共享点是改不是删**：`combat-veil-organs::maybeIntercept` 摘掉 `?? maybeInterceptJuvenile(...)`（**垂帘要用这个分派器**）、`combat.ts` 里 `maybeVeilTransfuse(maybeConsumeJuvenile(s))` 拆成一条。**防复发**：四个键名进 `check-boundaries` 规则八（原本只禁 `evasion`/`hitBonus`·现六键·双向自测：塞一个 `shieldedBy` 即红、撤掉即绿）。⇒ **quirk #154（链鳗全记录）与 #237（口孵深鱼 anti-drift）自此是墓碑。**
+
+    **⑤ 删 baseline 零 bless——顺手修正了 quirk #291 的适用面**：两只 subagent 按 #291 预测「删 5 条 scenario 会移位全局 RNG 流、其后 35–54 条一起红，必须上 Mac `bless:combat`」。实跑：`playthrough-combat-scenarios` **50/50 一次全绿、零 bless**。原因写在 `check-enemy-refs` 的 (g) 门里——**每份 scenario 都必带数字 `seed`** ⇒ `runCombatScenario` 走 `withSeededRandom(input.seed, …)`（换成自己那条 LCG、`finally` 还原），**一次都不消耗**那条全局连续流。⇒ #291 的真实判据是「**这条 scenario 有没有 seed**」而非「增删 scenario」。改战斗数值/RNG 本身仍要 bless，那是另一回事。
+
+    **⑥ 删除暴露出的真 bug，同日修掉（本条最值钱的一件）**：链鳗是**唯一**给「目标不可选」做 UI 呈现的东西，它一删就露了馅——**Warren 女王的 `queenScreened` 门从 #271 落地起就只有引擎侧拒绝 + reason，界面上点得下去、点了没反应**（与 quirk #287「垂帘出口不置灰」同一种病，同一天在战斗侧再犯一次）。修法＝**把判据与文案收成一处**：新增 `combat.ts::targetBlockReason(state, instanceId) → string | undefined`（`undefined`＝可选·字符串＝不可选**且这句就是给玩家看的理由**），三处同源消费：`checkActionAvailability`（引擎拒这一击）/ `CombatView` 卡片（`.blocked` 置灰 + 禁用 + `title` + `.enemy-blocked-hint` 一行·**UI 不许另写措辞**）/ `EnemySnapshot.reachable`（dev 面板与 baseline 与玩家同源）。**顺带修掉第二处静默**：`currentTarget` 现在优先挑**可选**的活敌——此前选中被挡目标那一击会被判不可用，表现同样是「点了没反应」（链鳗时代由「强制锁最前存活节」兜住）。**焊法**：`check-boundaries` 规则十加后半条——engine 每个 `*TargetBlockReason` 导出必须被 `CombatView` 消费（前半条是 `*MoveBlockReason` → `NodeSelectView`），双向自测过（塞一个不被消费的 `dummyTargetBlockReason` 即红）。断言＝`smoke-combat-panel` (h)：`combat.warren_room1` 一场同验三处（打女王 `actionUnavailable` / 女王 `reachable:false` 而盾 `true` / SSR HTML 里有 `blocked` 与「肉盾还挡在她前面」），外加一条反向断言（普通遭遇 HTML 里不该出现任何被挡提示）。
+
+    **数字**：44 文件 · +383/−969 · `regress:sandbox` **108/108**（build 沙箱恒跳·#272·留 Mac/nightly）· combat baseline **50/50** · 敌人 **18** 族 · SAVE 不变（显示名与战斗态都不入存档）。新 quirk **#294**（删一族＝七个面 + 共享耦合点 + #291 适用面修正 + 规则八扩 + 目标门接线）。
+
+    **沙箱记录**：`rm` 在 mount 上恒 `Operation not permitted`（quirk #1）⇒ 删文件＝`mv` 进 `.git/.sandbox-junk/`，git 照常记为 deletion；`git add` 会留一批 `.git/objects/**/tmp_obj_*` 与 `HEAD.lock`，同样 `mv` 进 junk（[[sandbox_git_commit]]）。
+
+    **遗留（等作者拍）**：#345 那两条原样挂着（**D4 相邻格编队重复** / **E1 warren 外层 Spawn 防守接线**＝设计裁决不是接线）；数值统一调仍 defer。
