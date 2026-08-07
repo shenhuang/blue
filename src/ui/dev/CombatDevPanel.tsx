@@ -30,7 +30,6 @@ import {
 } from '@/engine/combatScenario';
 import { createInitialGameState } from '@/engine/state';
 import { getRunBonuses } from '@/engine/lighthouses';
-import { frontmostLivingSegment } from '@/engine/chain-eel';
 import type { GameState, CombatState, InventoryItem, EnemyDef } from '@/types';
 import { EQUIPMENT_SLOTS } from '@/types/items';
 // dev → game：实战预览 + 敌人头像复用真实游戏组件（#152 game↛dev 的允许方向·见 check-boundaries 规则五）。
@@ -495,7 +494,7 @@ function LiveCombatPane({ live, errors, entryState, onStateChange, onRestart }: 
   );
 }
 
-/** 实战中 HUD：boss 阶段（bossPhaseIndices）+ 战场压力（活敌叠加）+ 链鳗按序（最前存活节）。 */
+/** 实战中 HUD：boss 阶段（bossPhaseIndices）+ 战场压力（活敌叠加）。 */
 function LiveCombatStatus({ combat }: { combat: CombatState }) {
   // 变量名 enemiesAlive（非 aliveEnemies）：战场压力**只算存活敌人**是 check-dev-panels ② 焊住的不变量，
   // 门用正则匹配 `enemiesAlive.map((e) => e.defId)`——别改成 enemiesFinal（含已死）会虚报。
@@ -517,10 +516,8 @@ function LiveCombatStatus({ combat }: { combat: CombatState }) {
 
   const env = sumEnvPressure(enemiesAlive.map((e) => e.defId));
 
-  const front = combat.attackInOrder ? frontmostLivingSegment(combat.enemies) : undefined;
-  const frontIdx = front ? combat.enemies.findIndex((e) => e.instanceId === front.instanceId) : -1;
-
-  if (bossLines.length === 0 && !env && !combat.attackInOrder) return null;
+  // ⚠ 这里原本还有一行「按序攻击：可打第 N/M 节」的 dev 读数，随链鳗整族删除（2026-08-07）。
+  if (bossLines.length === 0 && !env) return null;
 
   return (
     <div className="dev-live-status">
@@ -539,18 +536,6 @@ function LiveCombatStatus({ combat }: { combat: CombatState }) {
         <div className="dev-live-status-line">
           <span className="dev-faint">战场压力（每回合）</span>
           <span>{envPressureText(env)}</span>
-        </div>
-      )}
-      {combat.attackInOrder && (
-        <div className="dev-live-status-line">
-          <span className="dev-faint">按序攻击</span>
-          <span>
-            {front
-              ? `可打：${describeEnemy(front.defId)?.def.name ?? front.defId}（第 ${
-                  frontIdx + 1
-                }/${combat.enemies.length} 节·剩 ${enemiesAlive.length}）`
-              : '（无存活节）'}
-          </span>
         </div>
       )}
     </div>

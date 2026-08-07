@@ -1,11 +1,11 @@
 {
-  "_comment": "图鉴「整体条目」表（2026-07-26·CHANGELOG #340·消费侧＝engine/bossCodex.ts + ui/BestiaryView.tsx）。\n\n**这一层是什么**：图鉴此前是平铺的 EnemyDef 卡片（一卡＝一个可打的单位）。但四只 boss 的俗名按名册 §2 全是「**整只东西**」的名——整窝（玄青深宫）/ 那一只（猩红暴君）/ 整群（明黄胥吏）/ 整只动物（苍白垂帘）——是**单位之上的一层**，不是 EnemyDef。本表就是那一层。\n\n**解锁＝ `hasDefeatedBoss`**（engine/bossDefeat.ts·profile 级 `boss_defeated:<id>`·跨 run 跨图）。⚠ **不是 `enemy_slain:`**：明黄胥吏没有可杀的东西（它的证据是抑菌装置钉满全图），那正是 bossDefeat.ts 存在的理由。\n\n**两级揭示口径沿用 `codex.slainNote`**（垂帘 SPEC §10）：没解锁时**连这一栏存在都不提示**——留一句「未解锁」等于把「这里还有东西」明牌出去。成员卡片在解锁前照常各自平铺显示（玩家早就见过巢役了），解锁后被收进整体条目底下。\n\n**俗名（name/nameEn）的单一真相是 docs/spec/深海回响_Ch1四boss名册.md §1**——别在别处再抄一份名字表，抄了就会漂。本表这两个字段是那张表的**落地**（唯一玩家可见落点），改名时两处一起改。\n\n**`id` 必须是 BossId**（engine/bossDefeat.ts::BOSS_IDS 四选一）·**`memberIds` 必须是真实存在的 enemy id**·**`overview`/`defeatedNote` 不许空**——三条都由 `scripts/check-boss-codex.mjs` 守（regress 门·照 check-enemy-refs 的硬门写法）。\n\n**两栏的差别是语气、不是门**：整个条目在同一刻解锁（击败），所以 `overview`（它是什么·客观）与 `defeatedNote`（赢完之后回头才懂的那一句）**同时出现**——分两栏是为了让后一句有独立的重量，不是为了再加一道锁。\n\n⚠ **文案里不写帝王 / 朝廷意象**（作者 2026-07-26 拍）：「一色 + 一种权力形态」那套家族**只活在名字上**（名册 §1 的取名口径），正文一律是观察体——生物、水、你手上的活。别因为它叫「胥吏」就在总述里写「穿着帝王的黄」，也别因为叫「垂帘」就写它在「定夺」什么。名字负责隐喻，文案负责事实。\n\n剧透红线（quirk #117）：不点古文明关联。人名不音译（角色名留原拉丁拼写）。`check-no-human-assertion` 门的扫描面**不含本表**（作者 2026-07-26 拍「不纳」·图鉴是观察体·风险低）——但那条约束在写文案时照样守。",
+  "_comment": "图鉴「整体条目」表（2026-07-26·CHANGELOG #340·消费侧＝engine/bossCodex.ts + ui/BestiaryView.tsx）。\n\n**这一层是什么**：图鉴此前是平铺的 EnemyDef 卡片（一卡＝一个可打的单位）。但四只 boss 的俗名按名册 §2 全是「**整只东西**」的名——整窝（玄青巢冢）/ 那一只（猩红暴君）/ 整群（蜡黄蔓生）/ 整只动物（苍白垂幕）——是**单位之上的一层**，不是 EnemyDef。本表就是那一层。\n\n**解锁＝ `hasDefeatedBoss`**（engine/bossDefeat.ts·profile 级 `boss_defeated:<id>`·跨 run 跨图）。⚠ **不是 `enemy_slain:`**：蜡黄蔓生没有可杀的东西（它的证据是抑菌装置钉满全图），那正是 bossDefeat.ts 存在的理由。\n\n**两级揭示口径沿用 `codex.slainNote`**（垂帘 SPEC §10）：没解锁时**连这一栏存在都不提示**——留一句「未解锁」等于把「这里还有东西」明牌出去。成员卡片在解锁前照常各自平铺显示（玩家早就见过巢役了），解锁后被收进整体条目底下。\n\n**俗名（name/nameEn）的单一真相是 docs/spec/深海回响_Ch1四boss名册.md §1**——别在别处再抄一份名字表，抄了就会漂。本表这两个字段是那张表的**落地**（唯一玩家可见落点），改名时两处一起改。\n\n**`id` 必须是 BossId**（engine/bossDefeat.ts::BOSS_IDS 四选一）·**`memberIds` 必须是真实存在的 enemy id**·**`overview`/`defeatedNote` 不许空**——三条都由 `scripts/check-boss-codex.mjs` 守（regress 门·照 check-enemy-refs 的硬门写法）。\n\n**两栏的差别是语气、不是门**：整个条目在同一刻解锁（击败），所以 `overview`（它是什么·客观）与 `defeatedNote`（赢完之后回头才懂的那一句）**同时出现**——分两栏是为了让后一句有独立的重量，不是为了再加一道锁。\n\n⚠ **文案里不写帝王 / 朝廷意象**（作者 2026-07-26 拍·**2026-08-07 换轴后更硬**）：俗名家族已从「一色 + 一种权力形态（宫廷出处）」整批换成「**一色 + 一件看得见的东西**」的博物学绰号（名册 §1；被换掉的三个旧俗名已退役并进了 check-terminology 禁词 ⇒ **本文件里写不出来**，要看它们长什么样去名册 §6 批次四那张表）。正文一律是**观察体**——生物、水、你手上的活；**名字负责隐喻，文案负责事实**。⚠ 本表四段 `overview`/`defeatedNote` 在换轴时**一个字都不用改**，正是因为当初守住了这条——**别把这理解成漏改**。\n\n剧透红线（quirk #117）：不点古文明关联。人名不音译（角色名留原拉丁拼写）。`check-no-human-assertion` 门的扫描面**不含本表**（作者 2026-07-26 拍「不纳」·图鉴是观察体·风险低）——但那条约束在写文案时照样守。",
   "entries": [
     {
       "_comment": "生物派·社群主义。整只＝**整窝**（The Warren ＝窝的名·个体＝恐鱼·蜂群 SPEC §16）。capstone＝巢母（她死＝崩解·combat-mechanics.ts::maybeSwarmCollapse）。成员六种全是「窝的零件」，单独一只都不是这个东西。",
       "id": "warren",
-      "name": "玄青深宫",
-      "nameEn": "the Sable Court",
+      "name": "玄青巢冢",
+      "nameEn": "the Sable Barrow",
       "memberIds": [
         "enemy.warren_queen",
         "enemy.warren_warden",
@@ -30,10 +30,10 @@
       "defeatedNote": "那些缝在体表上的斑纹是能读的：从旧到新排下来，就是它这几年吃过谁的一份账。最新的那一道还没长齐——那是它临死前抢下的最后一口。"
     },
     {
-      "_comment": "科技派·分布主义。整只＝**整群**（'胥吏'本就只能是复数）。⚠ 成员里那只 role='boss' 的超大菌团**不是 capstone**——菌势第一律是「没有中枢所以杀不完」，击败的证据在装置钉满全图（acephalum-run.ts::acephalumEndingTrigger）。BOSS_CAPSTONE_DEF_ID.acephalum 恒为 null。",
+      "_comment": "科技派·分布主义。整只＝**整群**（'蔓生'说的是整片摊开的那一坨·不是某一团）。⚠ 成员里那只 role='boss' 的超大菌团**不是 capstone**——菌势第一律是「没有中枢所以杀不完」，击败的证据在装置钉满全图（acephalum-run.ts::acephalumEndingTrigger）。BOSS_CAPSTONE_DEF_ID.acephalum 恒为 null。",
       "id": "acephalum",
-      "name": "明黄胥吏",
-      "nameEn": "the Saffron Clerks",
+      "name": "蜡黄蔓生",
+      "nameEn": "the Sallow Creep",
       "memberIds": [
         "enemy.acephalum_legion_l",
         "enemy.acephalum_legion_m",
@@ -45,7 +45,7 @@
     {
       "_comment": "科技派·中心主义。整只＝**整只动物**（个虫是它的器官·单独活不了·垂帘 SPEC §2）。capstone＝帘首。成员四种即四类个虫（⚠ 第五种「生殖体 gonozooid」随 v1 芽区群删除·SPEC §6.1/§14.1⑥·别加回来）。",
       "id": "veil",
-      "name": "苍白垂帘",
+      "name": "苍白垂幕",
       "nameEn": "the Pallid Veil",
       "memberIds": [
         "enemy.veil_helm",

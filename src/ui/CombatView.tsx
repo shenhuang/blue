@@ -1,7 +1,12 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import type { GameState, EnemyInstance, CombatAction } from '@/types';
-import { applyPlayerAction, listAvailableActions, getEnemyDef, type ActionAvailability } from '@/engine/combat';
-import { frontmostLivingSegment } from '@/engine/chain-eel';
+import {
+  applyPlayerAction,
+  listAvailableActions,
+  getEnemyDef,
+  targetBlockReason,
+  type ActionAvailability,
+} from '@/engine/combat';
 import { getAffixMeta } from '@/engine/affixes';
 // 垂帘 boss 的敌人栏读点（SPEC §12.3）：倒计时圈是**这只 boss 唯一的明牌信息**——缺了它玩家
 // 没法规划「一个窗口内一次收割」的收割窗口，§7 那个核心动词直接不成立。判据全走引擎侧的只读
@@ -61,15 +66,19 @@ export function CombatView({ state, onStateChange }: Props) {
   // （菌势boss SPEC §12.1·入口是 ascent_point ⇒ 区域封口在那儿不成立）。别的 zone 逐字节不变。
   const ascentBlocked = isCombatAscentBlocked(state);
 
-  // 链鳗（分节实体）按序门：attackInOrder 遭遇里玩家只能打**最前存活节**，后节被前节挡着（不可选）。
-  // 缺省（非按序遭遇）→ attackInOrder=false ⇒ 目标可自由选、逐字节不变（守既有战斗 UI）。
-  const attackInOrder = combat.attackInOrder === true;
-  const frontSeg = frontmostLivingSegment(combat.enemies);
+  // 目标不可选门（**判据与文案全走引擎** `targetBlockReason`·quirk #294(e) 那个缺口 2026-08-07 接上）：
+  // 现存一条＝ Warren 女王的动态肉盾（她拉的盾还有活的 ⇒ 够不着她）。**别在这里另算判据、也别另写文案**——
+  // 引擎那一处返回的字符串就是要显示给玩家的那句；加新门只改引擎那一处，这里自动跟上。
+  const blockReasonOf = (e: EnemyInstance): string | undefined => targetBlockReason(state, e.instanceId);
 
-  // 目标锁定：按序遭遇强制锁最前存活节（与引擎 applyAttack 同口径）；否则保留「选中的活敌·缺省首个活敌」。
-  const currentTarget = attackInOrder
-    ? frontSeg
-    : aliveEnemies.find((e) => e.instanceId === selectedTarget) ?? aliveEnemies[0];
+  // 目标锁定：优先「选中的**可选**活敌」→ 缺省首个可选活敌 → 全被挡时退回首个活敌（不留空目标·
+  // 引擎那侧照旧会拒这一击并给理由）。⚠ 这一步不能省：选中被挡目标时那一击会被引擎判为不可用，
+  // 玩家看到的就是「点了没反应」——链鳗时代由「强制锁最前存活节」兜住，现在由这里兜。
+  const selectableEnemies = aliveEnemies.filter((e) => blockReasonOf(e) === undefined);
+  const currentTarget =
+    selectableEnemies.find((e) => e.instanceId === selectedTarget) ??
+    selectableEnemies[0] ??
+    aliveEnemies[0];
 
   function handleAction(action: CombatAction) {
     const target = action.targeting === 'single' ? currentTarget?.instanceId : undefined;
@@ -155,17 +164,16 @@ export function CombatView({ state, onStateChange }: Props) {
     };
   };
   const enemyCards = combat.enemies.map((e) => {
-    // 链鳗：活着但不是最前存活节 → 被挡住（不可选·给提示）；非按序遭遇恒可达。
-    const reachable = !attackInOrder || e.instanceId === frontSeg?.instanceId;
+    const blockReason = blockReasonOf(e);
     return (
       <EnemyCard
         key={e.instanceId}
         enemy={e}
         veil={veilBadgeFor(e)}
         selected={currentTarget?.instanceId === e.instanceId}
-        reachable={reachable}
+        blockReason={blockReason}
         onSelect={() => {
-          if (!reachable) return;
+          if (blockReason) return; // 被挡：不可选（引擎那侧也会拒这一击·此处只是别让玩家先选中再挨拒）
           setSelectedTarget(e.instanceId);
           // 手机：选中即展开详情卡；桌面详情本来就常驻，不需要这步。
           if (isMobile) setExpandedEnemyId(e.instanceId);
@@ -356,13 +364,14 @@ function EnemyCard({
   enemy,
   veil,
   selected,
-  reachable,
+  blockReason,
   onSelect,
 }: {
   enemy: EnemyInstance;
   veil?: VeilBadge;
   selected: boolean;
-  reachable: boolean;
+  /** 被目标门挡住时的理由（引擎 `targetBlockReason` 出·**这句直接显示给玩家**·可选＝没被挡）。 */
+  blockReason?: string;
   onSelect: () => void;
 }) {
   const def = getEnemyDef(enemy.defId);
@@ -376,14 +385,15 @@ function EnemyCard({
   // 走下面原来那条连续条，DOM/CSS 逐字节不变。cells 即格数（＝def.hitsToKill·不变量 ===def.hp）。
   const cells = def.hitsToKill && def.hitsToKill > 0 ? def.hitsToKill : 0;
   const cellsLeft = Math.min(cells, Math.max(0, enemy.hp));
-  // 链鳗：活着但被前节挡住——不可选·禁用按钮·给提示（与引擎 checkActionAvailability 的 reason 同口径）。
-  const blocked = !dead && !reachable;
+  // 活着但被目标门挡住 → 淡化 + 禁用 + 把引擎给的那句理由挂上（title 悬停 / 卡片内一行提示）。
+  // 淡化而不划掉：与「已死」区分开（.dead 有删除线·见 styles.css）。
+  const blocked = !dead && blockReason !== undefined;
   return (
     <button
       className={`enemy-card ${selected ? 'selected' : ''} ${dead ? 'dead' : ''} ${blocked ? 'blocked' : ''}`}
       onClick={onSelect}
       disabled={dead || blocked}
-      title={blocked ? '够不到——它身前还有节段挡着，先清掉最前面的。' : undefined}
+      title={blocked ? blockReason : undefined}
     >
       {/* 手机（≤480px·styles.css 同断点）：名字/姿态隐藏、血条改画成头像四周的圆环——
           --hp-pct 只是喂给圆环 conic-gradient 的变量，宽屏下这条变量没人读、零视觉影响。 */}
@@ -418,12 +428,13 @@ function EnemyCard({
                 })}
               </span>
             )}
-            {blocked && <span className="enemy-blocked-hint"> · 被前节挡住</span>}
           </span>
           <span className={`stance stance-${enemy.stance}`}>
             {stanceLabel(enemy.stance)}
           </span>
         </div>
+        {/* 被挡提示：整句用引擎给的理由（单一真相·别在这儿改写措辞）。 */}
+        {blocked && <div className="enemy-blocked-hint">{blockReason}</div>}
         <div className="enemy-hp">
           {cells ? (
             <div className="hp-bar hp-grid" aria-label={`剩余 ${cellsLeft} / ${cells} 格`}>

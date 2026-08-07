@@ -61,23 +61,6 @@ export interface BossPhase {
   stanceForce?: EnemyStance;
 }
 
-/**
- * 链鳗（分节实体·boss 设计蓝图 2026-06-21）：某节在「按序」遭遇中**成为最前存活节**时施加的 enrage 覆盖。
- * 复用 BossPhase 的 stance/attacks/ai 覆写写法，但触发是 **party-state**（前置节全死、本节成为最前存活节），
- * 而非 HP 阈值——因此不经 maybeBossPhaseShift（HP 路径·#149/#159），由 combat.ts::maybeChainEelEnrage 单独施加。
- * 仅 attackInOrder 遭遇 + 带本字段的节生效；普通敌人不声明此字段 ⇒ EnemyDef 形状零存档影响（#99）。
- */
-export interface SegmentEnrage {
-  /** 推入战斗 log 的过渡叙事文本（[待过稿]·#117）。 */
-  transitionText: string;
-  /** 替换攻击表（缺省 = 沿用 def.attacks·写入 EnemyInstance.phaseAttacksOverride·复用 BossPhase 写法）。 */
-  attacksOverride?: EnemyAttack[];
-  /** 覆盖 AI 模式（写入 EnemyInstance.phaseAiPattern）。 */
-  aiPatternOverride?: AiPattern;
-  /** 强制切 stance（缺省 'enraged'）。 */
-  stanceForce?: EnemyStance;
-}
-
 /** boss 存在时持续施加的战场压力（每回合 tick） */
 export interface EnvironmentalPressure {
   /** 每回合额外氧气消耗（叠加基础 tick） */
@@ -330,14 +313,6 @@ export interface EnemyDef {
   defaultSkin?: string;
 
   /**
-   * 链鳗（分节实体）头节专属：本节在 attackInOrder 遭遇里成为**最前存活节**时的 enrage 覆盖
-   * （boss 设计蓝图 2026-06-21「链鳗（分节实体）」·越杀越短、头节 enraged）。
-   * 触发＝party-state（前置节全死）·由 combat.ts::maybeChainEelEnrage 施加（**不经** maybeBossPhaseShift 的 HP 路径）。
-   * 仅链鳗头节声明；check-enemy-refs (c4) 验证标了 attackInOrder 的 encounter 末节（头节）带本字段。
-   */
-  headEnrage?: SegmentEnrage;
-
-  /**
    * 裂球（split-proliferation）：每 intervalTurns 回合检查，若玩家对该敌造成的伤害 < minDamageToDeny
    * → 裂变：分裂产生 spawnCount 只 spawnDefId 新敌人（初始 HP = spawnHpRatio × spawnDefId.hp），
    * 总 party 不超过 maxPartySize。仅声明本字段的敌人才进 maybeEnemySplit 分支；普通敌人逐字节不变。
@@ -360,34 +335,16 @@ export interface EnemyDef {
     absorbsAttacksFrom?: string[];
   };
 
-  /**
-   * 菌群鱼女王：shieldedBy 列出的 defId 中任意一只存活时，本敌人无法被玩家选为攻击目标。
-   * （checkActionAvailability 守·照 chain-eel isSegmentReachable 套路）
-   */
-  shieldedBy?: string[];
+  // ⚠ **两族已整体删除（2026-08-07·作者「全部机制都可以删了」），字段一并撤：**
+  //   ① 链鳗：`attackInOrder`（CombatState / CombatEncounterDef）· `headEnrage` + `SegmentEnrage`
+  //   ② 口孵深鱼（噙卵深鱼 + 护巢幼鱼）：`shieldedBy`（静态护卫门）· `maternalBehavior`（截击 / 吞仔回血 / 独身暴怒）
+  // **别把它们写回来**（`check-boundaries` 规则八已把四个键名焊成「敌人 JSON 出现即红」）。
+  // 想要的语义现在各有归宿：**目标被挡** → Warren 的动态 `warrenScreen`/`queenScreened`（不是静态名单）；
+  // **替队友挨伤** → 垂帘 `veilGuard.protects`（舍身拦截·`combat-veil-organs.ts`）；
+  // **enrage** → boss 阶段 `phases` + `stanceForce`（HP 阈值路径·`maybeBossPhaseShift`）。
 
   /**
-   * 口孵深鱼（maternal mouthbrooder）：母鱼护巢仔行为系。
-   * - 玩家攻击命中护巢仔（shieldedBy 列出的 defId）时，interceptChance 概率把伤害转移到母鱼
-   *   （maybeInterceptJuvenile·以 armorWhileProtected 替代 def.armor 计算截击减伤）。
-   * - 母鱼 HP < 50% 时，于己方回合开头消耗一只存活护巢仔回血（maybeConsumeJuvenile·per-turn 自然节流）。
-   * - 护巢仔全灭后母鱼 enrage（phaseAttacksOverride = enragedAttacks·applyMaternalEnrageIfAlone）。
-   * interceptChance ≥ 1 → rollChance 不消耗 RNG ⇒ 零额外 RNG 成本·既有 combat baseline 逐字节不变（守 #99）。
-   * 仅声明本字段的敌人进对应分支；普通敌人逐字节不变。
-   */
-  maternalBehavior?: {
-    /** 截击路径母鱼的有效甲值（代替 def.armor；护巢仔全灭后直接攻母鱼仍走 def.armor） */
-    armorWhileProtected: number;
-    /** 护巢仔受攻击时截击概率（≥1 = 必截且零 RNG·defer-number-tuning·数值占位） */
-    interceptChance: number;
-    /** 消耗护巢仔的回血量（母鱼 HP < 50% + 有存活护巢仔时触发·per-turn 一次·数值占位） */
-    consumeJuvenileHpGain: number;
-    /** 护巢仔全灭后的狂暴攻击替换（写入 phaseAttacksOverride·复用 BossPhase 同款字段） */
-    enragedAttacks: EnemyAttack[];
-  };
-
-  /**
-   * **苍白垂帘·护卫体（bract）的舍身拦截**（垂帘 SPEC §2.2·v1 2026-07-26 作者逐条拍定）。
+   * **苍白垂幕·护卫体（bract）的舍身拦截**（垂帘 SPEC §2.2·v1 2026-07-26 作者逐条拍定）。
    *
    * 玩家攻击**受保护集**里的单位时，每只存活护卫体各 `interceptChance` 概率跃出接下这一击：
    * 按**当前 HP 从高到低**依次问（平局随机）、**一只成功即停**、其余不再判；转移**全额**但
@@ -395,13 +352,14 @@ export interface EnemyDef {
    * 的部分到此为止，不落回原目标）。⇒ **护卫体的 HP 就是它的拦截容量，不是次数**
    * （走次数会撞菌势的 `hitsToKill`·SPEC §1.3 明写垂帘不用次数血条；HP 制不需要任何新计数字段）。
    *
-   * 与口孵深鱼的 `maternalBehavior` 是**同形不同实现**：那边掷骰失败即 `return null`（只问第一个
-   * 拦截者），这边要「失败则问下一只」⇒ **不能直接复用 `maybeInterceptJuvenile`**，直接改那个函数
-   * 会改掉口孵深鱼的行为。结算落在 `engine/combat-veil-organs.ts`。
+   * 结算落在 `engine/combat-veil-organs.ts`（`maybeIntercept` 分派器·2026-08-07 起只剩这一条）。
+   * 历史：这套拦截曾与口孵深鱼的 `maternalBehavior` 并存（那边掷骰失败即 `return null`＝只问第一个
+   * 拦截者，这边「失败则问下一只」），当时刻意没复用它；口孵深鱼那族已整族删除，本条是唯一的拦截。
    *
-   * ⚠ **别拿既有的 `shieldedBy` 顶替 `protects`**：那个字段语义是**反的**（「这些活着时**我**不可被
-   * 选中」·菌群鱼女王），照抄会让护卫体在捕食体活着时**打不着**——正好把「每一格的必经第一刀」
-   * 这个定位倒过来。
+   * ⚠ **别为了「挡住目标」新造一个反向名单字段**（旧 `shieldedBy` 就是那个形状·已随口孵深鱼删除）：
+   * `protects` 是「我替**它们**挨伤」，反向名单是「它们活着时**我**不可被选中」——照抄会让护卫体在
+   * 捕食体活着时**打不着**，正好把「每一格的必经第一刀」这个定位倒过来。真要「目标被挡」，现行唯一
+   * 的形状是 Warren 的**动态** `warrenScreen`/`queenScreened`。
    * ⚠ `interceptChance < 1` **会改变 RNG 流** ⇒ 垂帘那两条 combat baseline 必须重录；
    * 不声明本字段的敌人**逐字节不受影响**（零 RNG 消耗·零字段写入）。
    */
@@ -417,7 +375,7 @@ export interface EnemyDef {
   };
 
   /**
-   * **苍白垂帘·泳钟体（nectophore）的输血**（垂帘 SPEC §2.3·v1 2026-07-26 作者定）。
+   * **苍白垂幕·泳钟体（nectophore）的输血**（垂帘 SPEC §2.3·v1 2026-07-26 作者定）。
    *
    * 它是这群东西的**储备罐**：己方回合每回合一次，把**自身当前 HP 的 `shareRatio`（向下取整）**
    * 分给**当前 HP 最低的非泳钟体单位**（平局随机）；目标集全满血 ⇒ 不输（不空放）；

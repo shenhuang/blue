@@ -194,7 +194,7 @@ const openwaterCanyon = owScene('openwater_canyon', '开阔水域·峡谷双壁�
 const openwaterCliff = owScene('openwater_cliff', '开阔水域·断崖左壁临渊（声呐）', 'zone.openwater_cliff_test', 4106);
 const openwaterShelf = owScene('openwater_shelf', '开阔水域·半坡右壁收口（声呐）', 'zone.openwater_shelf_test', 4107);
 const openwaterSlot = owScene('openwater_slot', '开阔水域·裂隙双壁无底（声呐）', 'zone.openwater_slot_test', 4108);
-// 苍白垂帘·帘幕全图（垂帘 SPEC §8.1 的**形状验收场景**·2026-07-26 v1.1）。
+// 苍白垂幕·帘幕全图（垂帘 SPEC §8.1 的**形状验收场景**·2026-07-26 v1.1）。
 // 为什么值得单开一条：这只 boss 的图形状是**设计的一部分**（「有个中心，然后发散出来的分裂节点」·§15.1），
 // 而 mapgen 的 200-seed 门只守得住**可算的**不变量（度数 / 环 / 深度带），守不住「它看起来像不像一颗星」。
 // v1 就是这么翻的车——门全绿，作者在 ?editor 里一看：「一点也不星形发散啊，更像是一个倒着的漏斗」。

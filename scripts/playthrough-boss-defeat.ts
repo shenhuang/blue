@@ -92,7 +92,7 @@ L('B 四条胜利路径的识别');
 
 assert(
   BOSS_CAPSTONE_DEF_ID.acephalum === null,
-  'B1 ★ 明黄胥吏没有 capstone——它的胜利条件是抑菌装置钉满全图，一只菌团都不必死；' +
+  'B1 ★ 蜡黄蔓生没有 capstone——它的胜利条件是抑菌装置钉满全图，一只菌团都不必死；' +
     '给这里填任何 defId（最像的是 role=boss 的 enemy.acephalum_legion_l）＝把「被击败」退化成 enemy_slain: 的别名',
 );
 for (const b of ['warren', 'scarlet_tyrant', 'veil'] as BossId[]) {

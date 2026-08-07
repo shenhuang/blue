@@ -874,10 +874,17 @@ html, body, #root {
   cursor: not-allowed;
 }
 
-/* 链鳗按序门：活着但被前节挡住（不可选）——淡化但不划掉（区别于已死节段）。 */
+/* 目标被挡（引擎 targetBlockReason·现＝Warren 女王的动态肉盾）：淡化但不划掉——与 .dead 区分开。 */
 .enemy-card.blocked {
   opacity: 0.55;
   cursor: not-allowed;
+}
+
+.enemy-blocked-hint {
+  color: var(--warn);
+  font-size: 11px;
+  font-weight: 500;
+  margin-top: 2px;
 }
 
 .enemy-scroll-hint {
@@ -886,11 +893,6 @@ html, body, #root {
   text-align: center;
 }
 
-.enemy-blocked-hint {
-  color: var(--warn);
-  font-size: 11px;
-  font-weight: 500;
-}
 
 /* 敌人词条彩色 tag（敌人词条系统试点 2026-07-12）：颜色来自 src/data/affixes.json，
    多条词条时换行堆叠、别硬挤成一行被父级 ellipsis 吃掉。 */

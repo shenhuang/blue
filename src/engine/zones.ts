@@ -78,9 +78,9 @@ export function zoneAllowsBacktrack(zoneId: string): boolean {
 const OPEN_WATER_BY_MAP_SHAPE: Record<NonNullable<ZoneDef['mapShape']>, boolean> = {
   layered: true, // 层状开阔水域（reef / slope / 临渊·缺省形状）
   maze: false, // 蓝洞群「迷路」——岩里
-  warren: false, // 玄青深宫（蜂群巢）——岩里
+  warren: false, // 玄青巢冢（蜂群巢）——岩里
   acephalum: false, // 穿岩洞系（菌势割点洞）——岩里
-  veil: true, // 苍白垂帘——**中层水柱·无底无壁**（唯一「双向 ＋ 开阔水」的一条·见档头）
+  veil: true, // 苍白垂幕——**中层水柱·无底无壁**（唯一「双向 ＋ 开阔水」的一条·见档头）
 };
 
 export function zoneIsOpenWater(zoneId: string): boolean {

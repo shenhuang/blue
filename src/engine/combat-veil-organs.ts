@@ -1,4 +1,4 @@
-// 苍白垂帘 · **器官的两条能力**：护卫体的舍身拦截（SPEC §2.2）与泳钟体的输血（SPEC §2.3）
+// 苍白垂幕 · **器官的两条能力**：护卫体的舍身拦截（SPEC §2.2）与泳钟体的输血（SPEC §2.3）
 // —— v1 2026-07-26 作者逐条拍定 · SPEC `docs/spec/深海回响_垂帘boss_SPEC.md`
 //
 // —— 为什么单独一个文件（不是塞进 combat.ts / combat-mechanics.ts / combat-veil.ts）——
@@ -25,7 +25,6 @@
 
 import type { CombatState, EnemyInstance, GameState } from '@/types';
 import { getEnemyDef, setCombat, pushCombatLog, resolveDamage } from './combat';
-import { maybeInterceptJuvenile } from './combat-mechanics';
 import { latchVeilPhaseTwo, veilFormOf } from './combat-veil';
 import { VEIL_UNIT_IDS, veilFormHpMax } from './veil';
 
@@ -165,9 +164,10 @@ export function veilGuardsProtecting(combat: CombatState, instanceId: string): n
 /**
  * **拦截分派器**——`combat.ts::applyAttack` 的**唯一**拦截调用点（净 0 行接线·见文件头 ①）。
  *
- * 顺序：**垂帘先、口孵深鱼后**。两者的敌人集互斥（一个要 `combat.veil`，一个要 `maternalBehavior`），
- * 所以顺序不影响结果；把垂帘放前面是因为它的短路条件最便宜（一次 `combat.veil` 判空、零 RNG），
- * **非垂帘战斗因此逐字节退化成原来那一行**。
+ * ⚠ **2026-08-07 起只剩垂帘一条**：原来这里是 `maybeVeilIntercept(...) ?? maybeInterceptJuvenile(...)`，
+ * 后半条（口孵深鱼母鱼 `maternalBehavior` 截击）随该族整体删除。**分派器本身保留**——它是 applyAttack
+ * 那侧唯一的拦截接线点（净 0 行），将来再加第二种拦截就接回这里，别又去改 combat.ts。
+ * 非垂帘战斗逐字节退化成「不拦截」。
  */
 export function maybeIntercept(
   state: GameState,
@@ -176,10 +176,7 @@ export function maybeIntercept(
   damageType: string,
   attackName: string,
 ): GameState | null {
-  return (
-    maybeVeilIntercept(state, target, rawDmg, damageType, attackName) ??
-    maybeInterceptJuvenile(state, target, rawDmg, damageType, attackName)
-  );
+  return maybeVeilIntercept(state, target, rawDmg, damageType, attackName);
 }
 
 // ============================================================

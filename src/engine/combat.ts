@@ -37,18 +37,15 @@ import { resolveEncounterMember, enemySeenFlag, markVictoryRecords } from './ene
 // 外移进 combat-affixes.ts（见下方 import）；hardshell 防御力乘数因贴 applyAttack 伤害管线仍留在本文件内联。
 import { hasAffix, rollAffixes, resolveDodge, HARDSHELL_DEFENSE_MULT } from './affixes';
 import { combatNitrogenGain } from './nitrogen';
-import { frontmostLivingSegment, isSegmentReachable, chainSegmentDamageBonus } from './chain-eel';
-// 特殊敌人机制钩子（boss 阶段 / 链鳗 enrage / 环境压力 / 分裂 / 食尸 / 补蜂 / 茧化 / 口孵——
-// 全部 EnemyDef 数据字段驱动·普通敌人恒 no-op）：见 combat-mechanics.ts。
+// 特殊敌人机制钩子（boss 阶段 / 环境压力 / 分裂 / 食尸 / 补蜂 / 茧化——全部 EnemyDef 数据字段驱动·
+// 普通敌人恒 no-op）：见 combat-mechanics.ts。⚠ 2026-08-07 删掉了其中两族：**链鳗**（按序分节链 +
+// 头节 enrage）与**口孵深鱼**（护巢拦截 / 吞仔回血 / 独身暴怒）——连数据带机制，别照旧注释长回来。
 import {
   maybeBossPhaseShift,
-  maybeChainEelEnrage,
   applyEnvironmentalPressure,
   maybeEnemySplit,
   maybeCorpseEat,
   maybeMetamorphosis,
-  maybeConsumeJuvenile,
-  applyMaternalEnrageIfAlone,
   maybeSwarmQueenRelocate,
   maybeSwarmCollapse,
   pufferArmed,
@@ -66,7 +63,7 @@ import { applyVeilVictory } from './veil-run'; // 垂帘胜利回写（节点标
 // 从本文件外移·守 file-budget）：同 combat-mechanics.ts 的互为静态 import 约定，模块顶层互不调用。
 import { applyBerserkExtraAttacks, applyRegenAtTurnStart, applyVenomOnHit } from './combat-affixes';
 import { maybeScarletAct, distributeScarletWaveAffixes, maybeScarletFinaleInterception } from './combat-scarlet'; // 猩红暴君 boss（§2/§3/§5·外移守 file-budget·顶层互不调用不入环）
-import { runTurnEndHooks } from './combat-turnend'; // 回合末钩子链（链鳗 enrage / 茧化倒计时 / 垂帘复活·整条外移守 file-budget）
+import { runTurnEndHooks } from './combat-turnend'; // 回合末钩子链（茧化倒计时 / 垂帘复活·整条外移守 file-budget）
 import { maybeIntercept, maybeVeilTransfuse } from './combat-veil-organs'; // 拦截分派器（垂帘护卫体 ?? 口孵深鱼母鱼）+ 泳钟体输血·**净 0 行接线**：本文件余量为零，见该文件档头 ①
 
 // ——— 数据索引 ———
@@ -196,8 +193,6 @@ export function startCombat(
     resumeNodeId: state.run.currentNodeId,
     // 水鬼玩家尸体战斗：胜/逃后路由回 corpse subPhase（未设 → 普通路由不变）。
     ...(options?.sourceCorpseId ? { sourceCorpseId: options.sourceCorpseId } : {}),
-    // 链鳗（分节实体）：按序攻击分节链标记（仅显式标 true 的遭遇带·普通 party 不写 ⇒ 逐字节不变）。
-    ...(enc.attackInOrder ? { attackInOrder: true as const } : {}),
     // The Warren 背水一战＝**状态不是地点**，从追猎进度派生；scenario/adhoc 可覆写。非 Warren 恒 false ⇒ 逐字节不变。
     ...(options?.warrenLastStand ?? isWarrenLastStand(state.run) ? { warrenLastStand: true as const } : {}),
     // The Warren 封口墙（她那间门口·§5）：破墙胜利 → finalizeVictory 置 warrenHunt.wallDown。仅到达路由构造的墙遭遇带此标 ⇒ 逐字节不变。
@@ -355,52 +350,47 @@ export function checkActionAvailability(
     }
   }
 
-  // —— 链鳗（分节实体）按序门（面板诚实）——
-  // 仅 attackInOrder 遭遇 + 攻击行动 + 指定了具体目标时校验：玩家攻击只允许命中**最前存活节**，
-  // 指向更后的节（含未解锁的头节）→ 不可用并给 reason（applyPlayerAction 据此把该击当作无操作=「被拒」）。
-  // 缺省（无目标=自动打最前节）/ 非攻击行动 / 非按序遭遇 → 跳过 ⇒ 既有无序 party 与所有非攻击行动逐字节不变。
-  if (
-    targetInstanceId !== undefined &&
-    action.effect.kind === 'attack' &&
-    state.phase.kind === 'combat' &&
-    state.phase.combat.attackInOrder &&
-    !isSegmentReachable(state.phase.combat.enemies, targetInstanceId)
-  ) {
-    return { available: false, reason: '够不到——它身前还有节段挡着，先清掉最前面的。' };
-  }
+  // ⚠ 这里曾并列站着两道**已整体删除**的目标门（2026-08-07·作者「全部机制都可以删了」）：
+  //   ① 链鳗（分节实体）按序门（`attackInOrder` + `isSegmentReachable`）
+  //   ② 口孵深鱼静态护卫门（`shieldedBy`·「工蜂还在」）
+  // 两族敌人（链鳗 / 噙卵深鱼）连数据带机制一起删净 ⇒ 两道门无数据可驱动。
+  // **别照旧注释把它们长回来**：现行唯一的「肉盾挡住目标」语义是下面 Warren 那道**动态** screen 门
+  //   （`queenScreened`·`combat-warren.ts`），垂帘护卫体走的是另一条（`veilGuard.protects`·舍身拦截·非目标门）。
 
-  // —— 菌群鱼（shieldedBy）目标门——
-  // 被工蜂护卫的女王：场上还有护卫存活时，任何攻击行动均无法指向女王。
-  // 仅 attackInOrder 以外的普通遭遇走这条检查；attackInOrder 遭遇已有 isSegmentReachable 覆盖。
-  if (
-    targetInstanceId !== undefined &&
-    action.effect.kind === 'attack' &&
-    state.phase.kind === 'combat' &&
-    !state.phase.combat.attackInOrder
-  ) {
-    const tgt = state.phase.combat.enemies.find((e) => e.instanceId === targetInstanceId && e.hp > 0);
-    if (tgt) {
-      const tgtDef = ENEMY_DEFS.get(tgt.defId);
-      if (tgtDef?.shieldedBy?.length) {
-        const shielded = state.phase.combat.enemies.some(
-          (e) => e.hp > 0 && e.instanceId !== targetInstanceId && tgtDef.shieldedBy!.includes(e.defId),
-        );
-        if (shielded) {
-          return { available: false, reason: '工蜂还在——女王躲在蜂群之后，先清光工蜂再出手。' };
-        }
-      }
-    }
-  }
-
-  // The Warren 女王·动态 screen 门（§15.2·替静态 shieldedBy·queenScreened 仅 warrenScreen 女王）：女王拉的肉盾（screeningFor）还有活的 → 不可选中女王·杀穿才够得着。
-  if (targetInstanceId !== undefined && action.effect.kind === 'attack' &&
-      state.phase.kind === 'combat' && queenScreened(state.phase.combat.enemies, targetInstanceId)) {
-    return { available: false, reason: '肉盾还挡在她前面——先凿穿挡路的，才够得着她。' };
+  // 目标不可选门（**单一真相＝ targetBlockReason**·见其档头）：布尔与文案都由它出，UI 侧同源消费。
+  if (targetInstanceId !== undefined && action.effect.kind === 'attack') {
+    const blocked = targetBlockReason(state, targetInstanceId);
+    if (blocked) return { available: false, reason: blocked };
   }
 
   // 警示判据与 `anoxiaDeath` 同源（`isAnoxic`·UI 不另算）。⚠ 只预告氧：HP 侧取决于敌人这回合摇多少伤，不可预知。
   const doom = isAnoxic(run.stats.oxygen - costs.oxygen) ? '氧气见底——这一动之后你会窒息' : undefined;
   return { available: true, fatalWarning: doom };
+}
+
+/**
+ * **「这个目标现在能不能被选中」的单一真相**（2026-08-07·接 quirk #294(e) 留下的缺口）。
+ * 返回 `undefined` ＝ 可选；返回字符串 ＝ 不可选**且这句就是给玩家看的理由**。
+ *
+ * 两个消费者、同一份布尔与同一句文案：
+ *   ① `checkActionAvailability`（引擎侧拒绝这一击·上方）
+ *   ② `ui/CombatView.tsx` 的敌人卡片（置灰 + 禁用 + 提示）——**别在 UI 侧另算一套判据或另写一句文案**。
+ *   ③ `combatScenario.ts::EnemySnapshot.reachable` 同源派生（dev 面板 / baseline 看到的与玩家一致）。
+ *
+ * ⚠ **加新的目标门就加在这里**（`check-boundaries` 规则十已把「`*TargetBlockReason` 导出必须被 CombatView
+ * 消费」焊成会红的检查）。教训来自链鳗：它删掉之前，是**唯一**给「目标不可选」做 UI 呈现的东西，而 Warren
+ * 这道门从落地起就只有引擎侧拒绝、界面上点得下去——**静默**，不报错（quirk #294(e)）。
+ *
+ * 现有门（一条）：**The Warren 女王·动态 screen**（蜂群 SPEC §15.2·`queenScreened`·女王拉的肉盾
+ * `screeningFor` 还有活的 ⇒ 够不着她·杀穿才行）。⚠ 垂帘护卫体 `veilGuard.protects` **不在此列**——
+ * 那是「替它挨伤」（伤害转移·打得着），不是「选不中」。
+ */
+export function targetBlockReason(state: GameState, targetInstanceId: string): string | undefined {
+  if (state.phase.kind !== 'combat') return undefined;
+  if (queenScreened(state.phase.combat.enemies, targetInstanceId)) {
+    return '肉盾还挡在她前面——先凿穿挡路的，才够得着她。';
+  }
+  return undefined;
 }
 
 // ——— 一次玩家行动的应用 ———
@@ -426,7 +416,7 @@ export function applyPlayerAction(
   }
   const action = ACTIONS.get(actionId);
   if (!action) return { state, outcome: 'continue' };
-  // 链鳗按序门：把目标透传给可用性检查——指向非最前存活节的攻击 = 不可用 → 本击当无操作（被拒）。
+  // 目标透传给可用性检查——被门拒掉的攻击当作无操作（现存唯一的目标门＝Warren 女王的动态肉盾）。
   const avail = checkActionAvailability(state, action, targetInstanceId);
   if (!avail.available) return { state, outcome: 'continue' };
 
@@ -499,10 +489,9 @@ export function applyPlayerAction(
     // —— 2. 应用效果 ——
     s = applyActionEffect(s, action, targetInstanceId);
 
-    // —— 2b. 链鳗（分节实体）头节 enrage：本次行动若杀掉最后一节体节，头节成为最前存活节 → 立即 enrage，
-    // 其 enraged 攻击表当回合即生效（紧接的敌人回合用上）。maybeChainEelEnrage 内首行守 attackInOrder ⇒
-    // 非链鳗遭遇逐字节不变（不触 maybeBossPhaseShift 的 HP 路径）。
-    s = maybeChainEelEnrage(s);
+    // —— 2b. 链鳗头节 enrage 钩子已随链鳗整族删除（2026-08-07）。**别在这里重新插入 party-state 触发的
+    // enrage**：现行的 enrage 只有两条合法来源——boss 阶段（`phases` + `stanceForce`·maybeBossPhaseShift）
+    // 与词条 / 状态轴；「最前存活节」这个概念已经不存在了。
 
     // —— 3. 一次性玩家状态清理已删（战斗系统改版 2026-07-10）：PlayerStatus（evading/ambushing）下线，无一次性状态需消耗。
   }
@@ -583,12 +572,10 @@ function applyAttack(state: GameState, action: CombatAction, targetId?: string):
   if (action.effect.kind !== 'attack') return state;
   const combat = state.phase.combat;
   { const fin = maybeScarletFinaleInterception(state, targetId); if (fin) return fin; } // §5 第五波剧情杀·首攻触发暴君瞬吃3夺3·玩家这一击落空（暴君登场后 null·普通攻击照常）
-  // 链鳗（分节实体）按序：攻击锁定**最前存活节**（防御纵深——可用性门已拒非法目标·此处保证即便被绕过
-  // 也绝不伤到后节）。非按序遭遇 → 既有解析（指定目标活则打它·否则首个活敌）逐字节不变。
-  const target = combat.attackInOrder
-    ? frontmostLivingSegment(combat.enemies)
-    : (combat.enemies.find((e) => e.instanceId === targetId && e.hp > 0) ??
-       combat.enemies.find((e) => e.hp > 0));
+  // 目标解析：指定目标活则打它·否则首个活敌（链鳗那条「锁定最前存活节」的分支随该族删除·2026-08-07）。
+  const target =
+    combat.enemies.find((e) => e.instanceId === targetId && e.hp > 0) ??
+    combat.enemies.find((e) => e.hp > 0);
   if (!target) return state;
 
   const eff = action.effect;
@@ -683,8 +670,6 @@ function applyAttack(state: GameState, action: CombatAction, targetId?: string):
   s = maybePufferMeleeDetonate(s, action.requiresEquipment === 'ranged', target.instanceId);
   // 清道夫（corpseEating）：玩家攻击致死 → 触发尸食钩子
   s = maybeCorpseEat(s, target.instanceId);
-  // 口孵深鱼护巢仔全灭检查（玩家攻击致死护巢仔时·幂等·护巢仔未全灭 = no-op）
-  s = applyMaternalEnrageIfAlone(s);
 
   // 毒囊 / 倒刺套件（武器系统·作者 2026-06-20）：命中且触发 → 给**该目标**挂 DoT 状态
   // （中毒 poisoned / 撕裂 bleeding·每回合 dmgPerTurn·回合开头结算·见 runEnemyTurn/settleStatusesAtTurnStart）。
@@ -853,9 +838,10 @@ function runEnemyTurn(state: GameState): GameState {
   // The Warren 女王·身体库存主线 dispatcher（§15·#271）：每女王敌方回合从六分支优先级树择一（feed>screen>lay/force-hatch>detonate>hatch>cocoon-boost·
   // 女王无攻击表·威胁来自巢）·「一回合一动作」天然保凿破卵窗（lay/force-hatch 互斥回合）·退役 droneReplenish→繁殖储备节流（§15.1）。
   s = maybeWarrenQueenAct(s);
-  // 口孵深鱼（maternalBehavior）：母鱼回合开头检查 HP < 50%——有存活护巢仔时消耗一只回血。同一行搭上垂帘泳钟体输血
-  // （§2.3·**本文件零余量**·调用点为什么在这儿见 combat-veil-organs.ts 档头）。在 order 捕获**之前**执行：被消耗的护巢仔 HP→0 后不进行动队列（无幽灵行动）。
-  s = maybeVeilTransfuse(maybeConsumeJuvenile(s));
+  // 垂帘泳钟体输血（§2.3·**本文件零余量**·调用点为什么在这儿见 combat-veil-organs.ts 档头）。在 order 捕获
+  // **之前**执行：被输血消耗掉的功能体 HP→0 后不进行动队列（无幽灵行动）。⚠ 这一行原来还串着口孵深鱼的
+  // 「吞仔回血」（`maybeConsumeJuvenile`），随该族整体删除（2026-08-07）。
+  s = maybeVeilTransfuse(s);
   s = maybeScarletAct(s); // 猩红暴君/噬亲者·吃活同伴夺词条（§2·非 scarletFeed def 零成本 no-op·先于 order 捕获·被吞不进行动队列）
 
   // 按 aggro 降序，每个活着的敌人依次行动（战斗状态系统 SPEC §2.3：眩晕不再是「预先滤掉」——
@@ -866,7 +852,7 @@ function runEnemyTurn(state: GameState): GameState {
     .sort((a, b) => b.aggro - a.aggro);
 
   for (const e of order) {
-    // 实时检查：order 快照后由前置钩子（maybeConsumeJuvenile 等）降至 0 的敌人跳过
+    // 实时检查：order 快照后由前置钩子（maybeVeilTransfuse 等）降至 0 的敌人跳过
     const live = s.phase.kind === 'combat'
       ? s.phase.combat.enemies.find((x) => x.instanceId === e.instanceId)
       : null;
@@ -892,8 +878,6 @@ function runEnemyTurn(state: GameState): GameState {
       s = maybeSwarmQueenRelocate(s, e.instanceId);
       // 清道夫（corpseEating）：DoT 致死同样触发尸食钩子
       s = maybeCorpseEat(s, e.instanceId);
-      // 口孵深鱼护巢仔全灭检查（DoT 致死护巢仔时·幂等）
-      s = applyMaternalEnrageIfAlone(s);
     }
     // 自愈词条（regen·敌人词条系统试点 2026-07-12）：己方回合开头（DoT 结算之后）按最大 HP 比例回血，
     // 封顶 def.hp——与眩晕/是否出手正交（活着就回，这是被动·不占行动）。外移进 combat-affixes.ts（#298）。
@@ -973,7 +957,7 @@ function runEnemyTurn(state: GameState): GameState {
     s = applyBerserkExtraAttacks(s, cur);
   }
 
-  // 回合末钩子链（链鳗头节 enrage / 茧化倒计时 / 垂帘复活结算）整条外移进 combat-turnend.ts——
+  // 回合末钩子链（茧化倒计时 / 垂帘复活结算）整条外移进 combat-turnend.ts——
   // 成员与先后逐字节不变，细节注释随代码搬过去了（旧「回合末」全局 DoT tick + 状态衰减两块早已
   // 随战斗状态系统 SPEC §2.3 改到每个敌人自己回合开头结算·见上方循环内 settleStatusesAtTurnStart）。
   return runTurnEndHooks(s);
@@ -1010,12 +994,7 @@ export function enemyAttackPlayer(state: GameState, enemy: EnemyInstance): GameS
 
   // 计算伤害
   let dmg = randRange(chosen.damage);
-  // 链鳗（分节实体）威胁派生（boss 设计蓝图「越杀越短越快越危险」）：按序遭遇里存活节越少 → 余节攻击越凶。
-  // chainSegmentDamageBonus 是纯整数算术·无 RNG ⇒ 仅 attackInOrder 遭遇进此分支 ⇒ 无序 party 的 RNG 流逐字节不变。
-  if (state.phase.combat.attackInOrder) {
-    const seg = state.phase.combat.enemies;
-    dmg += chainSegmentDamageBonus(seg.filter((e) => e.hp > 0).length, seg.length);
-  }
+  // ⚠ 链鳗那条「越杀越短越快越危险」的威胁派生（存活节越少 → 余节攻击越凶）随该族整体删除（2026-08-07）。
   // 闪避已删（战斗系统改版 2026-07-10·evading 玩家状态下线）。
   // 玩家防御力（战斗系统改版 2026-07-10·＝潜水衣 physicalArmor·resolveDamage 单点·下限0）：物理伤扣防御，
   // 非物理伤（电/火）绕过防御（defense=0）。原 max(1,…) 地板 1 改为下限 0——重甲挡弱敌可为 0 伤。

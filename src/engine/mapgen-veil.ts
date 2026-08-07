@@ -1,4 +1,4 @@
-// 垂帘 boss 帘幕图生成器（苍白垂帘 / the Pallid Veil · *Apolemia velaria*·SPEC 深海回响_垂帘boss_SPEC §8.1）
+// 垂帘 boss 帘幕图生成器（苍白垂幕 / the Pallid Veil · *Apolemia velaria*·SPEC 深海回响_垂帘boss_SPEC §8.1）
 // ——generateVeilMap（**v2 2026-07-27 第四轮整文件重写**：照作者手画的参考图长「分叉生长的树 + 就近织网」）
 //
 // —— 这张图是什么形状：**从图心分叉生长出来的一丛树，中段织成网，外圈挂一圈短叶** ——

@@ -42,15 +42,11 @@ const ENEMY_SILHOUETTE: Record<string, EnemySilhouette> = {
   'enemy.scavenger': 'fish',
   'enemy.blind_eel': 'eel',
   'enemy.blind_eel_juv': 'eel',
-  'enemy.chain_eel_node': 'eel',
-  'enemy.chain_eel_head': 'eel',
   'enemy.cave_octopus': 'octopus',
   'enemy.slope_spider_crab': 'crab',
   'enemy.cocooned_resident': 'crab',
   'enemy.drowned_lantern': 'jellyfish',
   'enemy.fissure_sphere': 'orb',
-  'enemy.mycelial_drone': 'fungal',
-  'enemy.mycelial_queen': 'fungal',
   'enemy.horror_sapien': 'humanoid',
 };
 

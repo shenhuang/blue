@@ -48,9 +48,9 @@ import {
   listAllEnemyDefs,
   listAllEncounters,
   startCombat,
+  targetBlockReason,
 } from './combat';
 import { canResolveMember } from './enemyLibrary';
-import { isSegmentReachable } from './chain-eel';
 import {
   withSeededRandom,
   diffStats,
@@ -148,8 +148,9 @@ export interface EnemySnapshot {
   /** 该敌 def.phases 的阶段数（0 = 非 boss/miniboss）。让 UI 不必回查 def 即可显示「共 M 阶段」。 */
   phaseCount: number;
   /**
-   * 当前是否可被单体攻击命中：attackInOrder（链鳗分节）遭遇 = 是否「最前存活节」；
-   * 普通遭遇 = hp > 0。供按序门可视化（actions 编辑器禁用非最前节）与实战目标提示。
+   * 当前是否可被单体攻击命中 ＝ 活着 **且** 没有被任何目标门挡住
+   * （`combat.ts::targetBlockReason` 单一真相·现存一条＝ Warren 女王的动态肉盾）。
+   * dev 面板 / baseline 由此看到的与玩家在 `CombatView` 看到的**是同一个判据**。
    */
   reachable: boolean;
 }
@@ -325,7 +326,6 @@ function assertUniqueEnemyInstanceIds(state: GameState, where: string): void {
 function snapshotEnemies(state: GameState): EnemySnapshot[] {
   if (state.phase.kind !== 'combat') return [];
   const combat = state.phase.combat;
-  const attackInOrder = combat.attackInOrder === true;
   return combat.enemies.map((e) => {
     const def = getEnemyDef(e.defId);
     return {
@@ -340,8 +340,8 @@ function snapshotEnemies(state: GameState): EnemySnapshot[] {
       // boss 阶段索引（仅有 phases 的敌人在 bossPhaseIndices 里有条目·普通敌人 → -1）
       phaseIndex: combat.bossPhaseIndices?.[e.instanceId] ?? -1,
       phaseCount: def?.phases?.length ?? 0,
-      // 按序门可视：链鳗只有最前存活节可打；普通遭遇任意活敌可打（与既有目标解析同义）
-      reachable: attackInOrder ? isSegmentReachable(combat.enemies, e.instanceId) : e.hp > 0,
+      // 活着 + 没被目标门挡住（同 CombatView 的置灰判据·单一真相 combat.ts::targetBlockReason）
+      reachable: e.hp > 0 && targetBlockReason(state, e.instanceId) === undefined,
     };
   });
 }
@@ -543,8 +543,8 @@ export function runCombatScenario(input: CombatScenarioInput): CombatScenarioRes
         }
       }
 
-      // 链鳗按序门：透传已解析的 targetInstanceId——指向非最前存活节的攻击 → actionUnavailable（停步）。
-      // 既有无序遭遇 targetInstanceId 不触发按序门（checkActionAvailability 内守 attackInOrder）⇒ 逐字节不变。
+      // 透传已解析的 targetInstanceId——被目标门拒掉 → actionUnavailable（停步）。现存唯一的目标门是
+      // Warren 女王的动态肉盾（queenScreened）；普通遭遇任何活敌都可打 ⇒ 不触发。
       const avail = checkActionAvailability(state, action, targetInstanceId);
       if (!avail.available) {
         // 记一笔不可用回合，停步
@@ -689,8 +689,6 @@ export interface CombatListEntry {
   memberDefIds: string[];
   victoryEventId?: string;
   introText?: string;
-  /** 链鳗（分节实体）：本遭遇是否「按序攻击」分节链（enc.attackInOrder）。供面板标记 + 目标禁用。 */
-  attackInOrder?: boolean;
 }
 
 export interface EnemyAttackSummary {
@@ -726,7 +724,6 @@ export function listAllCombats(): CombatListEntry[] {
       memberDefIds: enc.party.members.map((m) => m.defId ?? `<ref:${m.enemyRef?.band ?? '?'}>`),
       victoryEventId: enc.victoryEventId,
       introText: enc.introText,
-      ...(enc.attackInOrder ? { attackInOrder: true as const } : {}),
     });
   }
   out.sort((a, b) => a.id.localeCompare(b.id));

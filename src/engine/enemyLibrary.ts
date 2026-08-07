@@ -155,7 +155,7 @@ export function markEnemiesSlain<P extends { flags: ReadonlySet<string> }>(
  *   ② **boss 被击败** `boss_defeated:<BossId>`（engine/bossDefeat.ts·跨 run 跨图的单一真相）
  * 两条都只认**真被打死**的（自行离场者按 #244 由调用点先摘掉）。
  *
- * ⚠ 挨在一起**不代表二者同义**：`boss_defeated:` **不是** `enemy_slain:` 的别名——明黄胥吏没有
+ * ⚠ 挨在一起**不代表二者同义**：`boss_defeated:` **不是** `enemy_slain:` 的别名——蜡黄蔓生没有
  * 可杀的东西，它的证据在 `acephalum-run.ts::acephalumEndingTrigger`，根本不经过这里。识别规则
  * （哪只 defId 死了算哪只 boss 被击败、以及明黄那条恒为 null）**全部住 bossDefeat.ts**，本函数只是调用点。
  */

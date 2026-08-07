@@ -6,7 +6,8 @@
 // 整条搬出来自成一处：`combat.ts` 那里只剩一行 `runTurnEndHooks(s)`，以后再往回合末加钩子
 // 都改这里、不必再动那个已经装不下的文件。
 //
-// **纯重构·零行为改变**：链条的成员与先后与外移前逐字节一致（chain-eel enrage → 茧化倒计时），
+// **纯重构·零行为改变**：链条的成员与先后与外移前逐字节一致（首位那条链鳗 enrage 已于 2026-08-07
+// 随该族整族删除·余下两条顺序未动），
 // 垂帘那一件在 `combat.veil == null` 时恒返回入参 ⇒ 既有 53 条 `scenarios/combat/*.json` baseline
 // 逐字节不变（SPEC §13.2 红线）。
 //
@@ -18,20 +19,19 @@
 // 每个敌人**自己回合开头**结算（`settleStatusesAtTurnStart`·见 `combat.ts::runEnemyTurn` 循环内）。
 
 import type { GameState } from '@/types';
-import { maybeChainEelEnrage, maybeCocoonCountdown } from './combat-mechanics';
+import { maybeCocoonCountdown } from './combat-mechanics';
 import { maybeVeilRevivalTurnEnd } from './combat-veil';
 
 /**
- * 跑完一轮敌人行动后的收尾链（`runEnemyTurn` 末尾唯一调用点）。三件事，各自对不带对应字段的
+ * 跑完一轮敌人行动后的收尾链（`runEnemyTurn` 末尾唯一调用点）。两件事，各自对不带对应字段的
  * 战斗恒 no-op：
- *  - `maybeChainEelEnrage`：链鳗（分节实体）头节 enrage——DoT 可能杀掉最后一节体节 → 头节成为最前
- *    存活节（守 `attackInOrder`·非链鳗逐字节不变）；
  *  - `maybeCocoonCountdown`：茧化居民的茧化倒计时（归零时下一个 `maybeMetamorphosis` 触发羽化成体）；
  *  - `maybeVeilRevivalTurnEnd`：垂帘 boss 复活结算（**先判全灭 → 再递减**·SPEC §4.1·顺序即设计）。
+ *
+ * ⚠ 原本链条首位是 `maybeChainEelEnrage`（链鳗头节 enrage），随链鳗整族删除（2026-08-07）。
  */
 export function runTurnEndHooks(state: GameState): GameState {
-  let s = maybeChainEelEnrage(state);
-  s = maybeCocoonCountdown(s);
+  let s = maybeCocoonCountdown(state);
   s = maybeVeilRevivalTurnEnd(s);
   return s;
 }

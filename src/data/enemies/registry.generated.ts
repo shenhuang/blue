@@ -8,12 +8,10 @@ import acephalum from './acephalum.json';
 import blind_eel from './blind_eel.json';
 import cave_grouper_boss from './cave_grouper_boss.json';
 import cave_octopus from './cave_octopus.json';
-import chain_eel from './chain_eel.json';
 import cocooned_resident from './cocooned_resident.json';
 import drowned_lantern from './drowned_lantern.json';
 import fissure_sphere from './fissure_sphere.json';
 import horror_sapien from './horror_sapien.json';
-import mycelial_fish from './mycelial_fish.json';
 import reef_barracuda from './reef_barracuda.json';
 import reef_grouper from './reef_grouper.json';
 import reef_shark from './reef_shark.json';
@@ -34,12 +32,10 @@ export const ENEMY_FILE_MODULES: EnemyFileModule[] = [
   blind_eel,
   cave_grouper_boss,
   cave_octopus,
-  chain_eel,
   cocooned_resident,
   drowned_lantern,
   fissure_sphere,
   horror_sapien,
-  mycelial_fish,
   reef_barracuda,
   reef_grouper,
   reef_shark,

@@ -9,7 +9,7 @@
 // 图鉴只是第一个消费者。月相窗、章节推进、NPC 对话迟早都要问同一个问题「打过没有」——
 // 所以先把这个事实收口成一条 profile 级 flag，再让消费者各自去问。
 //
-// ⚠ **这不是 `enemy_slain:` 的别名**（作者点名）：明黄胥吏**根本没有可杀的东西**——它的
+// ⚠ **这不是 `enemy_slain:` 的别名**（作者点名）：蜡黄蔓生**根本没有可杀的东西**——它的
 // 胜利条件是把抑菌装置钉满全图（`acephalumEndingTrigger`），一只菌团都不必死。若把"被击败"
 // 定义成"某个 defId 死了"，明黄这一支就永远为假。**那正是要收口的理由**，不是要绕开的例外。
 //
@@ -51,7 +51,7 @@ export type BossId = (typeof BOSS_IDS)[number];
  *     死者里」**等价**·SPEC §4.1/§6/§7。⚠ v1 之前这条还要求「全部芽区也已清空」——芽区群随
  *     SPEC §6.1 整节删除（2026-07-26），**结论不变、capstone 仍是帘首**
  *
- * ⚠ **`acephalum: null` 不是漏配**：明黄胥吏没有 capstone 单位——`enemy.acephalum_legion_l`
+ * ⚠ **`acephalum: null` 不是漏配**：蜡黄蔓生没有 capstone 单位——`enemy.acephalum_legion_l`
  * （超大菌团）死掉一只不代表任何事，菌势的第一律就是"没有中枢所以杀不完"。它的证据在
  * `acephalum-run.ts::acephalumEndingTrigger`（装置钉满全图那一刻），**由那里直接调
  * `markBossDefeated('acephalum')`**。别看见 null 就往这儿填一个 defId 回去。

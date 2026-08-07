@@ -35,11 +35,12 @@
 //   + state.ts（createInitialProfile 种 + hydrateGameState 补）。别处引擎文件散读散写 profile.trust 即违例——
 //   门控走 events.ts::evalCondition 的 npcTrustTier（内部调 trustTier·不碰 profile.trust）。当前 0 违例。
 //
-// 规则八：敌人 JSON 禁 evasion/hitBonus（惰性数据轴清理·quirk #243 续·#291）。
-//   命中率系统整套删后（战斗系统改版「必中」·#290），`evasion`/`hitBonus` 在代码里已零消费点，
-//   继续留在 `src/data/enemies/*.json` 里会让编数据的人误以为改它有效（调 evasion 4→9 静默无效）。
-//   扫全部敌人 JSON 文件，命中键名 `"evasion"` / `"hitBonus"` 即违例——机制化住「命中制若重开，
-//   得先在这里松绑」这条约定（CLAUDE.md「能进 regress 的门优先」）。
+// 规则八：敌人 JSON 禁**已删机制的键名**（惰性/死数据轴清理·quirk #243 续·#291·2026-08-07 扩）。
+//   六个键：`evasion` / `hitBonus`（命中率系统整套删·「必中」·#290）+ `attackInOrder` / `headEnrage`
+//   （链鳗整族删）+ `shieldedBy` / `maternalBehavior`（口孵深鱼整族删·2026-08-07）。共同点＝**代码里零
+//   消费点**，留在 `src/data/enemies/*.json` 只会让编数据的人误以为改它有效（静默无效）。扫全部敌人
+//   JSON 文件，命中键名即违例——机制化住「这些机制若要重开，得先在这里松绑」（CLAUDE.md「能进 regress
+//   的门优先」）。
 //
 // 规则九：敌人 JSON 的词条字段须 ∈ src/data/affixes.json 登记的 id 集，且组内不重复
 //   （敌人词条系统试点·2026-07-12·单词条随机化修正续）。词条元数据单一源＝affixes.json；效果单一源＝
@@ -51,7 +52,8 @@
 //   （静默无效：hasAffix 永远查不到）、同一敌人重复声明同一词条（无意义·堆叠语义未定义）、或
 //   count 越界（0 抽不出任何词条 / 越过池大小的部分抽不到，静默截断误导编数据的人）。
 //
-// 规则十：engine 导出的每个 `*MoveBlockReason` 都必须被 NodeSelectView 消费（推进门可读性·2026-08-01）。
+// 规则十：engine 导出的每个 `*MoveBlockReason` 必须被 NodeSelectView 消费、每个 `*TargetBlockReason`
+//   必须被 CombatView 消费（门可读性·2026-08-01·2026-08-07 加后半条）。
 //   两只 boss（菌势 §5.1 / 垂帘 §4.2）复用同一套「脚下没清干净 ⇒ 每一个出口都走不动」的通行语法，
 //   引擎侧 `dive-move.ts` 是**两条并列的拒绝分支**，UI 侧却只有**一处** `moveBlocked`。少问一条的后果不是
 //   报错而是**静默**：出口按钮不置灰、`move-blocked-notice` 不出现，玩家点了"没反应"（垂帘从 #339 到 #344
@@ -260,10 +262,16 @@ for (const file of engineFiles) {
   }
 }
 
-// ── 规则八：敌人 JSON 禁 evasion/hitBonus（惰性数据轴清理·quirk #243 续·#291）──
-// 命中率系统整套删后两个字段零消费点·继续留在数据里会让人误以为改它有效。扫键名，不看值。
+// ── 规则八：敌人 JSON 禁**已删机制的键名**（惰性/死数据轴清理·quirk #243 续·#291）──
+// 命中率系统整套删后 evasion/hitBonus 零消费点·继续留在数据里会让人误以为改它有效。扫键名，不看值。
+// **2026-08-07 扩四个键**：链鳗（`attackInOrder` / `headEnrage`）与口孵深鱼（`shieldedBy` /
+// `maternalBehavior`）两族连数据带机制整族删除（作者「全部机制都可以删了」）——引擎里读它们的代码、
+// 类型字段、engine/chain-eel.ts、combat-mechanics.ts 里那三个母鱼钩子全不在了 ⇒ 写回 JSON 只会静默无效，
+// 而旧 SPEC / CHANGELOG / QUIRKS #154·#237 里的样例足够诱人。想要同类语义时的现行去处：
+//   目标被挡 → Warren 动态 `warrenScreen`（非静态名单）· 替队友挨伤 → 垂帘 `veilGuard.protects`
+//   · enrage → boss 阶段 `phases` + `stanceForce`。
 const ENEMIES_DIR = resolve(ROOT, 'src/data/enemies');
-const DEAD_KEY_RE = /"(evasion|hitBonus)"\s*:/g;
+const DEAD_KEY_RE = /"(evasion|hitBonus|attackInOrder|headEnrage|shieldedBy|maternalBehavior)"\s*:/g;
 const deadKeyViolations = [];
 for (const name of readdirSync(ENEMIES_DIR)) {
   if (!name.endsWith('.json')) continue;
@@ -332,16 +340,26 @@ for (const name of readdirSync(ENEMIES_DIR)) {
 // 出口不置灰、不给理由、点了没反应（**静默**，不报错）。这里把「两边条数对齐」焊成会红的检查。
 const NODE_SELECT_FILE = resolve(ROOT, 'src/ui/NodeSelectView.tsx');
 const nodeSelectSrc = readFileSync(NODE_SELECT_FILE, 'utf-8');
-const MOVE_BLOCK_EXPORT_RE = /export\s+function\s+(\w*MoveBlockReason)\b/g;
+// 同一条规则的第二半（2026-08-07·接 quirk #294(e)）：`*TargetBlockReason`（「这个**目标**不可选」）
+// 必须被 CombatView 消费。上一次这条漂移的代价是实测出来的：Warren 女王那道动态肉盾门从落地起就只有
+// 引擎侧拒绝、界面上点得下去，一直没人发现——因为唯一给「目标不可选」做 UI 呈现的是链鳗，它一删就露了。
+const COMBAT_VIEW_FILE = resolve(ROOT, 'src/ui/CombatView.tsx');
+const combatViewSrc = readFileSync(COMBAT_VIEW_FILE, 'utf-8');
+const BLOCK_REASON_KINDS = [
+  { re: /export\s+function\s+(\w*MoveBlockReason)\b/g, consumer: 'src/ui/NodeSelectView.tsx', src: nodeSelectSrc },
+  { re: /export\s+function\s+(\w*[tT]argetBlockReason)\b/g, consumer: 'src/ui/CombatView.tsx', src: combatViewSrc },
+];
 const moveBlockViolations = [];
 for (const file of engineFiles) {
   const text = readFileSync(file, 'utf-8');
-  let m;
-  MOVE_BLOCK_EXPORT_RE.lastIndex = 0;
-  while ((m = MOVE_BLOCK_EXPORT_RE.exec(text))) {
-    const fn = m[1];
-    if (!new RegExp(`\\b${fn}\\b`).test(nodeSelectSrc)) {
-      moveBlockViolations.push({ file: relative(ROOT, file), line: lineOf(text, m.index), fn });
+  for (const { re, consumer, src } of BLOCK_REASON_KINDS) {
+    let m;
+    re.lastIndex = 0;
+    while ((m = re.exec(text))) {
+      const fn = m[1];
+      if (!new RegExp(`\\b${fn}\\b`).test(src)) {
+        moveBlockViolations.push({ file: relative(ROOT, file), line: lineOf(text, m.index), fn, consumer });
+      }
     }
   }
 }
@@ -386,14 +404,16 @@ if (anoxiaInlineViolations.length) {
 
 if (moveBlockViolations.length) {
   failed = true;
-  console.error('✘ 推进门未接进 UI：engine 的 *MoveBlockReason 必须被 NodeSelectView 消费\n');
+  console.error(
+    '✘ 门未接进 UI：engine 的 *MoveBlockReason 须被 NodeSelectView 消费、*TargetBlockReason 须被 CombatView 消费\n',
+  );
   for (const v of moveBlockViolations) {
-    console.error(`  ${v.file}:${v.line}  ${v.fn}() 在 src/ui/NodeSelectView.tsx 里没有消费点`);
+    console.error(`  ${v.file}:${v.line}  ${v.fn}() 在 ${v.consumer} 里没有消费点`);
   }
   console.error(
-    `\n共 ${moveBlockViolations.length} 处。moveToNode 会用它**静默**拒绝移动，UI 不问就没有任何表现` +
-      `\n（按钮不置灰、不给理由、玩家点了"没反应"）。修：把它并进 NodeSelectView 的 moveBlocked` +
-      `\n（\`a() ?? b()\`），出口置灰与理由那两处自动跟上。\n`,
+    `\n共 ${moveBlockViolations.length} 处。引擎会用它**静默**拒绝（移动 / 选目标），UI 不问就没有任何表现` +
+      `\n（按钮或卡片不置灰、不给理由、玩家点了"没反应"）。修：移动门并进 NodeSelectView 的 moveBlocked` +
+      `\n（\`a() ?? b()\`）；目标门并进 CombatView 的 blockReasonOf（引擎返回的那句就是要显示的文案）。\n`,
   );
 }
 
@@ -475,12 +495,12 @@ if (trustViolations.length) {
 
 if (deadKeyViolations.length) {
   failed = true;
-  console.error('✘ 敌人 JSON 惰性数据违例：evasion/hitBonus 已零消费点（命中率系统整套删·quirk #243）\n');
+  console.error('✘ 敌人 JSON 死键违例：该键在代码里已零消费点（命中制删·quirk #243／链鳗·口孵深鱼两族整删·2026-08-07）\n');
   for (const v of deadKeyViolations) {
     console.error(`  ${v.file}:${v.line}  "${v.key}" 键（读它的代码不存在）`);
   }
   console.error(
-    `\n共 ${deadKeyViolations.length} 处。命中判定已删（战斗系统改版「必中」·#290/#291），evasion/hitBonus 别再写回` +
+    `\n共 ${deadKeyViolations.length} 处。这些键的机制都已整套删除（命中判定·#290/#291；链鳗与口孵深鱼两族·2026-08-07），别再写回` +
       `\n敌人 JSON——改它静默无效。真要重开命中制，先在这里松绑本规则，再决定数据形状。\n`,
   );
 }
@@ -513,9 +533,9 @@ console.log(
     `；game ↛ dev（游戏侧 ${gameFiles.length} 文件不 import dev 工具）` +
     `；nitrogen 债务写口收窄（engine 内仅 nitrogen/ascent/events/state 写）` +
     `；profile.trust 触碰面收口（engine 内仅 trust/state）` +
-    `；敌人 JSON 无 evasion/hitBonus 惰性键` +
+    `；敌人 JSON 无已删机制的死键（evasion/hitBonus/attackInOrder/headEnrage/shieldedBy/maternalBehavior）` +
     `；敌人 JSON 词条字段合法且不重复（affixes/randomAffixes/affixesOverride·登记 id ${VALID_AFFIX_IDS.size} 个）` +
-    `；engine 的 *MoveBlockReason 全部接进 NodeSelectView` +
+    `；engine 的 *MoveBlockReason 全部接进 NodeSelectView·*TargetBlockReason 全部接进 CombatView` +
     `；缺氧致死无内联（唯一判点 death.ts::anoxiaDeath）`,
 );
 process.exit(0);

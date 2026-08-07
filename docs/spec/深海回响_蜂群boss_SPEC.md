@@ -26,10 +26,11 @@
 - **与古文明蜂群派：只走情绪伏笔、无生物血缘**：古文明 SPEC 把「蜂群派」定为「表＝社会性顶点、里＝工蜂被夺自由意志、整巢服务单一中心」。本 boss **只提前替玩家的直觉装上「里子」那一半（残酷）**，让他们日后在废墟/Voss 笔记里读到「社会性顶点」时本能后退。
 - **图鉴/lore 不写任何古文明关联**（守揭示锁三章·古文明碎片走壁画/录音/Voss 深条目那套）：这只鱼群就是一只鱼群，血缘、来历都不点古文明。伏笔纯情绪，不是可考的世界观线索。
 - **命名（作者 2026-07-06 定）**：物种/巢/遭遇＝**The Warren**（学名 *Regina cavernarum*·洞穴女王）；女王＝**the Gravid Queen**（gravid＝满腹待产·你在最深处杀死的那只·杀她＝取胜）；工蜂＝**Spawn**（卵孵的可弃炮灰/口粮）；亲卫兵种姓＝**Wardens**（warren↔warden 同根·守巢的精英）；卵团＝**the Clutch**；最深的育体巢室/终局死角＝**the Hatchery**（女王的核心与卵仓·她退无可退的末路之地·**是个地方、不是可摧毁目标**）。管线：the Clutch（卵）在 the Hatchery 孵成 Spawn。图鉴（Voss 笔记）可把 Spawn/Wardens 记作 *minor/major* 工兵（真社会性昆虫术语·加科学味）。中文绰号可并存（穴群/巢母/孵仔/巢卫/卵床）。**本 SPEC 正文继续用中文设计简称（蜂群/女王/工蜂/亲卫/产卵巢）图省事，对应上表。**
-- **俗名（玩家可见）＝「玄青深宫」**（作者 2026-07-25 定·Ch1 四 boss 统一走「一色 + 一种权力形态」家族·**单一真相在 `深海回响_Ch1四boss名册.md`**，名字有疑问先读那档）。它接的是 §16.2 那条口径——**The Warren ＝整窝的名、不是个体的名**（个体＝恐鱼），所以俗名也落在「整窝」这一层；玄＝冕服正色（玄衣纁裳）兼「幽深」。**`warren` 命名空间、`蜂群` 设计简称、全部单位名（巢母/巢役/巢卫/巢囊/巢卵）一处不改。**
-  **英文俗名＝ the Sable Court**（同批拍·`The Warren` 保留、降为英文设计简称层）。
-  ⚠ **地名与 boss 俗名已分家**（2026-07-26 作者整批重取·[名册 §1.1](深海回响_Ch1四boss名册.md) 是单一真相）：`zone.warren` ＝「**磨光隧群**」（结构层·不带色）、`poi.anchor.warren` ＝「**巢窟**」（海图层朴素地貌·**作者已拍不动**）。**「玄青深宫」现在只是 boss 俗名**——2026-07-25 那手「让它同时当 zone 名」已被覆盖（一个词干两份活的重名到此解除）。
-  ⚠ **旧立论「『深宫』是潜进去才成立的名字＝守揭示锁」2026-07-26 实测证伪、已删**：`SeaChartView` 把 POI 名（大标题）和 zone 名（副标题）画在同一张卡片上、同时可见，那道锁从来不成立（名册 §4.3）。两层名字保留是因为**一层一个职责**，不是因为有揭示先后。内部那间 the Hatchery / 产卵巢原名不动。
+- **俗名（玩家可见）＝「玄青巢冢」**（**2026-08-07 换轴**·Ch1 四 boss 统一走「**一色 + 一件看得见的东西**」的博物学绰号家族·**单一真相在 `深海回响_Ch1四boss名册.md`**，名字有疑问先读那档）。它接的是 §16.2 那条口径——**The Warren ＝整窝的名、不是个体的名**（个体＝恐鱼），所以俗名也落在「整窝」这一层；**`冢` 说的是 §1 那件事**（整窝为巢母自我消耗、把自己吃到只剩一具肉囊）——**既是窝又是坟，不是比喻**；`玄青` 只是幽深的青黑，**不再带「冕服正色」那层典故**。**`warren` 命名空间、`蜂群` 设计简称、全部单位名（巢母/巢役/巢卫/巢囊/巢卵）一处不改。**
+  **英文俗名＝ the Sable Barrow**（`barrow` ＝兽穴 × 坟丘·正对中文两义·`The Warren` 保留、降为英文设计简称层）。
+  ⚠ **旧俗名「玄青深宫 / the Sable Court」已退役并进 `check-terminology` 禁词**（作者 2026-08-07 否掉宫廷出处）——别写回任何 `src/` `scripts/` `scenarios/` 文件。⚠ **`poi.anchor.warren`「巢窟」与俗名「玄青巢冢」只差一个字**（窟 / 冢）：**不是错别字**，两层各司其职（海图上的洞口 vs 图鉴里那只整窝的东西·名册 §1.1），写文案时别互串。
+  ⚠ **地名与 boss 俗名已分家**（2026-07-26 作者整批重取·[名册 §1.1](深海回响_Ch1四boss名册.md) 是单一真相）：`zone.warren` ＝「**磨光隧群**」（结构层·不带色）、`poi.anchor.warren` ＝「**巢窟**」（海图层朴素地貌·**作者已拍不动**）。**boss 俗名只活在 boss 那一层**——2026-07-25 那手「让旧俗名同时当 zone 名」已被覆盖（一个词干两份活的重名到此解除），2026-08-07 换轴同样只动 boss 俗名、地名两层一格未动。
+  ⚠ **旧立论「boss 俗名是潜进去才成立的名字＝守揭示锁」2026-07-26 实测证伪、已删**：`SeaChartView` 把 POI 名（大标题）和 zone 名（副标题）画在同一张卡片上、同时可见，那道锁从来不成立（名册 §4.3）。两层名字保留是因为**一层一个职责**，不是因为有揭示先后。内部那间 the Hatchery / 产卵巢原名不动。
 
 ---
 
@@ -176,7 +177,7 @@
 - `EnemyRole` 已含 `'swarm' | 'boss' | 'miniboss'`（enemies.ts）。女王＝`boss`（带 `phases`·做 evacuation 相位载体），Spawn＝`swarm`，Wardens＝`swarm`/`miniboss`。
 - `BossPhase`（`hpThreshold`/`transitionText`/`attacksOverride`/`aiPatternOverride`/`stanceForce`）+ `EnemyDef.phases?` + `EnemyInstance.phaseAttacksOverride/…` 全在。
 - `maybeBossPhaseShift`（HP 变化后查阶段）+ `applyEnvironmentalPressure`（每回合累计 boss 战场压力扣资源）全在。
-- **链鳗那套 party-state 触发的行为替换**（`maybeChainEelEnrage`／「护巢仔全灭后狂暴」·复用 `phaseAttacksOverride` 写法）——**崩解结局**可直接套（反过来用：女王死 → 残余 Spawn 切「无首失序/自相残杀」AI）。
+- **链鳗那套 party-state 触发的行为替换**（`maybeChainEelEnrage`／「护巢仔全灭后狂暴」·复用 `phaseAttacksOverride` 写法·⚠ **两者的代码都已随各自敌人整族删除**·2026-08-07·quirk #294 ⇒ 下面这条只是**历史先例**、grep 不到实现，`maybeSwarmCollapse` 是自洽实现不依赖它们）——**崩解结局**可直接套（反过来用：女王死 → 残余 Spawn 切「无首失序/自相残杀」AI）。
 
 **新增（全部加法·不撕已测机制）：**
 1. **女王「被撤」（evacuation·前 2 间）**：暴露窗内 `hpThreshold`/window 命中 → 触发 `maybeSwarmQueenRelocate`（把女王移到下一间巢室 + 吞 Spawn 回满血 + 巢回补）。**女王自身无移动/攻击 AI**——移动是被 Wardens/Spawn 拖动的表现层。**第三间（the Hatchery）禁用 evacuation**——这正是「只有死角杀得掉她」的机制落点（§4）。
@@ -336,7 +337,7 @@
 
 **① 单动作 dispatcher（§15.3 落地）**：`combat-warren.ts::maybeWarrenQueenAct`（**新文件**——§15 一整族从 `combat-mechanics.ts` 外移·守 check-file-budget 900 默认·参照 combat-mechanics/mapgen-* 拆法）每女王敌方回合**择一**执行：先 `warrenRecoverReserve`，再 `[warrenTryFeed, warrenTryScreen, warrenTryLayOrHatch, warrenTryFiller]` 取第一个非 null 的。退役独立 `maybeWarrenReinforce`（并入 lay 分支）+ `maybeReplenishDrones`（退役 droneReplenish）。runEnemyTurn 三调用 → 一调用。「一回合一动作」天然保「凿破卵窗」（lay/force-hatch 互斥不同回合）。
 
-**② 六动作映射**：feed＝`warrenFeed`（替 `corpseEating` 被动回血·主动献祭·被吞进 `fledInstanceIds` 不掉料·#244）；screen＝`warrenScreen`（替静态 `shieldedBy`·`EnemyInstance.screeningFor` 动态盾·`checkActionAvailability::queenScreened` 门·开战 `warrenInitScreen` 起初始盾）；lay＝`warrenReinforce`+繁殖储备节流；detonate/hatch/cocoon-boost＝`warrenPheromones` filler（`roarChance` **退役**·按需触发非每回合掷骰）。
+**② 六动作映射**：feed＝`warrenFeed`（替 `corpseEating` 被动回血·主动献祭·被吞进 `fledInstanceIds` 不掉料·#244）；screen＝`warrenScreen`（`EnemyInstance.screeningFor` 动态盾·`checkActionAvailability::queenScreened` 门·开战 `warrenInitScreen` 起初始盾。⚠ 它取代的那个静态 `shieldedBy` 字段**已随口孵深鱼整族删除**·2026-08-07·quirk #294 ⇒ 现在「目标被挡」只剩这一条。**UI 侧 2026-08-07 才接上**：卡片置灰 + 那句理由走 `combat.ts::targetBlockReason` 单一真相，`check-boundaries` 规则十后半条守住不再漏接——此前从落地起玩家点得下去、点了没反应）；lay＝`warrenReinforce`+繁殖储备节流；detonate/hatch/cocoon-boost＝`warrenPheromones` filler（`roarChance` **退役**·按需触发非每回合掷骰）。
 
 **③ droneReplenish 退役 → 繁殖储备（作者 2026-07-07 拍·§15.1 跑步机护栏机制化）**：`warrenReinforce.{reserveMax,reserveCostPerLay,reserveRecoveryPerTurn,minLayInterval,lowReserveIntervalBonus}` + `EnemyInstance.{layReserve,lastLayTurn}`（不入档）。每产卵扣 `reserveCostPerLay`、每女王回合缓慢恢复 `reserveRecoveryPerTurn`；低储备 → 产卵间隔拉长（`minLayInterval + (1−储备比)×lowReserveIntervalBonus`）+ 每次产卵量按储备比缩减（`ceil(基础量×储备比)`·见底＝0＝产不出→落 filler）。**⚠ 死角护栏＝硬止恢复·非仅节流**（impl review catch）：节流会**自纠到非零平衡**（低储备拉长间隔→间隔里多攒恢复）→单靠数值**不保证净耗尽**；故 `warrenRecoverReserve` 在背水一战（**当前条件＝`CombatState.warrenLastStand`·原始实装时条件字段名 `warrenRoom.isHatchery` 已随 #275/#276 重设计替换**）**直接 no-op**（死角不恢复→储备只降不升→有限窝耗尽→补池熄火→池子只出不进＝§15.1 **结构保证**·女王吃光己卵后可杀·长局 evade 实测死角产卵封顶 2 次即停）。**非死角**照常恢复＝「前两间净不减」。**方向占位＝低储备更慢更少（treadmill-safe）·作者若要「攒够爆发式大产」翻公式即可**。
 

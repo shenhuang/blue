@@ -30,7 +30,7 @@
 //                       **stamina** delta——战斗改版（#290·HP/体力拆开）之前"hp 即体力"的旧命名残留、
 //                       语义没跟着改名。别用它写新断言；要断言生命写 hpLossAtLeast）
 //   - logIncludes       string[]（每个子串须出现在战斗全程 log 里·脚本化叙事节拍断言：
-//                       boss 阶段过渡 / 链鳗头节 enrage 等。注意：断言的子串=当前文案·改文案需同步更新 baseline）
+//                       boss 阶段过渡 / 女王被撤走 等。注意：断言的子串=当前文案·改文案需同步更新 baseline）
 //   - notes             string（人写说明·不参与断言）
 //
 // **未知键门（机制·CLAUDE.md 元准则）**：baseline JSON 里出现任何不在上表 / CombatScenarioInput 里的键

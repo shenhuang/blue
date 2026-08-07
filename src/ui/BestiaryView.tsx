@@ -8,7 +8,7 @@
 //
 // **两级结构（作者 2026-07-26 拍·CHANGELOG #340）**：四只 boss 的俗名是「整只东西」的名
 // （整窝 / 那一只 / 整群 / 整只动物·名册 §2），是单位之上的一层 ⇒ 加「整体条目」层。
-//   - 解锁＝ `hasDefeatedBoss`（**不是** enemy_slain：明黄胥吏没有可杀的东西·见 engine/bossDefeat.ts）。
+//   - 解锁＝ `hasDefeatedBoss`（**不是** enemy_slain：蜡黄蔓生没有可杀的东西·见 engine/bossDefeat.ts）。
 //   - **解锁后成员卡片收进整体条目底下**；未解锁则整体条目**连存在都不提示**、成员照常各自平铺
 //     （玩家早就见过巢役了，不该因为没打赢就消失）——两级揭示口径同 codex.slainNote。
 //

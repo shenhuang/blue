@@ -4,7 +4,7 @@
 //   ② serializer round-trip：bonuses / wornSkin / injuries 表单↔input 双向不丢；装备 override 由
 //      EQUIPMENT_SLOTS 派生（防回到 5 槽子集·sonar/ranged/charm2/charm3 勾了也生效）。
 //      （注：面板改造后不再挂 CombatScenarioSerializer 表单 UI·但序列化库本体仍供 CLI/baseline 复用·此处直测库层。）
-//   ③ engine parity：EnemySnapshot 新增 phaseCount/phaseIndex/reachable 正确（boss 阶段 / 链鳗按序门），
+//   ③ engine parity：EnemySnapshot 的 phaseCount/phaseIndex/reachable 正确（boss 阶段·⚠ 链鳗按序门那半随该族删除·2026-08-07），
 //      bonuses.staminaMaxBonus 抬高 staminaMax（boss 体力解卡·#164），wornSkin 透传到 EnemyInstance（#162），
 //      buildCombatEntryState 造出 combat 相位 state（实战预览入口·不跑回合）。
 //
@@ -103,17 +103,9 @@ assert(
   'cave_grouper boss snapshot.phaseCount===1（EnemySnapshot 扩展·boss 阶段可视）',
 );
 
-// (c) 链鳗按序门：打非最前节（head·idx 3）→ actionUnavailable；snapshot.reachable 只标最前存活节
-const eelBlocked = runCombatScenario({
-  combatId: 'combat.chain_eel',
-  seed: 1,
-  actions: [{ actionId: 'action.knife_slash', targetIndex: 3 }],
-});
-assert(eelBlocked.summary.outcome === 'actionUnavailable', '链鳗打头节（idx3·被前节挡）→ actionUnavailable');
-const eelStart = eelBlocked.turns[0].enemiesAfter;
-assert(eelStart.length === 4, '链鳗 4 节');
-assert(eelStart[0].reachable === true, '链鳗最前节 reachable=true');
-assert(eelStart[3].reachable === false, '链鳗头节 reachable=false（被前节挡·EnemySnapshot.reachable）');
+// ⚠ 原 (c)「链鳗按序门」整段已删（2026-08-07 链鳗整族删除·`combat.chain_eel` 已不存在）。
+//    `EnemySnapshot.reachable` 字段仍在、现恒等于「存活」——真值由 combatScenario.ts 那一处派生，
+//    将来若给某道目标门（如 Warren 的 queenScreened）接上可视化，断言补在这里。
 
 // (d) wornSkin 透传到 EnemyInstance（#162）+ buildCombatEntryState 造出 combat 相位（实战预览入口）
 const octoEntry = buildCombatEntryState({ combatId: 'combat.horror_sapien_solo', wornSkin: 'enemy.cave_octopus' });
@@ -169,15 +161,55 @@ assert(
   'cave_grouper 途中应进入 boss 阶段（snapshot.phaseIndex>=0·阶段转换·验收 #1）',
 );
 
-// (g) CombatView 实战渲染链鳗按序门（验收 #2「非最前节被挡有提示」）：
-//     起手 4 节·最前节(idx0)可打·后 3 节被挡 → 渲染「被前节挡住」提示（CombatView attackInOrder 分支）。
-const eelEntry = buildCombatEntryState({ combatId: 'combat.chain_eel' });
-assert(eelEntry.state?.phase.kind === 'combat', '链鳗 buildCombatEntryState 造出 combat 相位');
-const eelHtml = renderToStaticMarkup(<CombatView state={eelEntry.state} onStateChange={() => {}} />);
-assert(eelHtml.includes('被前节挡住'), 'CombatView 链鳗后节渲染「被前节挡住」提示（实战按序门·验收 #2）');
+// (g) CombatView 实战 SSR 不抛错 + 敌人卡片渲染得出来。
+// ⚠ 本段原来测的是「链鳗后节渲染『被前节挡住』提示」：链鳗整族已删（2026-08-07），但**卡片的 blocked 态
+//    没有跟着丢**——同日改接到 Warren 女王那道动态肉盾门上（引擎单一真相 `combat.ts::targetBlockReason`·
+//    check-boundaries 规则十后半条守「*TargetBlockReason 必须被 CombatView 消费」）。见下方 (h)。
+const viewEntry = buildCombatEntryState({ combatId: 'combat.horror_sapien_solo' });
+assert(viewEntry.state?.phase.kind === 'combat', 'buildCombatEntryState 造出 combat 相位（CombatView SSR 用）');
+const viewHtml = renderToStaticMarkup(<CombatView state={viewEntry.state} onStateChange={() => {}} />);
+assert(viewHtml.includes('enemy-card'), 'CombatView 实战 SSR 渲染出敌人卡片（enemy-card）');
+assert(
+  !viewHtml.includes('enemy-blocked-hint'),
+  '普通遭遇（无目标门）不该出现任何「被挡」提示——blocked 态只由 targetBlockReason 驱动',
+);
+
+// (h) 目标门接进 UI（2026-08-07·接 quirk #294(e) 的缺口·三处同源）：
+//     Warren 女王开战即被起手肉盾护住（warrenInitScreen 在 startCombat 末调一次）⇒
+//     ① 引擎：`checkActionAvailability` 拒打女王 → runCombatScenario 停在 actionUnavailable；
+//     ② baseline / dev：`EnemySnapshot.reachable` 女王 false、盾 true；
+//     ③ 玩家界面：卡片渲染出 blocked class + 引擎那句理由（**判据与文案都不许 UI 侧另写**）。
+const queenIdx = 4; // combat.warren_room1 的 party 末位＝女王（前四为 warden×2 + spawn×2）
+const queenBlocked = runCombatScenario({
+  combatId: 'combat.warren_room1',
+  seed: 1,
+  actions: [{ actionId: 'action.knife_slash', targetIndex: queenIdx }],
+});
+assert(
+  queenBlocked.summary.outcome === 'actionUnavailable',
+  'Warren 女王被肉盾护住时打她 → actionUnavailable（引擎侧目标门）',
+);
+const roomStart = queenBlocked.turns[0].enemiesAfter;
+assert(roomStart[queenIdx].defId === 'enemy.warren_queen', '(h) 前置：party 末位是女王');
+assert(roomStart[queenIdx].reachable === false, '女王 reachable=false（EnemySnapshot 与玩家看到的同源）');
+assert(
+  roomStart.some((e) => e.defId !== 'enemy.warren_queen' && e.reachable === true),
+  '挡在前面的盾自身 reachable=true（先杀穿它们）',
+);
+const warrenEntry = buildCombatEntryState({ combatId: 'combat.warren_room1' });
+assert(warrenEntry.state?.phase.kind === 'combat', '(h) buildCombatEntryState 造出 Warren 战斗');
+const warrenHtml = renderToStaticMarkup(<CombatView state={warrenEntry.state} onStateChange={() => {}} />);
+assert(
+  warrenHtml.includes('enemy-card blocked') || warrenHtml.includes('blocked"'),
+  'CombatView 给被挡的女王卡片加 blocked 态（置灰 + 禁用）',
+);
+assert(
+  warrenHtml.includes('肉盾还挡在她前面'),
+  'CombatView 显示的就是引擎 targetBlockReason 返回的那句（文案单一真相）',
+);
 
 console.log(
   `✓ smoke-combat-panel: SSR 渲染 + serializer round-trip + engine parity 通过` +
-    `（bonuses/#164 · wornSkin/#162 · 链鳗按序/#165 · EnemySnapshot 扩展 · buildCombatEntryState 实战入口` +
-    ` · cave_grouper 阶段转换 · CombatView 按序提示）`,
+    `（bonuses/#164 · wornSkin/#162 · EnemySnapshot 扩展 · buildCombatEntryState 实战入口` +
+    ` · cave_grouper 阶段转换 · CombatView 实战 SSR · 目标门三处同源〔引擎拒绝 / reachable / 卡片 blocked+文案〕）`,
 );

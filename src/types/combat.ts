@@ -182,13 +182,6 @@ export interface CombatState {
   bossPhaseIndices?: Record<string, number>;
 
   /**
-   * 链鳗（分节实体）：本场是否「按序攻击」分节链（startCombat 从 enc.attackInOrder 写入）。
-   * true ⇒ target 解析锁定最前存活节 + checkActionAvailability 拒打后节 + enemyAttackPlayer 按存活节数派生威胁。
-   * 缺省/false ⇒ 无序多成员 party 逐字节不变。CombatState 不入存档（战斗态不序列化）⇒ 零存档影响。
-   */
-  attackInOrder?: boolean;
-
-  /**
    * The Warren 背水一战标记（蜂群 boss SPEC §4·作者 2026-07-08 三卵室重设计）。
    * **死角是状态、不是地点**：三间卵室都是 hatchery，女王随机起于其一、被打退随机换一间，撤进第三间
    * ＝无处可退。故本标记由 startCombat 从**追猎进度**派生（`warrenHunt.roomsCleared >= WARREN_LAST_STAND_ROOMS`），
@@ -272,14 +265,6 @@ export interface CombatEncounterDef {
    * 仅 EventView 触发的 combat 走这条；猎手伏击走 startCombat 直接路径（不停顿）。
    */
   showIntro?: boolean;
-  /**
-   * 链鳗（分节实体·boss 设计蓝图 2026-06-21）：标记本遭遇为「按序攻击」分节链——
-   * party.members 即节序（**头在末端**·index 0 = 最前节·须先死），玩家每次只能命中**最前存活节**，
-   * 前节死后才解锁下一节（combat.ts target 解析 + checkActionAvailability 双层门）。
-   * 缺省/false ⇒ 普通无序多成员 party（slope_patrol / spider_crabs_pair）逐字节不变——
-   * 新约束**仅**对显式标 true 的遭遇生效。check-enemy-refs (c4) 验证标了的遭遇节序合法（≥2 节 + 末节带 headEnrage）。
-   */
-  attackInOrder?: boolean;
   /**
    * 猎手档案（猎手 SPEC §2.2 per-encounter「给现有敌打标签、不是加敌」）：该遭遇被选为猎手
    * （zone ambushEncounters → maybeSpawnStalker）时的个体差异。缺省/缺字段 → 沿用深度派生默认（逐字节不变）。

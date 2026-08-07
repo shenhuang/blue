@@ -39,6 +39,16 @@ const BANNED = [
   { bad: '尸衣者', good: '水鬼（默认显示名·code id: horror_sapien）', roots: ['src', 'scenarios', 'scripts'], note: '#271 尸衣者→水鬼 rename·稳定 code id horror_sapien' },
   { bad: 'silas', good: 'Sela（id: sela）', roots: ['src', 'scripts'], ci: true, note: '#246 改名连 id 全改·藏宝贸易 SPEC §12.8 验收门「无残留 silas」' },
   { bad: '抑菌桩', good: '抑菌装置（量词「台」不是「根」）', roots: ['src', 'scripts', 'scenarios'], note: '2026-07-25 菌势改设计 A/B 改名：洞口那台科技派留下的同类物件是叙事支点，玩家手里那件必须是同一个东西的可搬运版 ⇒ 全库统一「抑菌装置」。id 不改（item.acephalum_inhibitor）' },
+  // ↓ 2026-08-07 Ch1 四 boss 俗名换轴（名册 §1/§6 批次四）：作者否掉「一色 + 一种权力形态」那套的**中国宫廷出处**
+  //   （「名字和当前风格不太搭配……不需要中国宫廷风格的，那太奇怪了」），三只重取成博物学绰号。
+  //   **这五条与设计简称是两回事**：`菌势 / 蜂群 / 垂帘` 仍是合法用词（设计简称层活着·名册 §3 第 3 条）⇒ **别把它们加进来**；
+  //   下面这五个是**退役俗名**，换轴后在任何一层都不再合法 ⇒ 零误报，正好满足元准则「能变成会在 regress 里失败的检查就那样做」。
+  //   复发路径是真的：旧名活在 CHANGELOG 与 git 历史里，下个 session 一抄就回来了（名册 §3 第 4 条推翻了 2026-07-26 那句「不加禁词」）。
+  { bad: '玄青深宫', good: '玄青巢冢（the Sable Barrow）', roots: ['src', 'scripts', 'scenarios'], note: '2026-08-07 俗名换轴·退役（名册 §6 批次四）' },
+  { bad: '明黄胥吏', good: '蜡黄蔓生（the Sallow Creep）', roots: ['src', 'scripts', 'scenarios'], note: '2026-08-07 俗名换轴·退役（名册 §6 批次四）' },
+  { bad: '苍白垂帘', good: '苍白垂幕（the Pallid Veil·英文不变·中文只换一个字摘掉「垂帘听政」）', roots: ['src', 'scripts', 'scenarios'], note: '2026-08-07 俗名换轴·退役。⚠ 设计简称「垂帘」单独出现是合法的（zone/SPEC/注释都在用），本条只禁四字全称' },
+  { bad: 'Sable Court', good: 'the Sable Barrow', roots: ['src', 'scripts', 'scenarios'], ci: true, note: '2026-08-07 俗名换轴·退役（barrow ＝兽穴 × 坟丘·正对中文「巢冢」两义）' },
+  { bad: 'Saffron Clerk', good: 'the Sallow Creep', roots: ['src', 'scripts', 'scenarios'], ci: true, note: '2026-08-07 俗名换轴·退役（子串·一并罩住 Clerks）' },
 ];
 
 // 例外放行（破例逐条登记·别动 BANNED）。
@@ -97,5 +107,8 @@ if (violations.length) {
   process.exit(1);
 }
 
-console.log(`✓ 术语单一来源：扫 ${scanned} 个 src/scenarios/scripts 文件·零禁词（穿尸→水鬼 #224·尸衣者→水鬼 #271·silas→Sela #246）`);
+console.log(
+  `✓ 术语单一来源：扫 ${scanned} 个 src/scenarios/scripts 文件·${BANNED.length} 条禁词零命中` +
+    `（穿尸→水鬼 #224·尸衣者→水鬼 #271·silas→Sela #246·抑菌桩→抑菌装置·Ch1 四 boss 退役俗名 ×5 2026-08-07）`,
+);
 process.exit(0);
