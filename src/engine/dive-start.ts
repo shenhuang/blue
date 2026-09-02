@@ -18,8 +18,8 @@ import { generateDiveMap, generatePersistentCaveMap, applyCaveOverlays, cavePort
 import { ensureQueenPlaced } from './warren-hunt';
 import { acephalumArrivalEncounter, applyAcephalumBetweenDives } from './acephalum-run';
 import { acephalumClearedFlag } from './acephalum';
-import { veilArrivalCombat } from './veil-run'; // 垂帘起手落点开战（SPEC §4.2·非垂帘 run 恒 null）
-import { startCombat } from './combat'; // 菌势起手遭遇（顶层互不调用 ⇒ 不入环·同 dive-move 的用法）
+import { veilArrivalCombat } from './veil-arrival'; // 垂帘起手落点开战（SPEC §4.2·非垂帘 run 恒 null·2026-09-02 从 veil-run 抬出·见该文件档头）
+import { startCombat } from './combat'; // 菌势起手遭遇（dive-* 在 combat 编排层之上·combat 不回引 dive-*·check-boundaries 规则十二守 engine 无环）
 import { getZone, getEventById } from './zones';
 import { getCave } from './caves';
 import {

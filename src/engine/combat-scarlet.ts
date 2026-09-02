@@ -3,10 +3,9 @@
 // 破场瞬吃三只、把词条集于一身。自包含钩子，全部由 EnemyDef.scarletFeed 数据字段驱动：不带该字段的
 // 普通敌人在每个钩子里都是 no-op（守蜂群 SPEC §9「非对应 def 零成本」约定）⇒ 普通战斗逐字节不变。
 //
-// 依赖：combat.ts 的共享工具（getEnemyDef/setCombat/pushCombatLog）+ affixes.ts 的词条基元
-// （AFFIX_IDS/rollAffixes）。combat.ts ↔ combat-scarlet.ts 互为静态 import，但两边模块顶层互不调用
-// （只在运行时进函数体）——ESM 循环加载安全（同 combat-warren.ts / combat-affixes.ts 的约定）。
-// affixes.ts 是叶子模块（不反向 import combat*），故从它取 AFFIX_IDS/rollAffixes 不入环。
+// 依赖：combat-core.ts 的原语（getEnemyDef/setCombat/pushCombatLog）+ affixes.ts 的词条基元
+// （AFFIX_IDS/rollAffixes）。本文件是钩子层：只依赖 core 与叶子模块、**不回引 combat.ts**（2026-09-02 拆环·
+// check-boundaries 规则十二·同 combat-warren.ts / combat-affixes.ts）。affixes.ts 是叶子模块（不 import combat*）。
 //
 // 范式来源（已核对代码）：
 //   - warrenFeed / warrenTryFeed（combat-warren.ts）＝「主动献祭一只活单位回血 + 被吞进 fledInstanceIds 不掉料」形状
@@ -17,7 +16,7 @@
 
 import type { GameState, EnemyInstance } from '@/types';
 import { AFFIX_IDS, rollAffixes } from './affixes';
-import { getEnemyDef, setCombat, pushCombatLog } from './combat';
+import { getEnemyDef, setCombat, pushCombatLog } from './combat-core';
 
 // ——— 命名契约常量（跨 agent 钉死·SPEC §1.1/§4/§5·落点车道 anchor 词根 scarlet_tyrant） ———
 

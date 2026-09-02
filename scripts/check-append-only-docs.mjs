@@ -23,7 +23,8 @@
 
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { ROOT } from './lib/repo.mjs';
 
 const TRUNK = 'main';
 const GUARDED = ['docs/archive/CHANGELOG.md', 'docs/QUIRKS.md'];
@@ -83,7 +84,6 @@ function changedGuardedDocs(root) {
 // ── CLI ──（被 import 时不执行）
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const branch = currentBranch(ROOT);
   if (branch === null) {
     console.log('✓ 非 git 仓库或读不到分支·跳过 append-only 文档门');

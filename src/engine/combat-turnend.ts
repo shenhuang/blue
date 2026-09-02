@@ -11,9 +11,10 @@
 // 垂帘那一件在 `combat.veil == null` 时恒返回入参 ⇒ 既有 53 条 `scenarios/combat/*.json` baseline
 // 逐字节不变（SPEC §13.2 红线）。
 //
-// ⚠ 循环 import 的房规：本文件 → `combat-veil.ts` → `combat.ts` → 本文件成环，与
-// `combat-flee.ts` / `combat-warren.ts` / `combat-mechanics.ts` 同款——成立条件是**模块顶层互不调用**
-// （只在运行时进函数体）⇒ ESM 循环加载安全。别在本文件顶层执行任何来自 combat.ts 的东西。
+// 分层（2026-09-02 拆环·check-boundaries 规则十二）：本文件是钩子层，只 import 同层的
+// `combat-mechanics.ts` / `combat-veil.ts`（它们只依赖 `combat-core.ts` 原语）；`combat.ts` 编排层 import 本文件，
+// 本文件**不回引** combat.ts。旧档头写的「本文件 → combat-veil → combat → 本文件成环·顶层互不调用 ⇒ 循环加载安全」
+// 已不成立——那条环连同其余 11 处回边一起拆掉了。
 //
 // 注：旧「回合末」全局 DoT tick + 状态衰减两块**不在这里**——它们已随战斗状态系统 SPEC §2.3 改到
 // 每个敌人**自己回合开头**结算（`settleStatusesAtTurnStart`·见 `combat.ts::runEnemyTurn` 循环内）。

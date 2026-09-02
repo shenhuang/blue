@@ -12,12 +12,10 @@
 //   node scripts/gen-enemy-registry.mjs           写入/更新生成文件
 //   node scripts/gen-enemy-registry.mjs --check    只校验是否最新（不写盘；过期 exit 1·喂 regress）
 
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ENEMIES_DIR, listJsonNames } from './lib/repo.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ENEMIES_DIR = join(HERE, '..', 'src', 'data', 'enemies');
 const OUT_BASENAME = 'registry.generated.ts';
 const OUT_FILE = join(ENEMIES_DIR, OUT_BASENAME);
 
@@ -29,9 +27,7 @@ function toIdent(filename) {
 }
 
 function build() {
-  const files = readdirSync(ENEMIES_DIR)
-    .filter((f) => f.endsWith('.json'))
-    .sort(); // 确定性：按文件名排序（lookup 按 id·与顺序无关；list 输出下游再按 id 排序）
+  const files = listJsonNames(ENEMIES_DIR); // 确定性：按文件名排序（lookup 按 id·与顺序无关；list 输出下游再按 id 排序）
 
   const seen = new Set();
   const imports = [];

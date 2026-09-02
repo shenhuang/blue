@@ -17,6 +17,7 @@ import {
   devUpgradeEquipment,
   devCraftEquipment,
   devInstallMod,
+  equipmentDisplayStats,
   type WeightTier,
 } from '@/engine/equipment';
 import { assembleItem, listAssemblableItems } from '@/engine/port';
@@ -222,23 +223,8 @@ export function EquipmentDoll({
   );
 }
 
-// 某件在某等级的有效数值（base effects ＋ 已应用升级增量·合并同 kind·非数值 unlocks 跳过）。
-// display 用（含氧 base 60·这与 getEquipmentStats 跳过氧 base〔防地板双计〕无关——那是 run-max 计算·这里是给玩家看的件数值）。
-function itemDisplayStats(itemId: string, level: number): Map<EquipmentEffect['kind'], number> {
-  const acc = new Map<EquipmentEffect['kind'], number>();
-  const eq = getItemDef(itemId)?.equipment;
-  if (!eq) return acc;
-  const add = (effects: EquipmentEffect[]) => {
-    for (const e of effects) {
-      if (e.kind === 'unlocksAction' || e.kind === 'unlockSonar') continue;
-      acc.set(e.kind, (acc.get(e.kind) ?? 0) + e.value);
-    }
-  };
-  add(eq.effects);
-  const applied = Math.max(0, Math.min(level - eq.baseLevel, eq.upgradeSteps?.length ?? 0));
-  for (let i = 0; i < applied; i++) add(eq.upgradeSteps![i].statDeltas);
-  return acc;
-}
+// 某件在某等级的陈列数值＝engine/equipment.ts::equipmentDisplayStats（2026-09-02 从本文件搬去引擎·与 getEquipmentStats
+// 并排放·「含氧 base 60 vs run-max 跳过氧 base」那条有意差异的说明随它一起搬了）。本文件只渲染、不再自算件数值。
 
 function describeStat(kind: EquipmentEffect['kind'], value: number): string {
   return describeEffect({ kind, value } as EquipmentEffect);
@@ -246,7 +232,7 @@ function describeStat(kind: EquipmentEffect['kind'], value: number): string {
 
 // 某件在某等级的数值 → EffectSet（喂统一 UpgradeEffectDelta·作者 2026-06-20·#5）。装备无解锁项·unlocks 空。
 function equipEffectSet(itemId: string, level: number): EffectSet {
-  const stats = [...itemDisplayStats(itemId, level).entries()].map(([kind, value]) => ({
+  const stats = [...equipmentDisplayStats(itemId, level).entries()].map(([kind, value]) => ({
     label: kind as string,
     value,
     render: (v: number) => describeStat(kind, v),
@@ -256,7 +242,7 @@ function equipEffectSet(itemId: string, level: number): EffectSet {
 
 // 单框数值列（打造预览 / 满级展示·无对比）。无数值（如声呐 Lv.1 base 只有 unlockSonar）→ 不渲染。
 function StatList({ itemId, level }: { itemId: string; level: number }) {
-  const stats = itemDisplayStats(itemId, level);
+  const stats = equipmentDisplayStats(itemId, level);
   if (stats.size === 0) return null;
   return (
     <div className="equip-stat-col solo">

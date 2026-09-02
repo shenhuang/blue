@@ -2,8 +2,9 @@
 //
 // 从 `combat.ts` 外移（菌势 boss 车道④·守 `check-file-budget`：combat.ts 顶着 ratchet 上限，
 // 而本车道要在脱离这条缝上加**落点**语义 ⇒ 与其挤，不如把这条缝整条搬出来自成一处。
-// 先例＝ `combat-warren.ts::finalizeSwarmRelocate`（#274 同款理由外移·同款 `import type { CombatTurnResult }`
-// 回指 combat.ts：两者互为静态 import、模块顶层互不调用 ⇒ ESM 循环加载安全）。
+// 先例＝ `combat-warren.ts::finalizeSwarmRelocate`（#274 同款理由外移·同款 `import type { CombatTurnResult }`——
+// 2026-09-02 起从 `combat-core.ts` 取，**不回指 combat.ts**：本文件是钩子层，编排层 import 它、它不 import 编排层
+// ·check-boundaries 规则十二守「engine 内无 import 环」，`import type` 也算边）。
 //
 // 这里住三件事，它们回答的是同一个问题的三个面：
 //   - **代价**：`fleeEngagedSurcharge`（逃离已咬住你的东西要拼体力）；
@@ -15,7 +16,7 @@
 // 见 `combat-exit-semantics`：出口是 flee（需氧≥3）/ beginAscent；封闭水域低氧无出路＝作者有意的 attrition。
 
 import type { EnemyInstance, GameState } from '@/types';
-import type { CombatTurnResult } from './combat';
+import type { CombatTurnResult } from './combat-core';
 import { appendLog } from './state';
 import { acephalumFleeBlockedReason, applyAcephalumFlee } from './acephalum-run';
 // 垂帘走同一条缝（SPEC §4.3「逃跑只能退进已清理的相邻节点」·非垂帘 run 上两者恒短路 ⇒ 逐字节不变）。

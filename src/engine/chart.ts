@@ -29,6 +29,7 @@ import {
 } from './depthTiers';
 import { poisKnownFromItems } from './items';
 import { lunarPhase, moonAge, tideLevel, lunarPhaseLabel, daysUntilAnyPhase } from './lunar';
+import { hashString } from './rng'; // FNV-1a 单一源（2026-09-02 收口·condHash 只剩拼串）
 
 /**
  * 归一化海图距离 → "distance 档"的换算系数（reach，SPEC §4/§9 tunable）。
@@ -138,15 +139,11 @@ function resolveOwnerCoords<T extends { owner?: string; mapX?: number; mapY?: nu
 /**
  * 确定性海况种子（声呐与房间 §6.5）：FNV-1a on `salt:runsCompleted`，不碰 roaming 的 LCG（互不串）。
  * 同 runsCompleted → 同海况（可回归）；跨 runsCompleted → 换一批（潮位/天气变）。
+ * 哈希本体 2026-09-02 收口到 rng.ts::hashString（与旧内联 FNV 逐字节等价）；这层 wrapper 留着是因为
+ * **拼串顺序与入参顺序相反**（`${salt}:${runsCompleted}`·入参 (runsCompleted, salt)）——三处调用点不必各自记这条。
  */
 function condHash(runsCompleted: number, salt: string): number {
-  let h = 2166136261 >>> 0;
-  const s = `${salt}:${runsCompleted}`;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
+  return hashString(`${salt}:${runsCompleted}`);
 }
 
 /**

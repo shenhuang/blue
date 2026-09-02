@@ -21,6 +21,7 @@
 
 import type { CombatEncounterDef, DiveMap, DiveNode, InfestationCell, PersistentDiveMap } from '@/types';
 import { hopField } from './graph';
+import { hashString } from './rng'; // FNV-1a 单一源（2026-09-02 收口·hash01 只剩归一化）
 
 // ============================================================
 // 类型
@@ -374,14 +375,13 @@ export function acephalumClearedFlag(diveMapId: string): string {
 // 体型组合（把「菌团数 N」摊成 s/m/l·SPEC §3/§14.2）
 // ============================================================
 
-/** FNV-1a → [0,1)。**不是 RNG**：同一个 nodeId 永远给同一个数（确定性 tiebreak·见 `compositionFor`）。 */
+/**
+ * FNV-1a → [0,1)。**不是 RNG**：同一个 nodeId 永远给同一个数（确定性 tiebreak·见 `compositionFor`）。
+ * 哈希本体 2026-09-02 收口到 rng.ts::hashString（与旧内联版逐字节等价）；**归一化留在这里**：`h / 2^32`——
+ * ⚠ 与 sonar.ts 的同名 hash01（`(h % 100000) / 100000`）归一化不同，两边各守各的，别互换（组合快照钉着）。
+ */
 function hash01(s: string): number {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h / 4294967296;
+  return hashString(s) / 4294967296;
 }
 
 /**

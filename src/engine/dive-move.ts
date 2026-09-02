@@ -34,7 +34,8 @@ import {
 // 垂帘 boss 的通行层接线（SPEC §4.2·车道④）：推进门 / 到站开战。**没有第三条**——
 // 时钟挂战斗回合而不是移动回合（与菌势镜像），所以这只 boss 一个 transit patch 都不需要。
 // 两者在非垂帘 run 上恒短路成 no-op（见 veil-run.ts 档头）⇒ 其它 zone 的移动语义逐字节不变。
-import { veilArrivalCombat, veilMoveBlockReason } from './veil-run';
+import { veilMoveBlockReason } from './veil-run';
+import { veilArrivalCombat } from './veil-arrival'; // 「开战 + 补场态」那一步（2026-09-02 从 veil-run 抬出·见该文件档头）
 
 /** 编译期穷尽性检查：将来新增 NodeKind 却忘了在 moveToNode 里处理时，这里会直接报类型错误。 */
 function assertNever(x: never): never {
@@ -161,7 +162,7 @@ export function moveToNode(state: GameState, nodeId: string): GameState {
   if (acephalumEnc) return startCombat(s, acephalumEnc);
 
   // 垂帘到站开战（SPEC §4.2「有活物则自动开战」）：**开战 + 补场态收成一步**（`CombatState.veil` 要在
-  // startCombat 造出实例之后才填得了·见 veil-run.ts::veilArrivalCombat 档头）——所以这里返回的是
+  // startCombat 造出实例之后才填得了·见 veil-arrival.ts::veilArrivalCombat 档头）——所以这里返回的是
   // 已经开好的 state 而不是一个 encounter。同样摆在猎手/伏击分发之前：帘幕里唯一的敌人就是它自己。
   const veilCombat = veilArrivalCombat(s, target);
   if (veilCombat) return veilCombat;

@@ -15,13 +15,10 @@
 // 在 scripts/regress.mjs 注册为 check-no-sanity（纯 node·与 check-terminology / check-no-sonar-deception 同类）。
 // 跑法： node scripts/check-no-sanity.mjs
 
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join, relative } from 'node:path';
+import { SRC, readText, rel, report, walk } from './lib/repo.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
-const SELF = relative(ROOT, fileURLToPath(import.meta.url));
+const SELF = rel(fileURLToPath(import.meta.url));
 
 // 被拆符号（小写·大小写不敏感匹配·单一来源）。任一在 src 出现即红。
 // 'sanity' 覆盖 sanityDamage / sanityRange / sanityHp / sanityResist / sanityTakenMult /
@@ -29,52 +26,35 @@ const SELF = relative(ROOT, fileURLToPath(import.meta.url));
 // 'hallucinat' 覆盖 hallucination / hallucinationApproaches / maybeHallucinationEncounter 等。
 const BANNED = ['sanity', 'hallucinat'];
 
-const SCAN_ROOT = resolve(ROOT, 'src');
-const EXT = /\.(ts|tsx|json|css)$/;
-const SKIP_DIR = new Set(['node_modules', 'dist', '.worktrees', '.git']);
-
-const files = [];
-function walk(dir) {
-  if (!existsSync(dir)) return;
-  for (const name of readdirSync(dir)) {
-    if (SKIP_DIR.has(name)) continue;
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) walk(full);
-    else if (EXT.test(name) && !name.endsWith('.d.ts')) files.push(full);
-  }
-}
-walk(SCAN_ROOT);
-files.sort((a, b) => a.localeCompare(b));
+// 扫描面 src/**/*.{ts,tsx,json,css}（含 css·与 check-no-sonar-deception 差一个 css）·剔 *.d.ts·跳过目录见 lib/repo SKIP_DIRS。
+const files = walk(SRC, { ext: /\.(ts|tsx|json|css)$/ });
 
 const violations = [];
 let scanned = 0;
 for (const full of files) {
-  const rel = relative(ROOT, full);
-  if (rel === SELF) continue; // 自扫豁免（本文件 BANNED 配置必然含禁词）
+  const relPath = rel(full);
+  if (relPath === SELF) continue; // 自扫豁免（本文件 BANNED 配置必然含禁词）
   scanned++;
-  const lines = readFileSync(full, 'utf-8').split('\n');
+  const lines = readText(full).split('\n');
   for (let i = 0; i < lines.length; i++) {
     const low = lines[i].toLowerCase();
     for (const bad of BANNED) {
       if (low.includes(bad)) {
         violations.push(
-          `${rel}:${i + 1}\n      含已拆理智系统符号「${bad}」（理智系统移除·「头脑不正常」改地点缝 seam 二态门·见 types/dive.ts DiveNode.seam）`,
+          `${relPath}:${i + 1}\n      含已拆理智系统符号「${bad}」（理智系统移除·「头脑不正常」改地点缝 seam 二态门·见 types/dive.ts DiveNode.seam）`,
         );
       }
     }
   }
 }
 
-if (violations.length) {
-  console.error('✘ 理智系统拆干净门：src 里出现已拆的 sanity / hallucination 符号\n');
-  for (const v of violations) console.error(`  ${v}`);
-  console.error(
-    `\n共 ${violations.length} 处。理智值 + 战斗心智攻击 + 事件理智检定 + 低理智幻觉 已整套删除` +
-      `（发疯＝地点缝 seam 二态门·无定心坠〔steady_mind〕过 seam→executeDeath）。` +
-      `\n单一来源＝scripts/check-no-sanity.mjs BANNED。docs/ 不在扫描面（spec meta 引用合法·叙事中文「理智 / 幻觉」不禁）。`,
-  );
-  process.exit(1);
-}
-
-console.log(`✓ 理智系统拆干净门：扫 ${scanned} 个 src 文件·零残留（sanity / hallucination）`);
-process.exit(0);
+report({
+  failures: violations,
+  bullet: '  ',
+  header: '✘ 理智系统拆干净门：src 里出现已拆的 sanity / hallucination 符号',
+  footer:
+    `共 ${violations.length} 处。理智值 + 战斗心智攻击 + 事件理智检定 + 低理智幻觉 已整套删除` +
+    `（发疯＝地点缝 seam 二态门·无定心坠〔steady_mind〕过 seam→executeDeath）。` +
+    `\n单一来源＝scripts/check-no-sanity.mjs BANNED。docs/ 不在扫描面（spec meta 引用合法·叙事中文「理智 / 幻觉」不禁）。`,
+  ok: `✓ 理智系统拆干净门：扫 ${scanned} 个 src 文件·零残留（sanity / hallucination）`,
+});

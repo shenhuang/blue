@@ -18,9 +18,10 @@ import {
   projectIntoWater,
   caveSdf,
   bakeCaveRGBA,
-} from '../src/ui/SonarScanPanel';
-import { WALL_LO, clampViewCenter } from '../src/engine/sonarGeometry';
-import type { MapLayout } from '../src/ui/mapLayout';
+  WALL_LO,
+  clampViewCenter,
+} from '../src/engine/sonarGeometry';
+import type { MapLayout } from '../src/engine/mapLayout';
 import { EventView } from '../src/ui/EventView';
 import { FuneralView } from '../src/ui/CorpseView';
 import { UpgradePanel } from '../src/ui/UpgradePanel';

@@ -12,6 +12,7 @@
 // 扫描态全走 run 级、不入存档语义、不 bump SAVE_VERSION（纯对象 JSON round-trip）。
 
 import type { DiveMap } from '@/types';
+import { hashString } from './rng'; // FNV-1a 单一源（2026-09-02 收口·hash01 只剩归一化）
 
 // ============================================================
 // 图算法 helper（猎手移动/扇区等共用·非扫描专属）
@@ -19,7 +20,7 @@ import type { DiveMap } from '@/types';
 
 /**
  * 无向邻接表：声呐从你这点全向扩散，故按**无向**邻居算（层状图里也照得到你来时的上游、同层旁支）。
- * 与 ui/mapLayout 的无向去重一致（同一张图的两种视角：邻接给「听到谁」、布局给「画在哪」）。
+ * 与 engine/mapLayout.ts 的无向去重一致（同一张图的两种视角：邻接给「听到谁」、布局给「画在哪」·2026-09-02 自 ui/ 迁入）。
  */
 export function buildUndirectedAdjacency(map: DiveMap): Record<string, string[]> {
   const adj: Record<string, Set<string>> = {};
@@ -40,23 +41,22 @@ export function buildUndirectedAdjacency(map: DiveMap): Record<string, string[]>
 
 // ============================================================
 // 节点「房间大小」（声呐与房间 §5「房间/隧道粗细」·猎手 SPEC §5「容得下多大」）
-// 与 ui/SonarScanPanel 有机洞穴渲染的房间半径**同一来源**（同 hash 同前缀）——
+// 与 engine/sonarGeometry.ts::roomRadius（有机洞穴渲染的房间半径·2026-09-02 自 ui/SonarScanPanel 迁入）**同一来源**（同 hash 同前缀）——
 // 玩家在声呐图上看到的房间大小就是游戏性上的「容得下多大」：最小的那挡＝窄缝，大型猎手钻不进。
 // 纯派生（按 node id 哈希）·不入存档·不改 mapgen 输出（快照零变化）。
 // ============================================================
 
-/** 确定性字符串 hash → [0,1)。**与 SonarScanPanel.hash01 逐字相同**（单一来源迁居于此·面板反向 import）。 */
+/**
+ * 确定性字符串 hash → [0,1)（单一来源迁居于此·渲染侧反向 import）。FNV-1a 本体 2026-09-02 收口到 rng.ts::hashString
+ * （旧内联版循环内多一个 `>>> 0`·不影响低 32 位·逐字节等价）；**归一化留在这里**：`(h % 100000) / 100000`——
+ * ⚠ 与 acephalum.ts 的同名 hash01（`h / 2^32`）归一化不同，两边各守各的，别互换（既有渲染/组合快照都钉着）。
+ */
 export function hash01(s: string): number {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return (h % 100000) / 100000;
+  return (hashString(s) % 100000) / 100000;
 }
 
 /**
- * 节点房间大小标度 [0,1)（0=最窄）。渲染半径＝ROOM_BASE + ROOM_VAR × 此值（SonarScanPanel.roomRadius）；
+ * 节点房间大小标度 [0,1)（0=最窄）。渲染半径＝ROOM_BASE + ROOM_VAR × 此值（sonarGeometry.ts::roomRadius）；
  * 游戏性「容得下多大」读同一标度（nodeIsNarrow）＝看图可读、不另设暗值（洞穴一致性 #100 延伸）。
  */
 export function roomScale01(nodeId: string): number {
@@ -74,7 +74,8 @@ export function nodeIsNarrow(nodeId: string): boolean {
 // ============================================================
 // 渲染用纯几何/噪声 helper（SDF 渲染同源·单一来源）
 // —— 与 hash01/roomScale01 同脉络（「渲染兼职库出 ui」·渲染模块反向 import·输出逐字相同）。
-// 消费方：ui/SonarScanPanel（有机洞穴 caveSdf/bakeCaveRGBA）、ui/openWaterRender（开阔水域 openWaterSdf/bake）。
+// 消费方：engine/sonarGeometry.ts（有机洞穴 caveSdf/bakeCaveRGBA）、engine/openWaterRender.ts（开阔水域 openWaterSdf/bakeOpenWaterRGBA）
+//（两者 2026-09-02 自 ui/ 迁入 engine·纯几何出 ui）。
 // 迁此单一来源＝洞穴与开阔水域共用同一份噪声/距离函数·别在两处各抄一份（会漂）。
 // ============================================================
 

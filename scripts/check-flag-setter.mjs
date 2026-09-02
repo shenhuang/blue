@@ -35,14 +35,9 @@
 // 在 scripts/regress.mjs 注册为 check-flag-setter 任务。
 //   跑法： node scripts/check-flag-setter.mjs
 
-import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join } from 'node:path';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
-const EVENTS_DIR = resolve(ROOT, 'src/data/events');
-const DATA_DIR = resolve(ROOT, 'src/data');
+import { resolve, join } from 'node:path';
+import { DATA, listJsonNames, loadEventFiles, readJson } from './lib/repo.mjs';
 
 // ──────────────────────────────────────────────────────────────────────────
 // 纯决策函数（无 IO·便于单测）。
@@ -128,9 +123,8 @@ function collectVisibleIfFlags(node, out) {
   }
 }
 
-/** 把一个事件文件归一化成 decide() 需要的事件数组。 */
-function normalizeEventFile(fileRel, parsed) {
-  const list = Array.isArray(parsed) ? parsed : (parsed.events ?? []);
+/** 把一个事件文件（已归一的事件数组·lib/repo::loadEventFiles）整成 decide() 需要的事件数组。 */
+function normalizeEventFile(fileRel, list) {
   const out = [];
   for (const ev of list) {
     const applyFlags = new Set();
@@ -166,22 +160,19 @@ function collectAllStrings(node, out) {
 
 function loadEvents() {
   const events = [];
-  for (const name of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json')).sort()) {
-    const rel = join('src/data/events', name);
-    const parsed = JSON.parse(readFileSync(resolve(ROOT, rel), 'utf-8'));
-    events.push(...normalizeEventFile(rel, parsed));
+  for (const { file, events: list } of loadEventFiles()) {
+    events.push(...normalizeEventFile(file, list));
   }
   return events;
 }
 
-/** events/ 之外的 data JSON：file(rel) → 该文件出现过的所有字符串集合（decide 只关心其中等于某 applyFlags flag 的）。 */
+/** events/ 之外的 data JSON（src/data 直接子级）：file(rel) → 该文件出现过的所有字符串集合（decide 只关心其中等于某 applyFlags flag 的）。 */
 function loadExternalStringRefs() {
   const refs = new Map();
-  for (const name of readdirSync(DATA_DIR).filter((n) => n.endsWith('.json')).sort()) {
+  for (const name of listJsonNames(DATA)) {
     const rel = join('src/data', name);
-    const parsed = JSON.parse(readFileSync(resolve(ROOT, rel), 'utf-8'));
     const strs = new Set();
-    collectAllStrings(parsed, strs);
+    collectAllStrings(readJson(rel), strs);
     refs.set(rel, strs);
   }
   return refs;

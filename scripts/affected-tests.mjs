@@ -5,12 +5,13 @@
 // 为什么不按车道名硬映射（见 docs/infra/parallel-sessions.md 的讨论）：车道是「写边界」，
 // 波及面是「依赖闭包」，后者通常更大且随代码演进漂移。这里改走真实依赖：
 //   1) 静态 import 图：解析 import/from/dynamic-import/require（@/→src·补扩展名·静态 .json import 也算边界）。
-//   2) 动态依赖：扫每个「可达文件」里的路径字面量，抓 fs 读取的 fixture（scenarios/**、
-//      playthrough-chart.ts 读的 src/data/chart_pois.json 等）——纯 import 图看不见这些。
+//   2) 动态依赖：扫每个「可达文件」里的路径字面量，抓 fs 读取的 fixture（各 *-scenarios runner 逐份读的
+//      scenarios/** 基线、以裸名 readFileSync('<名>.json') 读的 src/data/*.json 等）——纯 import 图看不见这些。
 //   3) 回退 ALL：任何「解释不了的改动」（不在图里、又不是文档）或全局触发（tsconfig/package/
 //      vite/regress 本身）→ 直接返回 ALL，让调用方跑全量。这条保证永不漏测。
 //
-// 行为测入口（= regress 里 esbuild 相关的那批任务）：scripts/playthrough*.ts + smoke-*.{tsx,mjs} + verify-tutorial.mjs。
+// 行为测入口（= regress 里 esbuild 相关的那批任务）：scripts/playthrough*.ts + smoke-*.{tsx,mjs}
+// （isEntry 里的 verify-tutorial.mjs 特判＝已删脚本的墓碑·见该处注）。
 // typecheck 与 check-*（纯 node·全局不变量）不在选择范围——它们便宜，调用方一律全跑。
 //
 // 用法：
@@ -43,7 +44,8 @@ const GLOBAL_TRIGGERS = [
 const INERT = [/^docs\//, /\.md$/, /^\.gitignore$/, /^\.githooks\//, /^README/, /^LICENSE/, /\.txt$/, /^psm\.config\.json$/, /^\.worktrees\//];
 
 function isEntry(relPath) {
-  return /^scripts\/playthrough.*\.ts$/.test(relPath) || /^scripts\/smoke-.*\.(tsx|mjs)$/.test(relPath) || relPath === 'scripts/verify-tutorial.mjs';
+  // （verify-tutorial.mjs 特判已随其删除一并摘掉·2026-09-02；行为测入口＝playthrough*.ts + smoke-*.{tsx,mjs}。）
+  return /^scripts\/playthrough.*\.ts$/.test(relPath) || /^scripts\/smoke-.*\.(tsx|mjs)$/.test(relPath);
 }
 function taskName(relPath) { return relPath.replace(/^scripts\//, '').replace(/\.(ts|tsx|mjs)$/, ''); }
 
@@ -92,7 +94,8 @@ function resolveSpec(fromRel, spec, root) {
 // 裸 fixture 文件名（无 `/`）解析锚点：约定上所有数据 fixture 都住 src/data/。
 // 引擎/测试常以 `readFileSync('chart_pois.json')` / `readJson('chart_pois.json')`（DATA=src/data）这种
 // 裸名读取 fixture——这类字面量不带 `/`，下面 resolveLiteralPath 的 slash 守卫本会放过它，
-// 于是「改 src/data/chart_pois.json → 漏选 playthrough-chart/smoke-chart-ui」（#195/#196 中招的缺口）。
+// 于是「改 src/data/chart_pois.json → 漏选 smoke-chart-ui」（#195/#196 中招的缺口·当时还连带漏选后来随白板
+// 删掉的 playthrough-chart.ts；今天这条边由 check-affected-edges.mjs 的 PINS 钉住）。
 // 把裸 `<名>.json` 锚到 src/data/ 再 existsSync 校验：只有真实存在的 fixture 才连边，零误报
 // （随手出现的 'tsconfig.json' 不会因 src/data/tsconfig.json 不存在而误连）。这是「健全性优先于
 // 最小性」的通用安全网，不是两文件硬编码——任何 src/data/*.json 被裸名读取都覆盖，且与引擎当前用

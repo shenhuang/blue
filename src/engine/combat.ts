@@ -1,25 +1,57 @@
-// 战斗引擎
+// 战斗引擎（**编排层**）
 // 入口：startCombat（拉起 CombatState）、applyPlayerAction（玩家行动 + 全场敌人响应）
 // 战斗系统 SPEC §2–§7
+//
+// 分层（2026-09-02·拆 12 文件 import 环·照 mapgen-shared / mapgen-* / mapgen.ts 的先例）：
+//   combat-core.ts（原语：数据索引 / setCombat / pushCombatLog / applyStatsDelta / randRange / resolveDamage / rollChance）
+//     ← combat-*.ts + stalker.ts（钩子层·只依赖 core + 叶子模块·**不回引本文件**）
+//       ← 本文件（唯一 import 全部钩子的地方·零回边）
+// 本文件把 core 的名字**原样 re-export**（下方 `export … from './combat-core'`）⇒ scripts/ ui/ 其它 engine 照旧
+// `from './combat'` 取，零改动。钩子层要用原语一律 `from './combat-core'`，**别再 `from './combat'`**——
+// 那条回边正是此前把 12 个文件焊成一块强连通分量的东西（check-boundaries 规则十二会红）。
 
 import type {
   GameState,
   RunState,
   CombatState,
   CombatAction,
-  CombatLogEntry,
   CombatEncounterDef,
   EnemyInstance,
   StatusKind,
   EnemyDef,
   EnemyAttack,
-  Stats,
   LootTable,
   InventoryItem,
 } from '@/types';
-import actionData from '@/data/actions.json';
-import { ENEMY_FILE_MODULES } from '@/data/enemies/registry.generated';
-import { appendLog, addToInventory, enqueuePickup, removeFromInventory, clampStats } from './state';
+import {
+  getAction,
+  getEnemyDef,
+  getEncounter,
+  listActions,
+  setCombat,
+  pushCombatLog,
+  applyStatsDelta,
+  randRange,
+  resolveDamage,
+  rollChance,
+  type CombatTurnResult,
+} from './combat-core';
+export {
+  getAction,
+  getEnemyDef,
+  getEncounter,
+  listActions,
+  listAllEnemyDefs,
+  listAllEncounters,
+  pushCombatLog,
+  setCombat,
+  applyStatsDelta,
+  randRange,
+  resolveDamage,
+  rollChance,
+} from './combat-core';
+export type { CombatTurnResult } from './combat-core';
+import { appendLog, addToInventory, enqueuePickup, removeFromInventory } from './state';
 import {
   getEquipmentStats,
   weaponDamageForSlot,
@@ -60,42 +92,17 @@ import { fleeBlockedReason, fleeEngagedSurcharge, finalizeFlee } from './combat-
 import { applyAcephalumVictory } from './acephalum-run'; // 菌势胜利回写（节点归 0·SPEC §5.1）
 import { applyVeilVictory } from './veil-run'; // 垂帘胜利回写（节点标 cleared·SPEC §4.1）
 // 敌人词条系统试点·状态可变钩子（berserk 二次攻击 / regen 回合开头回血 / venom 命中挂毒·2026-07-12 #298
-// 从本文件外移·守 file-budget）：同 combat-mechanics.ts 的互为静态 import 约定，模块顶层互不调用。
+// 从本文件外移·守 file-budget）：berserk 的「再打一下」由本文件把 enemyAttackPlayer **作参数注入**（钩子层不回引编排层）。
 import { applyBerserkExtraAttacks, applyRegenAtTurnStart, applyVenomOnHit } from './combat-affixes';
-import { maybeScarletAct, distributeScarletWaveAffixes, maybeScarletFinaleInterception } from './combat-scarlet'; // 猩红暴君 boss（§2/§3/§5·外移守 file-budget·顶层互不调用不入环）
+import { maybeScarletAct, distributeScarletWaveAffixes, maybeScarletFinaleInterception } from './combat-scarlet'; // 猩红暴君 boss（§2/§3/§5·外移守 file-budget）
 import { runTurnEndHooks } from './combat-turnend'; // 回合末钩子链（茧化倒计时 / 垂帘复活·整条外移守 file-budget）
 import { maybeIntercept, maybeVeilTransfuse } from './combat-veil-organs'; // 拦截分派器（垂帘护卫体 ?? 口孵深鱼母鱼）+ 泳钟体输血·**净 0 行接线**：本文件余量为零，见该文件档头 ①
 
-// ——— 数据索引 ———
-
-const ACTIONS: Map<string, CombatAction> = new Map();
-for (const a of (actionData as { actions: CombatAction[] }).actions) ACTIONS.set(a.id, a);
-
-// 命中率系统已删（战斗系统改版 2026-07-10·必中）：不再有 ENEMY_BASE_HIT / 负重命中折算——
-// 每击必然连上，伤害由 resolveDamage(攻击力 − 防御力·下限0) 单点结算。负重仍影响体力消耗（weightStaminaMult·未删）。
-// def.evasion/hitBonus/weightHitMod 三个数据字段已随 #291 全删（惰性数据轴清理·别再指望这里读它们）。
-
-// 敌人库 SPEC 支柱三：从生成的注册表（src/data/enemies/registry.generated.ts·目录自动加载）灌入。
-// 新增纯数据敌人＝丢一个 JSON + `npm run gen:enemies`，本文件零改动（registry 过期由 regress 门拦）。
-const ENEMY_DEFS: Map<string, EnemyDef> = new Map();
-const COMBAT_ENCOUNTERS: Map<string, CombatEncounterDef> = new Map();
-for (const file of ENEMY_FILE_MODULES) {
-  for (const e of (file.enemies as unknown as EnemyDef[]) ?? []) ENEMY_DEFS.set(e.id, e);
-  for (const c of (file.combatEncounters as unknown as CombatEncounterDef[]) ?? []) {
-    COMBAT_ENCOUNTERS.set(c.id, c);
-  }
-}
-
-export function getAction(id: string): CombatAction | undefined { return ACTIONS.get(id); }
-export function getEnemyDef(id: string): EnemyDef | undefined { return ENEMY_DEFS.get(id); }
-export function getEncounter(id: string): CombatEncounterDef | undefined {
-  return COMBAT_ENCOUNTERS.get(id);
-}
-export function listActions(): CombatAction[] { return [...ACTIONS.values()]; }
-/** 全部已注册的 EnemyDef（顺序：JSON 文件加载顺序） */
-export function listAllEnemyDefs(): EnemyDef[] { return [...ENEMY_DEFS.values()]; }
-/** 全部已注册的 CombatEncounterDef（顺序：JSON 文件加载顺序） */
-export function listAllEncounters(): CombatEncounterDef[] { return [...COMBAT_ENCOUNTERS.values()]; }
+// ——— 数据索引：住 combat-core.ts ———
+// ACTIONS / ENEMY_DEFS / COMBAT_ENCOUNTERS 三张表与 getAction / getEnemyDef / getEncounter / listActions /
+// listAllEnemyDefs / listAllEncounters 都在 combat-core.ts（数据索引是原语·钩子层与本文件共用）。本文件内
+// 一律经 getter 查表（`getEnemyDef(id)` ≡ 旧 `ENEMY_DEFS.get(id)`·逐字节等价），表本身不出 core。
+// 命中率系统已删（#290/#291·必中·resolveDamage 单点）——那段说明随索引一起搬去了 core。
 
 // ——— 战斗发起 ———
 
@@ -130,7 +137,7 @@ export function startCombat(
   encOrId: string | CombatEncounterDef,
   options?: StartCombatOptions,
 ): GameState {
-  const enc = typeof encOrId === 'string' ? COMBAT_ENCOUNTERS.get(encOrId) : encOrId;
+  const enc = typeof encOrId === 'string' ? getEncounter(encOrId) : encOrId;
   if (!enc || !state.run) return state;
   const combatId = enc.id;
 
@@ -224,22 +231,7 @@ export function startCombat(
   return s;
 }
 
-// ——— 工具：日志推送（主流程与 combat-mechanics 钩子共用·故 export） ———
-
-export function pushCombatLog(state: GameState, entry: Omit<CombatLogEntry, 'turn'>): GameState {
-  if (state.phase.kind !== 'combat') return state;
-  const combat = state.phase.combat;
-  const newLog: CombatLogEntry[] = [...combat.log, { turn: combat.turn, ...entry }];
-  return {
-    ...state,
-    phase: { ...state.phase, combat: { ...combat, log: newLog } },
-  };
-}
-
-export function setCombat(state: GameState, mutator: (c: CombatState) => CombatState): GameState {
-  if (state.phase.kind !== 'combat') return state;
-  return { ...state, phase: { ...state.phase, combat: mutator(state.phase.combat) } };
-}
+// ——— 工具：日志推送 / setCombat 住 combat-core.ts（主流程与钩子两边共用的原语·本文件只 re-export） ———
 
 // ——— 玩家行动可用性 ———
 
@@ -284,7 +276,7 @@ export function enterCombat(
   encOrId: string | CombatEncounterDef,
   options?: StartCombatOptions,
 ): GameState {
-  const enc = typeof encOrId === 'string' ? COMBAT_ENCOUNTERS.get(encOrId) : encOrId;
+  const enc = typeof encOrId === 'string' ? getEncounter(encOrId) : encOrId;
   if (!enc || !state.run) return state;
   if (enc.showIntro && enc.introText) {
     return {
@@ -393,12 +385,7 @@ export function targetBlockReason(state: GameState, targetInstanceId: string): s
   return undefined;
 }
 
-// ——— 一次玩家行动的应用 ———
-
-export interface CombatTurnResult {
-  state: GameState;
-  outcome: 'continue' | 'victory' | 'flee' | 'defeat';
-}
+// ——— 一次玩家行动的应用（结果形状 CombatTurnResult 住 combat-core.ts·收束钩子 combat-flee / combat-warren 同源） ———
 
 export function applyPlayerAction(
   state: GameState,
@@ -414,7 +401,7 @@ export function applyPlayerAction(
   if (allEnemiesDefeated(state.phase.combat)) {
     return finalizeVictory(state);
   }
-  const action = ACTIONS.get(actionId);
+  const action = getAction(actionId);
   if (!action) return { state, outcome: 'continue' };
   // 目标透传给可用性检查——被门拒掉的攻击当作无操作（现存唯一的目标门＝Warren 女王的动态肉盾）。
   const avail = checkActionAvailability(state, action, targetInstanceId);
@@ -579,7 +566,7 @@ function applyAttack(state: GameState, action: CombatAction, targetId?: string):
   if (!target) return state;
 
   const eff = action.effect;
-  const def = ENEMY_DEFS.get(target.defId);
+  const def = getEnemyDef(target.defId);
   if (!def) return state;
 
   // 命中判定已删（战斗系统改版 2026-07-10·必中）：不再摇命中骰——每击必然连上，
@@ -646,7 +633,7 @@ function applyAttack(state: GameState, action: CombatAction, targetId?: string):
         aggro: e.aggro + Math.ceil(dmg / 5),
         stance: e.stance === 'unaware' ? 'alerted' : e.stance === 'alerted' ? 'attacking' : e.stance,
         // 裂球：累计本周期内玩家造成的伤害（maybeEnemySplit 读取·仅带 splitBehavior 的敌人才写）
-        ...(ENEMY_DEFS.get(e.defId)?.splitBehavior
+        ...(getEnemyDef(e.defId)?.splitBehavior
           ? { splitDamageAccum: (e.splitDamageAccum ?? 0) + dmg }
           : {}),
         statuses: applyStatus
@@ -762,7 +749,7 @@ function applyCrowdControl(state: GameState, action: CombatAction): GameState {
   return setCombat(state, (c) => ({
     ...c,
     enemies: c.enemies.map((e) => {
-      const canApply = e.hp > 0 && eff.applyStatusToAll && !isStatusImmune(ENEMY_DEFS.get(e.defId)?.statusImmunity, eff.applyStatusToAll.kind);
+      const canApply = e.hp > 0 && eff.applyStatusToAll && !isStatusImmune(getEnemyDef(e.defId)?.statusImmunity, eff.applyStatusToAll.kind);
       return {
         ...e,
         aggro: Math.max(0, e.aggro + (eff.threatDelta ?? 0)),
@@ -791,43 +778,8 @@ function applyUseItem(state: GameState, action: CombatAction): GameState {
   return s;
 }
 
-export function applyStatsDelta(state: GameState, deltas: Partial<Record<keyof Stats, number>>): GameState {
-  if (!state.run) return state;
-  let stats: Stats = { ...state.run.stats };
-  for (const [k, v] of Object.entries(deltas) as [keyof Stats, number][]) {
-    stats[k] = stats[k] + v;
-  }
-  // 上限 clamp（战斗系统改版 2026-07-10）：负伤下线后体力上限恒 run.staminaMax（无 staminaMaxDelta 折算）；生命上限＝run.hpMax。
-  stats = clampStats(stats, { stamina: state.run.staminaMax, oxygen: state.run.oxygenMax, hp: state.run.hpMax });
-  // dev 试玩 godMode：HP/氧气不跌破 1 ⇒ 战斗即死判定（hp<=0 / oxygen<=0）与事件 hp 伤永不致死。缺省 undefined 逐字节等价。
-  if (state.run.devFlags?.godMode) {
-    stats = { ...stats, hp: Math.max(1, stats.hp), oxygen: Math.max(1, stats.oxygen) };
-  }
-  return { ...state, run: { ...state.run, stats } };
-}
-
-export function randRange([min, max]: [number, number]): number {
-  return min + Math.floor(Math.random() * (max - min + 1));
-}
-
-/**
- * 伤害结算单点（战斗系统改版 2026-07-10·作者「任何单位攻击任何单位都是这个逻辑」）：
- * 落到目标的伤害 = max(0, 攻击力 − 防御力)。**下限 0**（重甲挡弱器＝真打不动·逼换武器/找弱点）、**必中**（无命中骰）。
- * 玩家↔敌人↔敌人共用本函数（对称·可拓展）。防御力语义＝物理减伤：非物理伤（电/火）调用方传 defense=0（弱点/免疫轴另走）。
- * 纯函数·零 RNG（伤害区间的随机在调用方 randRange 已摇好·此处只做减法）。
- */
-export function resolveDamage(rawAttack: number, defense: number): number {
-  return Math.max(0, rawAttack - Math.max(0, defense));
-}
-
-/**
- * 概率触发（武器改装组件用）：chance 缺省 / ≥1 ⇒ 必触发且**不掷骰**（零 RNG 消耗·守既有 baseline）；
- * <1 才 Math.random() 掷一次。仅在装了 mod 的攻击里调用 ⇒ 无 mod 战斗零额外 RNG。
- */
-export function rollChance(chance?: number): boolean {
-  if (chance === undefined || chance >= 1) return true;
-  return Math.random() < chance;
-}
+// ——— 数值基元 applyStatsDelta / randRange / resolveDamage / rollChance 住 combat-core.ts（本文件只 re-export） ———
+// resolveDamage 是「任何单位攻击任何单位」的伤害单点（max(0, 攻 − 防)·必中）；改它先读 combat-core.ts 的档头。
 
 // ——— 敌人回合 ———
 
@@ -857,7 +809,7 @@ function runEnemyTurn(state: GameState): GameState {
       ? s.phase.combat.enemies.find((x) => x.instanceId === e.instanceId)
       : null;
     if (!live || live.hp <= 0) continue;
-    const def = ENEMY_DEFS.get(e.defId);
+    const def = getEnemyDef(e.defId);
     if (!def) continue;
 
     // —— 状态结算（自己回合开头·SPEC §2.3）：DoT 求和落 HP + stun 判定（减 1 之前读）+ 状态减 1 清零移除 ——
@@ -953,8 +905,9 @@ function runEnemyTurn(state: GameState): GameState {
     }
     s = enemyAttackPlayer(s, cur);
     // 狂暴词条（berserk·敌人词条系统试点 2026-07-12）：本回合再追加 BERSERK_EXTRA_ATTACKS 次攻击。
-    // 外移进 combat-affixes.ts（#298·守 file-budget）——细节注释见该文件。
-    s = applyBerserkExtraAttacks(s, cur);
+    // 外移进 combat-affixes.ts（#298·守 file-budget）——细节注释见该文件。「再打一下」用哪个函数由这里
+    // 注入（enemyAttackPlayer 是编排层的东西·钩子层不回引本文件·分层无环）。
+    s = applyBerserkExtraAttacks(s, cur, enemyAttackPlayer);
   }
 
   // 回合末钩子链（茧化倒计时 / 垂帘复活结算）整条外移进 combat-turnend.ts——
@@ -965,7 +918,7 @@ function runEnemyTurn(state: GameState): GameState {
 
 export function enemyAttackPlayer(state: GameState, enemy: EnemyInstance): GameState {
   if (state.phase.kind !== 'combat' || !state.run) return state;
-  const def = ENEMY_DEFS.get(enemy.defId);
+  const def = getEnemyDef(enemy.defId);
   if (!def) return state;
   // 挑一个攻击（优先读阶段覆盖攻击表·BossPhase.attacksOverride·无覆盖则 def.attacks；
   // 清道夫吸收的攻击追加到攻击池末尾·absorbedAttacks 仅清道夫写入·普通敌人零影响）
@@ -1065,7 +1018,7 @@ function finalizeVictory(state: GameState): CombatTurnResult {
     // #244 裁决「逃跑/吓退不给材料」：自行离场的敌人（runEnemyTurn fleeing 分支）不算击杀、不掉料
     // （数据侧 victoryModifier flee/scare=0 的机制化落点）；转身逃跑时被砍死（hp 因攻击归零）仍照常掉。
     if (fled.has(e.instanceId)) continue;
-    const def = ENEMY_DEFS.get(e.defId);
+    const def = getEnemyDef(e.defId);
     if (!def) continue;
     const loot = effectiveLoot(def, e);
     for (const l of loot.guaranteed ?? []) {

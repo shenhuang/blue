@@ -18,14 +18,11 @@
 // 在 scripts/regress.mjs 注册为 check-protagonist-voice 任务（纯 node·与 check-event-dc 同类）。
 // 跑法： node scripts/check-protagonist-voice.mjs
 
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { DATA, loadEventFiles, readJson, report } from './lib/repo.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
-const EVENTS_DIR = resolve(ROOT, 'src/data/events');
-const LORE_FILE = resolve(ROOT, 'src/data/lore.json');
+const LORE_FILE = join(DATA, 'lore.json');
 
 // 禁词（单一来源）：直白情绪命名 + 直接哭/泪/鼻子一酸。多字短语·不用裸「哭」「泪」以免误伤
 // 「哭声」（环境音）/「催泪」等。来源：cave_zones_spec「禁感到害怕/心跳加速」+ [[protagonist-voice]] 记忆。
@@ -53,10 +50,7 @@ function scan(where, text) {
 }
 
 // 事件正文 / onEnter / 选项 label + outcome 文案
-for (const name of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json')).sort()) {
-  const file = join('src/data/events', name);
-  const parsed = JSON.parse(readFileSync(resolve(ROOT, file), 'utf-8'));
-  const events = Array.isArray(parsed) ? parsed : (parsed.events ?? []);
+for (const { file, events } of loadEventFiles()) {
   for (const ev of events) {
     const base = `${file} → ${ev.id}`;
     scan(`${base} / body`, ev.body);
@@ -70,7 +64,7 @@ for (const name of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json')).so
 
 // 日志页 lore（kind==='journal'·主角日志；图鉴/见闻 kind!=='journal' 豁免）
 if (existsSync(LORE_FILE)) {
-  const lore = JSON.parse(readFileSync(LORE_FILE, 'utf-8'));
+  const lore = readJson(LORE_FILE);
   const entries = Array.isArray(lore) ? lore : (lore.entries ?? []);
   for (const e of entries) {
     if (e.kind !== 'journal') continue;
@@ -78,15 +72,12 @@ if (existsSync(LORE_FILE)) {
   }
 }
 
-if (violations.length) {
-  console.error('✘ 主角语调（protagonist voice）禁词出现\n');
-  for (const v of violations) console.error(`  ${v}`);
-  console.error(
-    `\n共 ${violations.length} 处。单一来源＝scripts/check-protagonist-voice.mjs BANNED + 剧情 SPEC §2；` +
-      `\n破例登记 ALLOW（别改 BANNED）。`,
-  );
-  process.exit(1);
-}
-
-console.log(`✓ 主角语调：扫 ${scanned} 段叙事文本（事件正文/选项/日志页）·零禁词`);
-process.exit(0);
+report({
+  failures: violations,
+  bullet: '  ',
+  header: '✘ 主角语调（protagonist voice）禁词出现',
+  footer:
+    `共 ${violations.length} 处。单一来源＝scripts/check-protagonist-voice.mjs BANNED + 剧情 SPEC §2；` +
+    `\n破例登记 ALLOW（别改 BANNED）。`,
+  ok: `✓ 主角语调：扫 ${scanned} 段叙事文本（事件正文/选项/日志页）·零禁词`,
+});

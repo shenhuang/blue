@@ -19,12 +19,10 @@
 // 与既有门同族（纯 node·导出纯决策函数便于单测）。在 scripts/regress.mjs 注册为 check-doc-links 任务。
 //   跑法： node scripts/check-doc-links.mjs
 
-import { readFileSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, resolve } from 'node:path';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
+import { ROOT, readText, report } from './lib/repo.mjs';
 
 // 导航型「当前状态」文档（相对 ROOT）。历史/设计文档刻意不在此列（见档头）。
 const SCANNED = ['README.md', 'docs/STATUS.md', 'CLAUDE.md', 'docs/infra/parallel-sessions.md'];
@@ -70,24 +68,20 @@ const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(imp
 if (isMain) {
   const files = SCANNED.filter((p) => existsSync(resolve(ROOT, p))).map((p) => ({
     path: p,
-    text: readFileSync(resolve(ROOT, p), 'utf-8'),
+    text: readText(p),
   }));
   const dead = findDeadLinks(
     files,
     (abs) => existsSync(abs),
     (docRel, target) => targetToAbs(ROOT, docRel, target),
   );
-  if (dead.length) {
-    console.error('✘ 文档死链门：导航型文档里的本地链接指向不存在的目标\n');
-    for (const d of dead) console.error(`  ${d.file}:${d.line}  → ${d.target}`);
-    console.error(
-      `\n共 ${dead.length} 处。改名/删文件/迁目录后同步修这些链接；` +
-        `\n只扫 ${SCANNED.join(' / ')}（CHANGELOG/QUIRKS/archive/spec 是历史·刻意不扫·见档头）。`,
-    );
-    process.exit(1);
-  }
-  console.log(
-    `✓ 文档死链门：${files.length} 个导航文档的本地 markdown 链接全部可达（${SCANNED.join(' / ')}）。`,
-  );
-  process.exit(0);
+  report({
+    failures: dead.map((d) => `${d.file}:${d.line}  → ${d.target}`),
+    bullet: '  ',
+    header: '✘ 文档死链门：导航型文档里的本地链接指向不存在的目标',
+    footer:
+      `共 ${dead.length} 处。改名/删文件/迁目录后同步修这些链接；` +
+      `\n只扫 ${SCANNED.join(' / ')}（CHANGELOG/QUIRKS/archive/spec 是历史·刻意不扫·见档头）。`,
+    ok: `✓ 文档死链门：${files.length} 个导航文档的本地 markdown 链接全部可达（${SCANNED.join(' / ')}）。`,
+  });
 }

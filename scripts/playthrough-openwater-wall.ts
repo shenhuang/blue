@@ -1,4 +1,4 @@
-// 开阔水域「侧壁 / 峡谷」防埋点几何回归（开阔水域 SPEC §6·#330·src/ui/openWaterRender.ts 单一真相）。
+// 开阔水域「侧壁 / 峡谷」防埋点几何回归（开阔水域 SPEC §6·#330·src/engine/openWaterRender.ts 单一真相）。
 //
 // 背景：`buildOpenWaterGeometry` 从 zone 的 `openWaterWall` 配置 + **全部节点的 layout 位置**
 // （`Object.values(layout.pos)`）确定性派生 `OwWall`（`computeWallEnvelope`）；`wallInnerX(wy, wall, side)`
@@ -34,7 +34,7 @@
 
 import { generateDiveMap } from '../src/engine/mapgen';
 import { getZone } from '../src/engine/zones';
-import { deriveMapLayout } from '../src/ui/mapLayout';
+import { deriveMapLayout } from '../src/engine/mapLayout';
 import {
   buildOpenWaterGeometry,
   wallInnerX,
@@ -45,21 +45,17 @@ import {
   type OwWall,
   type OwRect,
   type OwStructures,
-} from '../src/ui/openWaterRender';
+} from '../src/engine/openWaterRender';
 import { OW_WALL_MARGIN, OW_OPENSIDE_SLOPE } from '../src/engine/sonarGeometry';
+import { makeLcg } from '../src/engine/rng';
 import { makeHarness, type PtAssert } from './lib/pt';
 
 const pt = makeHarness('开阔水域侧壁防埋点回归（buildOpenWaterGeometry.wall / wallInnerX·SPEC §6·#330）');
 const { L } = pt;
 const assert: PtAssert = pt.assert;
 
-const makeRng = (seed: number): (() => number) => {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 0x100000000;
-  };
-};
+// 与 engine/rng.ts::makeLcg 逐字节同序列（此前本文件手抄一份·2026-09-02 收口·quirk #22「全项目同一套 LCG 数」改由 import 结构保证）
+const makeRng = makeLcg;
 
 const WALL_ZONES = [
   'zone.openwater_canyon_test', // side both·有底（rock）

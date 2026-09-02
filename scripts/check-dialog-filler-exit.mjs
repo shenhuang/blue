@@ -23,17 +23,11 @@
 //
 // 退出码：全过=0，任一违规=1。
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { ROOT, listJsonNames, readJson, report } from './lib/repo.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '..');
-const readJson = (rel) => JSON.parse(readFileSync(join(ROOT, rel), 'utf8'));
-const listJson = (dir) =>
-  readdirSync(join(ROOT, dir))
-    .filter((f) => f.endsWith('.json'))
-    .map((f) => `${dir}/${f}`);
+// 相对 ROOT 的 `<dir>/<name>.json` 清单（报错行用相对路径）。
+const listJson = (dir) => listJsonNames(join(ROOT, dir)).map((f) => `${dir}/${f}`);
 
 // 必须与 engine/dialog.ts::DIALOG_DISPLAY_CAP 一致（见文件头注释）。
 const DIALOG_DISPLAY_CAP = 3;
@@ -68,12 +62,11 @@ for (const rel of listJson('src/data/npcs')) {
   }
 }
 
-if (errors.length) {
-  console.error('✗ check-dialog-filler-exit 失败：');
-  for (const e of errors) console.error('  - ' + e);
-  process.exit(1);
-}
-console.log(
-  `✓ check-dialog-filler-exit：${nodeCount} 个对话节点·其中 ${checkedCount} 个选项数超上限（> ${DIALOG_DISPLAY_CAP}）` +
+report({
+  failures: errors,
+  gap: false,
+  header: '✗ check-dialog-filler-exit 失败：',
+  ok:
+    `✓ check-dialog-filler-exit：${nodeCount} 个对话节点·其中 ${checkedCount} 个选项数超上限（> ${DIALOG_DISPLAY_CAP}）` +
     `均至少留有一条不标 filler 的退出选项`,
-);
+});

@@ -21,20 +21,16 @@
 
 import { readdirSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { ENEMIES_DIR, ROOT, SCENARIOS_DIR, listJsonNames, report } from './lib/repo.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '..');
-const ENEMIES_DIR = join(ROOT, 'src', 'data', 'enemies');
-const COMBAT_SCEN_DIR = join(ROOT, 'scenarios', 'combat');
+const COMBAT_SCEN_DIR = join(SCENARIOS_DIR, 'combat');
 
 const errors = [];
 
-// —— 读全部敌人文件 ——
-const enemyFiles = readdirSync(ENEMIES_DIR)
-  .filter((f) => f.endsWith('.json'))
-  .sort();
+// —— 读全部敌人文件（有意自己走目录 + 逐文件 try/catch：本门职责之一就是核对目录与 registry.generated.ts 一致·
+//    坏 JSON 也要按文件报 `[json]`·不走 lib loadEnemyFiles 那种一抛全停）——
+const enemyFiles = listJsonNames(ENEMIES_DIR);
 
 /** @type {{id:string,bands:string[],biomes:string[],file:string}[]} */
 const enemyDefs = [];
@@ -132,7 +128,7 @@ const enemyIds = new Set(enemyDefs.map((e) => e.id));
 
 // —— (a) registry 不过期 ——
 try {
-  execFileSync('node', [join(HERE, 'gen-enemy-registry.mjs'), '--check'], { stdio: 'pipe' });
+  execFileSync('node', [join(ROOT, 'scripts', 'gen-enemy-registry.mjs'), '--check'], { stdio: 'pipe' });
 } catch {
   errors.push('[registry] registry.generated.ts 过期（src/data/enemies/ 有增删未同步）。运行: npm run gen:enemies');
 }
@@ -444,15 +440,13 @@ for (const enc of encounters) {
 }
 
 // —— 汇报 ——
-if (errors.length) {
-  console.error(`✗ check-enemy-refs：${errors.length} 处问题`);
-  for (const e of errors) console.error('  - ' + e);
-  process.exit(1);
-}
-console.log(
-  `✓ check-enemy-refs：${enemyDefs.length} 敌人 / ${encounters.length} encounter · 引用完整 · 无孤儿 · boss 阶段降序 · 水鬼 skinLoot 合规 · 全有 baseline · flee/scare 零掉落 · 次数血条 hitsToKill≡hp（${
+report({
+  failures: errors,
+  gap: false,
+  header: `✗ check-enemy-refs：${errors.length} 处问题`,
+  ok: `✓ check-enemy-refs：${enemyDefs.length} 敌人 / ${encounters.length} encounter · 引用完整 · 无孤儿 · boss 阶段降序 · 水鬼 skinLoot 合规 · 全有 baseline · flee/scare 零掉落 · 次数血条 hitsToKill≡hp（${
     enemyDefs.filter((e) => e.hitsToKill !== undefined && e.hitsToKill !== null).length
   } 只）· 低血自撤退声明合规（${
     enemyDefs.filter((e) => e.retreatsAtLowHp === true).length
   } 只标 true·全可达·不与 boss 同场）· ${scenFiles.length} 份 combat scenario 全带 seed（RNG 流隔离）· registry 最新`,
-);
+});

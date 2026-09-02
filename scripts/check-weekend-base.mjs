@@ -17,7 +17,8 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join } from 'node:path';
+import { resolve, join } from 'node:path';
+import { ROOT } from './lib/repo.mjs';
 
 const WEEKEND_BRANCH = 'auto/weekend';
 const BASE_BRANCH = 'main';
@@ -85,7 +86,6 @@ function behindCount(root) {
 // ── CLI ──（被 import 时不执行）
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
   const { writer, src } = resolveWriter(ROOT);
   // 非 weekend 写手连 git 都不必碰——本门只管周末起手基线。
   const behind = String(writer).trim().toLowerCase() === 'weekend' ? behindCount(ROOT) : null;

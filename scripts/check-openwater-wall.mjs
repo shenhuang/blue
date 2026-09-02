@@ -7,7 +7,7 @@
 //   - 顺手加了个不认识的字段（拼写错的 key，比如 'otherside' 小写、'sides' 复数）——JSON 不报错，
 //     只会让这个字段悄悄没被任何代码读到。
 // 这些坏字符串不会让 TS 报错（都是 JSON 字面量，类型系统看不到具体运行时值），只会让
-// computeWallEnvelope/wallInnerX（src/ui/openWaterRender.ts）读到一个不符合契约的 cfg——该函数只在
+// computeWallEnvelope/wallInnerX（src/engine/openWaterRender.ts）读到一个不符合契约的 cfg——该函数只在
 // TS 类型层面收窄、运行时没有二次校验，坏值会被当成合法配置悄悄走某个分支（例如 otherSide undefined
 // 会被归一化成 'taper'，把本该报错的坏配置直接吞掉）。焊一道纯数据校验门，把「side/otherSide/material
 // 合法组合」钉死成会在 regress 里变红的检查（CLAUDE.md「约定要落成机制」）。
@@ -22,9 +22,9 @@
 // 跑法：node scripts/check-openwater-wall.mjs　或在 npm run regress 里作 check-openwater-wall 任务。
 // 退出码：全过=0，任一 zone 的 openWaterWall 不合法=1。纯 node·无依赖·进程隔离友好（同 check-zone-region）。
 
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { readJson, report } from './lib/repo.mjs';
 
 const VALID_SIDES = new Set(['left', 'right', 'both']);
 const VALID_OTHER_SIDES = new Set(['taper', 'midwater']);
@@ -82,25 +82,18 @@ export function findInvalidOpenWaterWalls(zonesJson) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const readJson = (p) => JSON.parse(readFileSync(p, 'utf-8'));
-  const zonesJson = readJson(resolve(ROOT, 'src/data/zones.json'));
+  const zonesJson = readJson('src/data/zones.json');
 
   const violations = findInvalidOpenWaterWalls(zonesJson);
 
-  if (violations.length) {
-    console.error(`✘ 侧壁配置门：${violations.length} 处 openWaterWall 配置不合法：\n`);
-    for (const v of violations) {
-      console.error(`  ${v.id}：${v.problem}`);
-    }
-    console.error(
-      '\n改法：side 必填 ∈ {left,right,both}；side∈{left,right} 时 otherSide 必填 ∈ {taper,midwater}，' +
-        'side="both" 时 otherSide 必须不填；material 若填只能是 "rock"；别的字段一律不认' +
-        '（详见 types/dive.ts::ZoneDef.openWaterWall 字段注释）。',
-    );
-    process.exit(1);
-  }
-
-  console.log('✓ 侧壁配置门：zones.json 里已填的 openWaterWall 均合法（side/otherSide/material 组合正确·无未知字段）。');
-  process.exit(0);
+  report({
+    failures: violations.map((v) => `${v.id}：${v.problem}`),
+    bullet: '  ',
+    header: `✘ 侧壁配置门：${violations.length} 处 openWaterWall 配置不合法：`,
+    footer:
+      '改法：side 必填 ∈ {left,right,both}；side∈{left,right} 时 otherSide 必填 ∈ {taper,midwater}，' +
+      'side="both" 时 otherSide 必须不填；material 若填只能是 "rock"；别的字段一律不认' +
+      '（详见 types/dive.ts::ZoneDef.openWaterWall 字段注释）。',
+    ok: '✓ 侧壁配置门：zones.json 里已填的 openWaterWall 均合法（side/otherSide/material 组合正确·无未知字段）。',
+  });
 }

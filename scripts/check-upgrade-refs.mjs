@@ -14,18 +14,12 @@
 //   悬空风险，但不在本门范围（本门只守 upgrades.json·#242 作者明确范围）；若日后要一并守，扩成扫两个文件即可。
 // 退出码：全过=0，任一悬空=1。
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '..');
-const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+import { readJson, report } from './lib/repo.mjs';
 
 const errors = [];
 
 // —— 真道具 id 集合 ——
-const items = JSON.parse(read('src/data/items.json')).items ?? [];
+const items = readJson('src/data/items.json').items ?? [];
 const ids = new Set(items.map((it) => it.id));
 
 // —— 递归收集某子树里所有 "itemId" 值（带路径·便于报错定位）——
@@ -43,7 +37,7 @@ function collectItemIds(node, path, out) {
   }
 }
 
-const up = JSON.parse(read('src/data/upgrades.json'));
+const up = readJson('src/data/upgrades.json');
 const lines = up.lines ?? [];
 let refCount = 0;
 for (const line of lines) {
@@ -63,9 +57,9 @@ if (refCount === 0) {
   errors.push('upgrades.json: 没扫到任何 itemId 引用（结构变了？请同步本检查的遍历）');
 }
 
-if (errors.length) {
-  console.error('✗ check-upgrade-refs 失败：');
-  for (const e of errors) console.error('  - ' + e);
-  process.exit(1);
-}
-console.log(`✓ check-upgrade-refs：upgrades.json 里 ${refCount} 处 itemId 引用全是真道具`);
+report({
+  failures: errors,
+  gap: false,
+  header: '✗ check-upgrade-refs 失败：',
+  ok: `✓ check-upgrade-refs：upgrades.json 里 ${refCount} 处 itemId 引用全是真道具`,
+});

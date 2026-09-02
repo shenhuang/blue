@@ -88,12 +88,12 @@ import {
 import {
   applyVeilFlee,
   applyVeilVictory,
-  veilArrivalCombat,
   veilArrivalEncounter,
   veilContext,
   veilFleeBlockedReason,
   veilMoveBlockReason,
 } from '../src/engine/veil-run';
+import { veilArrivalCombat } from '../src/engine/veil-arrival'; // 2026-09-02 从 veil-run 抬出（拆 import 环）
 import { makeHarness, type PtAssert } from './lib/pt';
 
 const pt = makeHarness('垂帘 boss 一局接缝 + 落点 + 完整通关（垂帘boss SPEC §4/§6/§8/§13.2）');

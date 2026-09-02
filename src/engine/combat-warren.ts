@@ -5,13 +5,15 @@
 // + 动态 screen 门（queenScreened·checkActionAvailability 复用）+ 近期伤害计数（recordQueenDamage·§15.4）+ 开战起盾
 // （warrenInitScreen）+ 繁殖储备节流（退役 droneReplenish·§15.1）。全 GameState→GameState(|null)·仅女王 def 进分支·普通敌人逐字节不变。
 //
-// 依赖：combat.ts 的共享工具（getEnemyDef/setCombat/pushCombatLog/rollChance）+ combat-mechanics.ts 的 Puffer 自爆原语
-// （pufferArmed/detonateSelfDestruct）。三者互为静态 import·模块顶层互不调用（只运行时进函数体）·ESM 循环加载安全。
+// 依赖：combat-core.ts 的原语（getEnemyDef/getEncounter/setCombat/pushCombatLog/rollChance + CombatTurnResult 形状）
+// + combat-mechanics.ts 的 Puffer 自爆原语（pufferArmed/detonateSelfDestruct）。本文件是钩子层：**不回引 combat.ts**
+// （2026-09-02 拆环·check-boundaries 规则十二·`import type` 也算边）；编排层 import 本文件。旧档头「三者互为静态
+// import·顶层互不调用 ⇒ 循环加载安全」只说明加载期不炸，import 图上仍是环——已拆。
 
 import type { GameState } from '@/types';
 import type { EnemyInstance, CombatEncounterDef } from '@/types';
-import type { CombatTurnResult } from './combat';
-import { getEnemyDef, getEncounter, setCombat, pushCombatLog, rollChance } from './combat';
+import type { CombatTurnResult } from './combat-core';
+import { getEnemyDef, getEncounter, setCombat, pushCombatLog, rollChance } from './combat-core';
 import { pufferArmed, detonateSelfDestruct } from './combat-mechanics';
 import { appendLog } from './state';
 import { advanceQueenRelocation, warrenChambers, warrenSpawnDensity, warrenArrivalEncounterId, isWarrenWallEncounter } from './warren-hunt';

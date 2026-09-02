@@ -211,7 +211,7 @@ function buildDomain(kind: ScatterDomain, d0: number, d1: number, widthScale: nu
   const baseW = Math.max(deepPairMinW, capW, COLS_FLOOR * cellW, span * DOMAIN_ASPECT_FLOOR[kind]);
 
   if (kind === 'serpentine') {
-    // 折返带（下行 switchback·参考 ui/mapLayout.ts layoutSerpentine 的三角波）：中线随深度左右折返·带宽=width·振幅随带宽。
+    // 折返带（下行 switchback·参考 engine/mapLayout.ts layoutSerpentine 的三角波）：中线随深度左右折返·带宽=width·振幅随带宽。
     const width = baseW * widthScale;
     const folds = Math.max(2, Math.round(span / 18));
     const amp = width * 1.2;

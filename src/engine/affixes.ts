@@ -7,6 +7,7 @@
 // 已按「取 defenderAffixes 数组、可扩状态/装备分支」的形状预留，本次只接词条分支。
 
 import affixesData from '@/data/affixes.json';
+import { rollChance } from './combat-core';
 
 export interface AffixMeta {
   id: string;
@@ -95,14 +96,14 @@ export const VENOM_STATUS = { kind: 'poisoned' as const, turns: 3, dmgPerTurn: 2
  * 玩家↔敌↔敌任何一方当防御方都能调用同一份逻辑（同 resolveDamage 的对称约定）。
  * 当前只接了词条分支（nimble）；未来状态来源（如"警觉"状态）与装备来源（如某件防具）的闪避
  * 可在下面按「状态 → 词条 → 装备」的顺序 OR 短路挂进来——只要命中一个来源就算闪避，不必全查。
- * RNG：直接 `Math.random() < NIMBLE_DODGE_CHANCE`（等价于战斗层既有 `rollChance(NIMBLE_DODGE_CHANCE)`——
- * chance<1 时 rollChance 内部就是同一句 `Math.random() < chance`，逐字节不变）；不从这里反向 import
- * combat.ts 的 rollChance，affixes.ts 保持叶子模块、不参与 combat ↔ combat-* 的互相 import 环。
+ * RNG：走战斗层原语 `rollChance(NIMBLE_DODGE_CHANCE)`（combat-core·chance<1 时内部就是 `Math.random() < chance`，
+ * 与此前内联写法逐字节不变）。2026-09-02 combat 环拆掉后 combat-core 是叶子层（只依赖 types/data/state），
+ * affixes → combat-core 不成环（check-boundaries 规则十二守）；此前「不反向 import combat.ts」的顾虑已消。
  */
 export function resolveDodge(defenderAffixes: string[] | undefined): boolean {
   // —— 状态来源（未来）：如某 StatusKind 提供闪避加成，判定挂在这里 ——
   // —— 词条来源（本次接线）——
-  if (hasAffix(defenderAffixes, 'nimble')) return Math.random() < NIMBLE_DODGE_CHANCE;
+  if (hasAffix(defenderAffixes, 'nimble')) return rollChance(NIMBLE_DODGE_CHANCE);
   // —— 装备来源（未来）：如某件防具/改装提供闪避，判定挂在这里 ——
   return false;
 }

@@ -24,13 +24,11 @@
 // 在 scripts/regress.mjs 注册为 check-terminology（纯 node·与 check-protagonist-voice 同类）。
 // 跑法： node scripts/check-terminology.mjs
 
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join, relative } from 'node:path';
+import { resolve } from 'node:path';
+import { ROOT, readText, rel, report, walk } from './lib/repo.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
-const SELF = relative(ROOT, fileURLToPath(import.meta.url));
+const SELF = rel(fileURLToPath(import.meta.url));
 
 // 禁词 → 正词（单一来源）。每条自带扫描面 roots；ci=true 大小写不敏感。
 // 「穿尸」是子串·一并罩住「穿尸者 / 穿尸体」等所有变体。
@@ -63,53 +61,38 @@ const ALLOW = new Set([
 // 一起放过，而守玩家可见文案正是这门的全部价值。解释改名本身的散文写进 `docs/spec/`（不在扫描面）。
 // 上面 check-weekend-base 那条留着是因为它是**门自己的报错文案**在举 rename 的例子，没有玩家可见字段。
 
+// 扫描面按 BANNED 各条 roots 并集·*.{ts,tsx,json,mjs}·剔 *.d.ts·跳过目录见 lib/repo SKIP_DIRS；每个文件记它所属的 root（条目按 root 生效）。
 const EXT = /\.(ts|tsx|json|mjs)$/;
-const SKIP_DIR = new Set(['node_modules', 'dist', '.worktrees', '.git']);
-
-const files = [];
-function walk(dir, root) {
-  if (!existsSync(dir)) return;
-  for (const name of readdirSync(dir)) {
-    if (SKIP_DIR.has(name)) continue;
-    const full = join(dir, name);
-    if (statSync(full).isDirectory()) walk(full, root);
-    else if (EXT.test(name) && !name.endsWith('.d.ts')) files.push({ full, root });
-  }
-}
 const SCAN_ROOTS = [...new Set(BANNED.flatMap((b) => b.roots))];
-for (const r of SCAN_ROOTS) walk(resolve(ROOT, r), r);
+const files = SCAN_ROOTS.flatMap((root) => walk(resolve(ROOT, root), { ext: EXT }).map((full) => ({ full, root })));
 files.sort((a, b) => a.full.localeCompare(b.full));
 
 const violations = [];
 let scanned = 0;
 for (const { full, root } of files) {
-  const rel = relative(ROOT, full);
-  if (rel === SELF) continue; // 自扫豁免：本文件的 BANNED/ALLOW 配置必然含禁词
+  const relPath = rel(full);
+  if (relPath === SELF) continue; // 自扫豁免：本文件的 BANNED/ALLOW 配置必然含禁词
   scanned++;
-  const text = readFileSync(full, 'utf-8');
+  const text = readText(full);
   for (const { bad, good, note, roots, ci } of BANNED) {
     if (!roots.includes(root)) continue;
     const hay = ci ? text.toLowerCase() : text;
     const needle = ci ? bad.toLowerCase() : bad;
-    if (hay.includes(needle) && !ALLOW.has(`${rel}::${bad}`)) {
+    if (hay.includes(needle) && !ALLOW.has(`${relPath}::${bad}`)) {
       const lineNo = hay.split('\n').findIndex((l) => l.includes(needle)) + 1;
-      violations.push(`${rel}:${lineNo}\n      含禁词「${bad}」${ci ? '（大小写不敏感）' : ''}→ 应作「${good}」（${note}）`);
+      violations.push(`${relPath}:${lineNo}\n      含禁词「${bad}」${ci ? '（大小写不敏感）' : ''}→ 应作「${good}」（${note}）`);
     }
   }
 }
 
-if (violations.length) {
-  console.error('✘ 术语单一来源：live 内容（src/scenarios/scripts）出现禁词\n');
-  for (const v of violations) console.error(`  ${v}`);
-  console.error(
-    `\n共 ${violations.length} 处。单一来源＝scripts/check-terminology.mjs BANNED + 剧情/科考队/藏宝贸易 SPEC；` +
-      `\n破例登记 ALLOW（别改 BANNED）。docs/ 不在扫描面（archive 历史 / spec meta 引用合法）。`,
-  );
-  process.exit(1);
-}
-
-console.log(
-  `✓ 术语单一来源：扫 ${scanned} 个 src/scenarios/scripts 文件·${BANNED.length} 条禁词零命中` +
+report({
+  failures: violations,
+  bullet: '  ',
+  header: '✘ 术语单一来源：live 内容（src/scenarios/scripts）出现禁词',
+  footer:
+    `共 ${violations.length} 处。单一来源＝scripts/check-terminology.mjs BANNED + 剧情/科考队/藏宝贸易 SPEC；` +
+    `\n破例登记 ALLOW（别改 BANNED）。docs/ 不在扫描面（archive 历史 / spec meta 引用合法）。`,
+  ok:
+    `✓ 术语单一来源：扫 ${scanned} 个 src/scenarios/scripts 文件·${BANNED.length} 条禁词零命中` +
     `（穿尸→水鬼 #224·尸衣者→水鬼 #271·silas→Sela #246·抑菌桩→抑菌装置·Ch1 四 boss 退役俗名 ×5 2026-08-07·巢冢→巢窟 2026-09-02）`,
-);
-process.exit(0);
+});

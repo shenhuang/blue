@@ -18,23 +18,12 @@ import { applyCaveOverlays } from '../src/engine/mapgen';
 import { createInitialGameState } from '../src/engine/state';
 import { handleReturnToPort } from '../src/engine/port';
 import type { ChartPoi, DeathRecord, DiveMap, ZoneDef } from '../src/types';
-import { makeHarness, type PtAssert } from './lib/pt';
+// mulberry32＝测试侧确定性 PRNG（lib/pt 单源·与 engine/rng.ts::makeLcg 不同序列·别互换·quirk #129）。
+import { makeHarness, mulberry32, type PtAssert } from './lib/pt';
 
 const pt = makeHarness('开阔水域持久化回归');
 const { L } = pt;
 const assert: PtAssert = pt.assert;
-
-/** 确定性 PRNG（同 mapgen makeSeededRng·测试自带种子·不依赖全局 Math.random patch·quirk #129）。 */
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 // 夹具：现成 openwater 测试 zone（layered·canFreeAscend·无 requiresFlags/温度门）+ 脚本内 seaId。
 const SEA_ZONE = 'zone.openwater_sand_test';

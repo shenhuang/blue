@@ -13,18 +13,13 @@
 // 跑法：npx tsx scripts/check-gate-legibility.mjs（沙箱需 ESBUILD_BINARY_PATH·见 blue_regress_sandbox）。
 // 退出码：全过=0，任一死态=1。
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
 import { generateDiveMap } from '../src/engine/mapgen.ts';
 import { createInitialGameState, createNewRun } from '../src/engine/state.ts';
 import { enterNodeSelection } from '../src/engine/dive-select.ts';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
+import { readJson } from './lib/repo.mjs';
 
 const errors = [];
-const zonesFile = JSON.parse(readFileSync(resolve(ROOT, 'src/data/zones.json'), 'utf-8'));
+const zonesFile = readJson('src/data/zones.json');
 const zoneDefs = new Map(zonesFile.zones.map((z) => [z.id, z]));
 
 // 传感器态矩阵：灯开/关 × 声呐解锁/未解锁 × 电量满/空（覆盖 lamp/sonar 门的锁/解锁 + canReveal 分支）。

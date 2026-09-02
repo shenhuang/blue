@@ -16,14 +16,12 @@
 // 跑法： node scripts/check-file-budget.mjs
 //        node scripts/check-file-budget.mjs --update   # 收缩/初始化基线（不调高既有条目）
 
-import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join, relative } from 'node:path';
+import { resolve, join } from 'node:path';
+import { ROOT, SRC, readJson, readText, rel, walk } from './lib/repo.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
-const SRC_DIR = resolve(ROOT, 'src');
-const BASELINE_FILE = resolve(__dirname, 'file-budget-baseline.json');
+const BASELINE_FILE = join(ROOT, 'scripts', 'file-budget-baseline.json');
 
 /** 默认预算（行）：超过它的文件必须在 baseline 有显式条目。 */
 export const DEFAULT_BUDGET = 900;
@@ -37,19 +35,12 @@ function countLines(text) {
   return text.endsWith('\n') ? n - 1 : n;
 }
 
-/** 递归收集 src 下 .ts/.tsx（相对 ROOT 的 posix 路径 → 行数）。 */
+/** 递归收集 src 下 .ts/.tsx（相对 ROOT 的 posix 路径 → 行数）。*.d.ts 也算（keepDts·与历史计数一致）。 */
 function collectFileLines() {
   const out = new Map();
-  const walk = (dir) => {
-    for (const e of readdirSync(dir, { withFileTypes: true })) {
-      const full = join(dir, e.name);
-      if (e.isDirectory()) walk(full);
-      else if (e.name.endsWith('.ts') || e.name.endsWith('.tsx')) {
-        out.set(relative(ROOT, full).split('\\').join('/'), countLines(readFileSync(full, 'utf-8')));
-      }
-    }
-  };
-  walk(SRC_DIR);
+  for (const full of walk(SRC, { ext: /\.(ts|tsx)$/, keepDts: true })) {
+    out.set(rel(full), countLines(readText(full)));
+  }
   return out;
 }
 
@@ -110,9 +101,7 @@ export function shrinkBudgets(fileLines, budgets) {
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const fileLines = collectFileLines();
-  const prior = existsSync(BASELINE_FILE)
-    ? JSON.parse(readFileSync(BASELINE_FILE, 'utf-8')).budgets ?? {}
-    : {};
+  const prior = existsSync(BASELINE_FILE) ? readJson(BASELINE_FILE).budgets ?? {} : {};
 
   if (process.argv.includes('--update')) {
     const budgets = shrinkBudgets(fileLines, prior);
@@ -132,18 +121,18 @@ if (isMain) {
       ) + '\n',
     );
     console.log(
-      `✓ 已写基线 ${relative(ROOT, BASELINE_FILE)}（${Object.keys(budgets).length} 个超默认预算文件入册·未调高任何既有条目）`,
+      `✓ 已写基线 ${rel(BASELINE_FILE)}（${Object.keys(budgets).length} 个超默认预算文件入册·未调高任何既有条目）`,
     );
     // 更新完随手复查：超预算文件不会被 --update 洗绿，红就地暴露。
   }
 
   if (!existsSync(BASELINE_FILE)) {
     console.error(
-      `✘ check-file-budget：缺基线 ${relative(ROOT, BASELINE_FILE)}——先跑 node scripts/check-file-budget.mjs --update`,
+      `✘ check-file-budget：缺基线 ${rel(BASELINE_FILE)}——先跑 node scripts/check-file-budget.mjs --update`,
     );
     process.exit(1);
   }
-  const budgets = JSON.parse(readFileSync(BASELINE_FILE, 'utf-8')).budgets ?? {};
+  const budgets = readJson(BASELINE_FILE).budgets ?? {};
   const r = decideFileBudget(fileLines, budgets);
 
   let failed = false;

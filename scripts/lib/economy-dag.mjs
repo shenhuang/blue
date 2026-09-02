@@ -16,14 +16,11 @@
 //   （2026-07-12：深度柱系统已删除——柱 grantsItem / 柱建造 sink / 柱区域序均已随之移除。）
 //   未知深度的源一律记 0＝「浅可得」：保守方向（只会少报违规·不会误红绿 main）。
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DATA, ENEMIES_DIR, EVENTS_DIR, ROOT, eventsOf, listJsonNames, readJson as readJsonAbs } from './repo.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '..', '..');
-const DATA = join(ROOT, 'src', 'data');
-const readJson = (p) => JSON.parse(readFileSync(join(DATA, p), 'utf8'));
+const readJson = (p) => readJsonAbs(join(DATA, p));
 
 // ── 引擎硬编码的采集源（2026-07-25·菌势）────────────────────────────
 // 绝大多数产出都在 data JSON 里（事件 loot / 敌人 loot / Mira 货架），本文件因此只读 src/data。
@@ -161,24 +158,17 @@ export function buildEconomyDag() {
 
   // 事件：每文件按文件名定区域·每事件按 depthRange[0] 定深度·宽收事件内全部 itemId。
   {
-    const dir = join(DATA, 'events');
-    let files = [];
-    try {
-      files = readdirSync(dir).filter((f) => f.endsWith('.json'));
-    } catch {
-      files = [];
-    }
-    for (const f of files) {
+    // listJsonNames 对缺目录返回 []；坏 JSON 跳过（由 check-data-schema 报）。
+    for (const f of listJsonNames(EVENTS_DIR)) {
       const stem = f.replace(/\.json$/, '');
       const region = REGION_BY_EVENTFILE[stem] ?? null; // 未列＝区域无关（不造跨区边）
       let parsed;
       try {
-        parsed = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+        parsed = readJsonAbs(join(EVENTS_DIR, f));
       } catch {
         continue;
       }
-      const evs = parsed.events ?? (Array.isArray(parsed) ? parsed : []);
-      for (const ev of evs) {
+      for (const ev of eventsOf(parsed)) {
         const depth = Array.isArray(ev.depthRange) ? ev.depthRange[0] : 0;
         const ids = new Set();
         collectItemIds(ev, ids);
@@ -189,17 +179,10 @@ export function buildEconomyDag() {
 
   // 敌人：每敌按 bands[0] 定区域·深度未知→0·宽收该敌子树 itemId。
   {
-    const dir = join(DATA, 'enemies');
-    let files = [];
-    try {
-      files = readdirSync(dir).filter((f) => f.endsWith('.json'));
-    } catch {
-      files = [];
-    }
-    for (const f of files) {
+    for (const f of listJsonNames(ENEMIES_DIR)) {
       let parsed;
       try {
-        parsed = JSON.parse(readFileSync(join(dir, f), 'utf8'));
+        parsed = readJsonAbs(join(ENEMIES_DIR, f));
       } catch {
         continue;
       }

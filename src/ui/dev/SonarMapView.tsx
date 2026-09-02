@@ -1,7 +1,8 @@
 // SonarMapView —— 声呐全图概览（dev 桶·2026-07-19 自 MapDevPanel 抽取；同日 MapDevPanel 删除·本组件接棒其可视化）
 //
 // 给一张 DiveMap + 其 zone，烤整图声呐底 + dev 专属节点/连边拓扑覆盖层：
-//   - 洞穴（可回头 zone）→ buildCaveGeometry + bakeCaveRGBA；开阔水域 → buildOpenWaterGeometry + bakeOpenWaterRGBA。
+//   - 洞穴（可回头 zone）→ buildCaveGeometry + bakeCaveRGBA；开阔水域 → buildOpenWaterGeometry + bakeOpenWaterRGBA
+//     （几何全在 engine/sonarGeometry + engine/openWaterRender·2026-09-02 自 ui 下沉）。
 //     与游戏内 SonarScanPanel 同一渲染函数＝单一来源、观感一致（只是整图全揭·无雾无扫）。
 //   - 连边/节点字覆盖层是 dev 专属（游戏内声呐不画·只 dev 面板看拓扑）。
 //
@@ -11,10 +12,15 @@
 import { useMemo, useRef, useEffect } from 'react';
 import './map-panel.css';
 import { zoneIsOpenWater } from '@/engine/zones';
-import { deriveMapLayout } from '../mapLayout';
-import { buildCaveGeometry, bakeCaveRGBA } from '../SonarScanPanel';
-import { buildOpenWaterGeometry, bakeOpenWaterRGBA, owFloorBottom } from '../openWaterRender';
-import { SONAR_PX_PER_M, SONAR_COL_W, CAVE_GEOM_MARGIN } from '@/engine/sonarGeometry';
+import { deriveMapLayout } from '@/engine/mapLayout';
+import { buildOpenWaterGeometry, bakeOpenWaterRGBA, owFloorBottom } from '@/engine/openWaterRender';
+import {
+  SONAR_PX_PER_M,
+  SONAR_COL_W,
+  CAVE_GEOM_MARGIN,
+  buildCaveGeometry,
+  bakeCaveRGBA,
+} from '@/engine/sonarGeometry';
 import type { DiveMap, DiveNode, ZoneDef } from '@/types';
 
 /** 节点类型 → 单字标注（dev 专属中文 kind 字·游戏内只 ↑/○/⌂·守欺骗轴）。 */

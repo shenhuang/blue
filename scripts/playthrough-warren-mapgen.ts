@@ -27,7 +27,7 @@ import {
 } from '../src/engine/warren-hunt';
 import { isWarrenLastStand, warrenArrivalEncounterId, WARREN_ENC } from '../src/engine/warren-hunt';
 import { makeHarness, type PtAssert } from './lib/pt';
-import { deriveMapLayout } from '../src/ui/mapLayout';
+import { deriveMapLayout } from '../src/engine/mapLayout';
 import { roomRadius, CH_BASE, CH_VAR, SMIN_K, WARP_AMP, SONAR_PX_PER_M, SONAR_COL_W } from '../src/engine/sonarGeometry';
 
 const pt = makeHarness('The Warren 三角洞型 + 追猎态（蜂群 boss SPEC §4/§8）');

@@ -19,12 +19,11 @@
 // 与既有门同族（纯 node·导出纯决策函数便于单测）。在 scripts/regress.mjs 注册为 check-status-fresh 任务。
 //   跑法： node scripts/check-status-fresh.mjs
 
-import { readFileSync, existsSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { ROOT, readText, report } from './lib/repo.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
 const STATUS = 'docs/STATUS.md';
 const LINE_CAP = 600; // 当前 ~503·留 ~1–2 session 余量后强制滚动归档（数值可调·作者最后统一调）
 const SCRIPT_EXTS = ['.ts', '.tsx', '.mjs'];
@@ -71,15 +70,14 @@ export function decideStatusFresh(text, scriptExists, { lineCap = LINE_CAP } = {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const text = readFileSync(resolve(ROOT, STATUS), 'utf-8');
+  const text = readText(STATUS);
   const scriptExists = (name) => SCRIPT_EXTS.some((e) => existsSync(resolve(ROOT, 'scripts', name + e)));
   const { fails, lineCount, refs } = decideStatusFresh(text, scriptExists);
-  if (fails.length) {
-    console.error('✘ STATUS.md 新鲜度门：\n');
-    for (const f of fails) console.error('  · ' + f);
-    console.error('\n  （只查结构性新鲜度·散文计数留 npm run handoff 的 git 真值。）');
-    process.exit(1);
-  }
-  console.log(`✓ STATUS.md 新鲜度门：顶部 blockquote 在且带日期·${lineCount}/${LINE_CAP} 行·点名 ${refs.length} 个脚本全部存在。`);
-  process.exit(0);
+  report({
+    failures: fails,
+    bullet: '  · ',
+    header: '✘ STATUS.md 新鲜度门：',
+    footer: '  （只查结构性新鲜度·散文计数留 npm run handoff 的 git 真值。）',
+    ok: `✓ STATUS.md 新鲜度门：顶部 blockquote 在且带日期·${lineCount}/${LINE_CAP} 行·点名 ${refs.length} 个脚本全部存在。`,
+  });
 }

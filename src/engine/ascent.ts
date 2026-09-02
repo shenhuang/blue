@@ -9,6 +9,7 @@ import { getZone } from './zones';
 import { getCave } from './caves';
 import { acephalumAscentBlockReason } from './acephalum-run'; // 菌势出洞门（SPEC §9/§12.1·非菌势 run 恒 null）
 import { N2 } from './nitrogen';
+import { oxygenDepthFactor } from './events'; // 氧耗深度因子单一源（ascentBudget 与 tickTurns 同读·本模块经 acephalum-run 本就可达 events·不新增环）
 
 // 氮气分档阈值 N2（SAFE/ONE_STOP/TWO_STOP）迁居 engine/nitrogen.ts（与饱和曲线同住·单点可调）。
 
@@ -29,15 +30,46 @@ export type AscentResult = {
   narrative: string[];
 };
 
-/** 计算上浮方案 */
-export function planAscent(run: RunState): AscentPlan {
+/**
+ * 深度段上浮回合数（**单一源**·纯函数）：每 5m 一段、每段 1 回合（不含减压停留）。
+ * planAscent（上浮屏 / 执行）与 ascentBudget（StatusBar 预告）同读——此前 StatusBar 自抄一份 `Math.ceil(depth / 5)`，
+ * 改一处不会同步另一处（2026-09-02 收口）。数值占位·defer-number-tuning。
+ */
+export function ascentDepthTurns(depth: number): number {
+  return Math.ceil(depth / 5);
+}
+
+/** 计算上浮方案（只读 stats.nitrogen + currentDepth·收 Pick 让 ascentBudget / 测试不必造整个 RunState）。 */
+export function planAscent(run: Pick<RunState, 'stats' | 'currentDepth'>): AscentPlan {
   const stops = computeRequiredStops(run.stats.nitrogen);
-  const depthTurns = Math.ceil(run.currentDepth / 5);
+  const depthTurns = ascentDepthTurns(run.currentDepth);
   return {
     stops,
     normalTurns: depthTurns + stops, // 每段 1 回合 + 每停留 1 回合
     rushedTurns: Math.ceil(depthTurns / 2),
   };
+}
+
+/** StatusBar 氧气预算预告（ascentBudget 的返回形状）。 */
+export type AscentBudget = {
+  /** 按当前深度氧耗因子折算、还能撑几个标准回合（floor） */
+  remainingOxygenTurns: number;
+  /** 正常上浮（含减压停留）所需回合 ＝ planAscent().normalTurns */
+  ascentTurns: number;
+  /** 氧气回合 < 安全上浮回合 ＝ 已过界 */
+  overstayed: boolean;
+};
+
+/**
+ * **UI 用 selector**（守 engine↛ui quirk #95·公式住引擎侧）：把 (氧气, 氮气, 深度) 派生成 StatusBar 那行
+ * 「氧气剩余 N 回合 · 安全上浮需 M 回合 · ⚠ 已过界」的三个数——氧耗因子读 events.ts::oxygenDepthFactor（与
+ * tickTurns 真扣氧同源）、上浮回合读 planAscent（与上浮屏同源）。此前这三个数在 StatusBar.tsx 里自算一遍，
+ * 显示告警与引擎真值是两处各写各的、改氧耗曲线不会同步到告警（2026-09-02 收口）。纯函数·不读随机·不入档。
+ */
+export function ascentBudget(run: Pick<RunState, 'stats' | 'currentDepth'>): AscentBudget {
+  const remainingOxygenTurns = Math.floor(run.stats.oxygen / oxygenDepthFactor(run.currentDepth));
+  const ascentTurns = planAscent(run).normalTurns;
+  return { remainingOxygenTurns, ascentTurns, overstayed: remainingOxygenTurns < ascentTurns };
 }
 
 export function computeRequiredStops(nitrogen: number): 0 | 1 | 2 | 3 {

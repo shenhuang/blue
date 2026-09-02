@@ -20,9 +20,9 @@
 // 跑法：node scripts/check-chart-poi-coords.mjs  或在 npm run regress 里作 check-chart-poi-coords 任务。
 // 退出码：全过=0，任一撞车=1。纯 node·无依赖·进程隔离友好。
 
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { readJson, report } from './lib/repo.mjs';
 
 /** "视为同一坐标"的世界单位阈值——两点解析后距离小于它即报红（浮点误差量级，非模糊密集判定）。 */
 const EPSILON = 1e-6;
@@ -78,28 +78,22 @@ export function findCoordCollisions(chartPoisJson, ownerPos) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const readJson = (p) => JSON.parse(readFileSync(p, 'utf-8'));
-  const chartPoisJson = readJson(resolve(ROOT, 'src/data/chart_pois.json'));
-  const lhFile = readJson(resolve(ROOT, 'src/data/lighthouse_upgrades.json'));
+  const chartPoisJson = readJson('src/data/chart_pois.json');
+  const lhFile = readJson('src/data/lighthouse_upgrades.json');
 
   const collisions = findCoordCollisions(chartPoisJson, ownerPositions(lhFile));
 
-  if (collisions.length) {
-    console.error(`✘ 海图坐标撞车 ${collisions.length} 处（两点 resolve 后绝对坐标完全相同）：\n`);
-    for (const c of collisions) {
-      console.error(
-        `  [${c.a.kind}] ${c.a.id}「${c.a.name ?? ''}」  <->  [${c.b.kind}] ${c.b.id}「${c.b.name ?? ''}」` +
-          `  绝对坐标 (${c.a.x.toFixed(3)}, ${c.a.y.toFixed(3)})`,
-      );
-    }
-    console.error(
-      '\n两点若同时在图上会完全叠在一起——命中分发（ChartViewport 最近距离）在此是平局，其中一个必然摸不到。' +
-        '\n改法：把其中一个的 mapX/mapY 偏移挪到附近的空位（参考本次案例挪动幅度 ~0.02–0.04，与同 owner 群里其它点留够距离）。',
-    );
-    process.exit(1);
-  }
-
-  console.log('✓ 海图坐标撞车门：anchors + roamingTemplates 两两 resolve 后绝对坐标均不重合。');
-  process.exit(0);
+  report({
+    failures: collisions.map(
+      (c) =>
+        `[${c.a.kind}] ${c.a.id}「${c.a.name ?? ''}」  <->  [${c.b.kind}] ${c.b.id}「${c.b.name ?? ''}」` +
+        `  绝对坐标 (${c.a.x.toFixed(3)}, ${c.a.y.toFixed(3)})`,
+    ),
+    bullet: '  ',
+    header: `✘ 海图坐标撞车 ${collisions.length} 处（两点 resolve 后绝对坐标完全相同）：`,
+    footer:
+      '两点若同时在图上会完全叠在一起——命中分发（ChartViewport 最近距离）在此是平局，其中一个必然摸不到。' +
+      '\n改法：把其中一个的 mapX/mapY 偏移挪到附近的空位（参考本次案例挪动幅度 ~0.02–0.04，与同 owner 群里其它点留够距离）。',
+    ok: '✓ 海图坐标撞车门：anchors + roamingTemplates 两两 resolve 后绝对坐标均不重合。',
+  });
 }

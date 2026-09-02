@@ -20,6 +20,7 @@
 //
 // 退出码：硬门任一断裂=1；全过（含仅有软警告）=0。
 import { buildEconomyDag, auditReachability } from './lib/economy-dag.mjs';
+import { report } from './lib/repo.mjs';
 
 const dag = buildEconomyDag();
 const { violations, warnings } = auditReachability(dag);
@@ -30,22 +31,18 @@ if (warnings.length) {
   for (const w of warnings) console.warn('  · [' + w.code + '] ' + w.msg);
 }
 
-if (violations.length) {
-  console.error(`✗ check-economy-reachability：${violations.length} 处供需/DAG 断裂`);
-  for (const e of violations) console.error('  - [' + e.code + '] ' + e.msg);
-  console.error(
-    '\n  怎么办：补获取源（事件 loot / 敌人掉落 / 柱 grantsItem）·或把成本改指有源料；' +
-      '\n  F1：别让浅档要更深才产的料；F2：跨区门指向已可达浅档/掉落·非对方 capstone；F4：单柱跨区门收到 ≤2（太密就并料/本区补源）；区域序/归属在 scripts/lib/economy-dag.mjs。',
-  );
-  process.exit(1);
-}
-
 const sinkMats = new Set();
 let costN = 0;
 for (const b of dag.builds) for (const m of b.mats) (sinkMats.add(m.itemId), costN++);
-console.log(
-  `✓ check-economy-reachability：${costN} 处建造成本 · ${sinkMats.size} 种材料 · 在册有源 + F1 单调 + F2 无结 + F4 稀疏` +
+report({
+  failures: violations.map((e) => '[' + e.code + '] ' + e.msg),
+  gap: false,
+  header: `✗ check-economy-reachability：${violations.length} 处供需/DAG 断裂`,
+  footer:
+    '\n  怎么办：补获取源（事件 loot / 敌人掉落 / 柱 grantsItem）·或把成本改指有源料；' +
+    '\n  F1：别让浅档要更深才产的料；F2：跨区门指向已可达浅档/掉落·非对方 capstone；F4：单柱跨区门收到 ≤2（太密就并料/本区补源）；区域序/归属在 scripts/lib/economy-dag.mjs。',
+  ok:
+    `✓ check-economy-reachability：${costN} 处建造成本 · ${sinkMats.size} 种材料 · 在册有源 + F1 单调 + F2 无结 + F4 稀疏` +
     `（源池 ${dag.sourcesByItem.size} 种·含 Mira ${dag.miraBuyable.size}）` +
     (warnings.length ? ` · ${warnings.length} 软警告(F5·defer)` : ''),
-);
-process.exit(0);
+});

@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // 全绿回归 runner —— 一条命令跑完整套回归门，进程隔离 + 并行。
 //
-// 取代「每步手动分批跑 21 个 playthrough」的旧约定（见 docs/HANDOFF.md §9）。
+// 取代「每步手动分批跑全部 scripts/playthrough*.ts」的旧手工约定。
 // 把回归文化（quirk #22/#26）做成单命令：
-//   tsc 类型检查 + 全部 scripts/playthrough*.ts + verify-tutorial.mjs
-//   + smoke-chart-ui.tsx + 生产 vite build（落临时目录）。
+//   tsc 类型检查（src + scripts）+ 全部 scripts/playthrough*.ts（按文件名自动收编）+ check-*.mjs 静态门
+//   + smoke-*.{tsx,mjs} SSR smoke + 生产 vite build（落临时目录）。
 //
 // 设计要点：
 //   - 每个 playthrough 各起一个 tsx 子进程 → 全局 Math.random patch（#22）互不污染，可放心并行。
-//   - 全部 playthrough 均已种子化（含 playthrough.ts·见其顶 PLAYTHROUGH_SEED·quirk #129）→ 确定性·无 flake·无需重试。
+//   - 全部 playthrough 均已种子化（含 playthrough.ts·见其顶 PLAYTHROUGH_SEED·quirk #129）→ 确定性·无 flake·
+//     runner 无重试机制（失败即真红·别拿 retry 盖回归）。
 //   - 默认串行约 30–60s 的活儿，并行后墙钟通常 < 15s。
 //
 // 用法：
@@ -59,7 +60,7 @@ const skipTerms = skipArg ? skipArg.split(',').map((s) => s.trim()).filter(Boole
 // name 用于 --only / --skip 过滤；cmd[0] 是可执行文件，cwd 固定 ROOT。
 const buildOut = mkdtempSync(join(tmpdir(), 'blue-regress-build-'));
 
-/** @type {{name:string, cmd:string[], retries?:number}[]} */
+/** @type {{name:string, cmd:string[]}[]} */
 const tasks = [];
 
 // 类型检查（最慢的单项之一，先排）
@@ -106,7 +107,7 @@ if (missingBuildNative === null) {
 // 装的 → esbuild 平台失配，这批会齐刷刷红（纯环境噪声·与改动无关），逼出「全红＝沙箱限制、忽略」的人工论证。
 // 除非 ESBUILD_BINARY_PATH 指向 Linux esbuild（[[blue_regress_sandbox]] 的 /tmp fix·nightly 用），否则下面
 // 自动把它们剔出本次运行、留给 Mac/nightly 全绿——判定与 psm gatePlan 的 runnable 同源（quirk #165）、与上面
-// canBuild 同范式（quirk #147）。typecheck（tsc）+ check-*（node）+ verify-tutorial（node）不靠 esbuild·照跑。
+// canBuild 同范式（quirk #147）。typecheck（tsc）+ check-*（node）不靠 esbuild·照跑。
 const canRunTsx = process.platform !== 'linux' || !!process.env.ESBUILD_BINARY_PATH;
 
 // （端到端教学验证 verify-tutorial 已随开放水域/tutorial/ch1 内容清空删除·2026-07-12 白板收口。）
@@ -127,9 +128,10 @@ tasks.push({ name: 'check-event-dc', cmd: ['node', join('scripts', 'check-event-
 // POI 专属事件门（纯 node·DiveEvent.poiId 必须命中 chart_pois.json 真实 POI·拼错=软锁，见 scripts/check-event-poi.mjs）
 tasks.push({ name: 'check-event-poi', cmd: ['node', join('scripts', 'check-event-poi.mjs')] });
 
-// 事件注册门（纯 node·机制化 quirk #260：src/data/events/*.json 每个事件 id 必须经 zones.ts 的
-// for-of 注册构造接进 EVENT_DB，否则 getEventById 静默返 undefined→「[事件未找到]」·见 scripts/check-event-registered.mjs）
-tasks.push({ name: 'check-event-registered', cmd: ['node', join('scripts', 'check-event-registered.mjs')] });
+// 事件注册门（机制化 quirk #260：src/data/events/*.json 每个事件 id 必须能经 engine `getEventById` 从
+// EVENT_DB 取到，否则运行期静默返 undefined→「[事件未找到]」·见 scripts/check-event-registered.mjs）
+// 2026-09-02 起走 tsx 直接 import engine（不再正则扫 zones.ts 的注册拼法）⇒ 沙箱无 esbuild 时随其它 tsx 任务剔出、留 Mac/nightly。
+tasks.push({ name: 'check-event-registered', cmd: [tsx, join('scripts', 'check-event-registered.mjs')] });
 
 // 主角语调门（纯 node·禁直白情绪/生理戏剧化命名·扫事件正文+日志页·把 [[protagonist-voice]] 散文落成会红的门·漂移修 quirk #184·见 scripts/check-protagonist-voice.mjs）
 tasks.push({ name: 'check-protagonist-voice', cmd: ['node', join('scripts', 'check-protagonist-voice.mjs')] });
@@ -155,13 +157,15 @@ tasks.push({ name: 'check-harness-resolveoption', cmd: ['node', join('scripts', 
 // 敌人库四条门（纯 node·registry 不过期 + 引用完整 + 无孤儿 + 有 baseline，见 scripts/check-enemy-refs.mjs）
 tasks.push({ name: 'check-enemy-refs', cmd: ['node', join('scripts', 'check-enemy-refs.mjs')] });
 
-// 图鉴「整体条目」四条门（纯 node·id ⊆ BOSS_IDS + 成员 defId 在册 + 文案无空栏 + capstone 在册
+// 图鉴「整体条目」四条门（id ⊆ BOSS_IDS + 成员 defId 在册 + 文案无空栏 + capstone 在册
 // ·2026-07-26 boss 击败收口·见 scripts/check-boss-codex.mjs）
-tasks.push({ name: 'check-boss-codex', cmd: ['node', join('scripts', 'check-boss-codex.mjs')] });
+// 2026-09-02 起走 tsx 直接 import engine/bossDefeat 的 BOSS_IDS/BOSS_CAPSTONE_DEF_ID（不再正则抠源码）。
+tasks.push({ name: 'check-boss-codex', cmd: [tsx, join('scripts', 'check-boss-codex.mjs')] });
 
-// 灯塔深度上限门（纯 node·caps 严格单调 / lighthouseId 在册 / 派生 id 不撞 / _ch1MaxTier 注解不腐烂
+// 灯塔深度上限门（caps 严格单调 / lighthouseId 在册 / 派生 id 不撞 / _ch1MaxTier 注解不腐烂
 // + POI owner 归属软警告·2026-07-25 深度门重做·取代随深度柱一起删掉的旧 check-dive-refs·见 scripts/check-depth-tiers.mjs）
-tasks.push({ name: 'check-depth-tiers', cmd: ['node', join('scripts', 'check-depth-tiers.mjs')] });
+// 2026-09-02 起走 tsx 直接 import engine/depthTiers 的派生 id 函数（此前本地复刻 + 「必须逐字一致」注释＝散文守约）。
+tasks.push({ name: 'check-depth-tiers', cmd: [tsx, join('scripts', 'check-depth-tiers.mjs')] });
 
 // 感知门·地标永不带门 门（感知门 SPEC §7·静态 zone.gates schema + 高密度撒门 post 断言地标零门·见 scripts/check-gate-skeleton.mjs）
 // 走 tsx（import engine 生成图）⇒ 沙箱无 esbuild 时自动剔出、留 Mac/nightly（同其它 tsx 行为测）。
@@ -235,17 +239,24 @@ tasks.push({ name: 'check-weekend-base', cmd: ['node', join('scripts', 'check-we
 // 文件行数 ratchet 门（纯 node·src 默认预算 900 行·超标须 baseline 显式条目且只紧不松〔--update 收缩〕·防 combat/mapgen 拆完再长回去·见 scripts/check-file-budget.mjs）
 tasks.push({ name: 'check-file-budget', cmd: ['node', join('scripts', 'check-file-budget.mjs')] });
 
+// React hooks 顺序门（纯 node·typescript 编译器 API·零新依赖：R1 hook 不得在条件/循环/回调里调用 + R2 hook 不得出现在
+// 可能早退的语句之后·2026-09-02 SeaChartView 建造面板「Rendered fewer hooks than expected」白屏那类·仓里无 eslint，
+// 12 处 `eslint-disable react-hooks/…` 注释此前只是装饰·见 scripts/check-hooks-order.mjs）
+tasks.push({ name: 'check-hooks-order', cmd: ['node', join('scripts', 'check-hooks-order.mjs')] });
+
 // flag setter scope 门（纯 node·applyFlags〔下潜域〕置位却被持久消费 → 本该 setProfileFlags·quirk #160/#161·incident #184）
 tasks.push({ name: 'check-flag-setter', cmd: ['node', join('scripts', 'check-flag-setter.mjs')] });
 
-// 数据结构门（纯 node·src/data+scenarios 全 *.json 可解析 + id 集合无重复·防新字段/坏数据静默上车）
+// 数据结构门（纯 node·src/data+scenarios 全 *.json 可解析 + id 集合无重复 + 每个数据文件顶层键与引擎读法一致
+// 〔TOP_LEVEL_SHAPES·2026-09-02·堵 `file.enemies ?? []` 那类拼错顶层键即静默变空〕·防新字段/坏数据静默上车）
 tasks.push({ name: 'check-data-schema', cmd: ['node', join('scripts', 'check-data-schema.mjs')] });
 
 // 月相窗门「无软锁 + schema」门（纯 node·lunarWindow 合法相位 + Ch.1 主线 anchor 无月相窗·SPEC §7·月相潮汐）
 tasks.push({ name: 'check-lunar-reach', cmd: ['node', join('scripts', 'check-lunar-reach.mjs')] });
 
-// POI 固定资源 save 级别名门（纯 node·同 POI 内两条 save 脉不得共享 itemId·quirk #163）
-tasks.push({ name: 'check-poi-resources', cmd: ['node', join('scripts', 'check-poi-resources.mjs')] });
+// POI 固定资源 save 级别名门（同 POI 内两条 save 脉不得共享 itemId·quirk #163）
+// 2026-09-02 起走 tsx 直接 import engine/zones 的 eventLootItemIds（不再本地复刻同口径）。
+tasks.push({ name: 'check-poi-resources', cmd: [tsx, join('scripts', 'check-poi-resources.mjs')] });
 
 // 海图坐标撞车门（纯 node·quirk #215·anchors/roamingTemplates resolve 后绝对坐标两两不得重合——重合＝命中分发平局、
 // 其中一点必然摸不到·实测案例见 scripts/check-chart-poi-coords.mjs 头注）
@@ -306,12 +317,12 @@ const playthroughs = readdirSync(join(ROOT, 'scripts'))
   .sort();
 for (const f of playthroughs) {
   const name = basename(f, '.ts'); // e.g. playthrough-sonar
-  // 全部 playthrough 已种子化（确定性·quirk #129）→ 不再重试：失败即真红，别拿 retry 盖回归。
+  // 全部 playthrough 已种子化（确定性·quirk #129）→ runner 不重试：失败即真红，别拿 retry 盖回归。
   tasks.push({ name, cmd: [tsx, join('scripts', f)] });
 }
 
-// ---- 沙箱无 esbuild → 剔出 tsx 任务（保 typecheck + 静态门 + verify-tutorial 跑·全量留 Mac/nightly）----
-// 按「可执行文件 == tsx」精确判定（非名字模式）：自动覆盖将来任何 tsx 任务·且不误伤 node 跑的 verify-tutorial。
+// ---- 沙箱无 esbuild → 剔出 tsx 任务（保 typecheck + 静态门跑·全量留 Mac/nightly）----
+// 按「可执行文件 == tsx」精确判定（非名字模式）：自动覆盖将来任何 tsx 任务·且不误伤 node 跑的 check-* 静态门。
 let deferredTsx = [];
 if (!canRunTsx) {
   deferredTsx = tasks.filter((t) => t.cmd[0] === tsx).map((t) => t.name);
@@ -338,7 +349,7 @@ if (selected.length === 0) {
 
 if (listOnly) {
   console.log(`将运行 ${selected.length} 个任务（并发 ${concurrency}）：`);
-  for (const t of selected) console.log('  ' + t.name + (t.retries ? `  (重试 ${t.retries})` : ''));
+  for (const t of selected) console.log('  ' + t.name);
   process.exit(0);
 }
 
@@ -362,22 +373,14 @@ function runOnce(task) {
   });
 }
 
+// 单跑一次·无重试（全部任务确定性·见文件头「设计要点」）。
 async function runTask(task) {
   const started = Date.now();
-  let attempt = 0;
-  let result;
-  const maxAttempts = 1 + (task.retries || 0);
-  do {
-    attempt++;
-    result = await runOnce(task);
-    if (result.code === 0) break;
-  } while (attempt < maxAttempts);
+  const result = await runOnce(task);
   const ms = Date.now() - started;
   const ok = result.code === 0;
-  const flaked = ok && attempt > 1;
-  const tag = ok ? (flaked ? `✓ (重试 ${attempt - 1}×后过)` : '✓') : '✗';
-  console.log(`${tag}  ${task.name}  ${(ms / 1000).toFixed(1)}s`);
-  return { name: task.name, ok, ms, attempt, out: result.out };
+  console.log(`${ok ? '✓' : '✗'}  ${task.name}  ${(ms / 1000).toFixed(1)}s`);
+  return { name: task.name, ok, ms, out: result.out };
 }
 
 // vite 在沙箱里删不掉自己的 config 临时文件（mount 不能 unlink·quirk #1），每跑一次
@@ -421,7 +424,6 @@ async function main() {
   await Promise.all(workers);
 
   const failed = results.filter((r) => !r.ok);
-  const flaked = results.filter((r) => r.ok && r.attempt > 1);
   console.log('─'.repeat(48));
   // 沙箱子集（deferredTsx 非空）绝不打「全绿」——一眼扫过容易误读成可发布。打 SUBSET·不可发布。
   const headline = failed.length
@@ -432,7 +434,6 @@ async function main() {
   console.log(
     headline +
       ` · ${results.length - failed.length}/${results.length} 通过` +
-      (flaked.length ? ` · ${flaked.length} 个重试后过` : '') +
       ` · 墙钟 ${((Date.now() - wall) / 1000).toFixed(1)}s`,
   );
 

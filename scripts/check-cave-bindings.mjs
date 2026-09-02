@@ -6,12 +6,10 @@
 //     resolveCaveEntryNode 运行时也对非法 entryNodeId 回退 startNodeId 防白屏。
 // 跑法： node scripts/check-cave-bindings.mjs
 
-import { readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { DATA, readJson as readJsonAbs, report } from './lib/repo.mjs';
 
-const DATA = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data');
-const readJson = (p) => JSON.parse(readFileSync(join(DATA, p), 'utf8'));
+const readJson = (p) => readJsonAbs(join(DATA, p));
 
 const errors = [];
 const warns = [];
@@ -85,9 +83,9 @@ for (const [caveId, flag] of traversalFlagOf) {
 
 // ── 输出 ──
 for (const w of warns) console.warn('⚠ ' + w);
-if (errors.length) {
-  for (const e of errors) console.error('✗ ' + e);
-  console.error(`\n✗ 持久洞绑定门失败（${errors.length} 错）`);
-  process.exit(1);
-}
-console.log(`✓ 持久洞绑定门通过（${caves.length} 洞·${caveEntryCount} 条 caveEntry 绑定·${warns.length} 警告）`);
+report({
+  failures: errors,
+  bullet: '✗ ',
+  footer: `✗ 持久洞绑定门失败（${errors.length} 错）`,
+  ok: `✓ 持久洞绑定门通过（${caves.length} 洞·${caveEntryCount} 条 caveEntry 绑定·${warns.length} 警告）`,
+});

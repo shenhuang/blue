@@ -2,16 +2,21 @@
 // combat-mechanics.ts / combat-warren.ts 同族拆法：自包含钩子，全部由 EnemyInstance.affixes 数据驱动，
 // 不带词条的普通敌人在每个钩子里都是 no-op（或早退）⇒ 无词条战斗逐字节不变。
 //
-// 依赖：combat.ts 的共享工具（setCombat/pushCombatLog/enemyAttackPlayer）+ affixes.ts 的判定/常量
-// （hasAffix/BERSERK_EXTRA_ATTACKS/REGEN_HP_FRACTION/VENOM_STATUS）。combat.ts ↔ combat-affixes.ts
-// 互为静态 import，但两边模块顶层互不调用（只在运行时进函数体）——ESM 循环加载安全（同 combat-mechanics.ts 的约定）。
+// 依赖：combat-core.ts 的原语（setCombat/pushCombatLog）+ affixes.ts 的判定/常量
+// （hasAffix/BERSERK_EXTRA_ATTACKS/REGEN_HP_FRACTION/VENOM_STATUS）。本文件是钩子层：**不回引 combat.ts**
+// （2026-09-02 拆环·check-boundaries 规则十二）——berserk 要「再打一下」用的 enemyAttackPlayer 是编排层的
+// 东西，由 combat.ts 在调用点**作参数注入**（见 applyBerserkExtraAttacks 的 `attack` 参数），而不是从这里回
+// import。此前那句「互为静态 import、顶层互不调用 ⇒ 循环加载安全」说的只是加载期不炸，import 图上仍是环。
 //
 // 硬壳（hardshell）防御力乘数与灵巧（nimble）闪避判定不在本文件：hardshell 计算太贴 applyAttack 的伤害管线、
 // 留在 combat.ts 内联；nimble 判定（resolveDodge）无状态可变、纯函数，已外移进 affixes.ts（见该文件）。
 
 import type { GameState, EnemyInstance, EnemyDef } from '@/types';
 import { hasAffix, BERSERK_EXTRA_ATTACKS, REGEN_HP_FRACTION, VENOM_STATUS } from './affixes';
-import { setCombat, pushCombatLog, enemyAttackPlayer } from './combat';
+import { setCombat, pushCombatLog } from './combat-core';
+
+/** 「某敌人打玩家一下」的形状（＝ combat.ts::enemyAttackPlayer 的签名·由编排层注入·钩子层不认识它的实现）。 */
+export type EnemyAttackFn = (state: GameState, enemy: EnemyInstance) => GameState;
 
 /**
  * 狂暴词条（berserk）：本回合出手后再追加 BERSERK_EXTRA_ATTACKS 次攻击（runEnemyTurn 敌人常规攻击之后调用）。
@@ -19,8 +24,9 @@ import { setCombat, pushCombatLog, enemyAttackPlayer } from './combat';
  * 敌人回合中途反过来眩晕攻击者的机制，但这里按规范防御式检查，为将来的反击/荆棘类效果留口）、
  * 玩家还活着（player HP≤0 时下面 applyPlayerAction 会走 executeDeath 收束，这里不必再打）。
  * 无 berserk 词条 → 首行早退，零额外 RNG/状态改动（既有 baseline 逐字节不变）。
+ * `attack`＝那「一下」怎么打（combat.ts 传 enemyAttackPlayer·注入而非回 import·见档头）。
  */
-export function applyBerserkExtraAttacks(state: GameState, cur: EnemyInstance): GameState {
+export function applyBerserkExtraAttacks(state: GameState, cur: EnemyInstance, attack: EnemyAttackFn): GameState {
   let s = state;
   if (!hasAffix(cur.affixes, 'berserk')) return s;
   for (let i = 0; i < BERSERK_EXTRA_ATTACKS; i++) {
@@ -30,7 +36,7 @@ export function applyBerserkExtraAttacks(state: GameState, cur: EnemyInstance): 
     if (!attackerNow || attackerNow.hp <= 0) break;
     if (attackerNow.statuses.some((st) => st.kind === 'stunned')) break;
     if (!s.run || s.run.stats.hp <= 0) break;
-    s = enemyAttackPlayer(s, attackerNow);
+    s = attack(s, attackerNow);
   }
   return s;
 }

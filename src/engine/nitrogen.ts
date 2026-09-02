@@ -13,7 +13,8 @@ export const N2 = { SAFE: 40, ONE_STOP: 60, TWO_STOP: 80 } as const;
 /** 模型旋钮（首版·playtest 起点·SPEC §8）。 */
 const NITROGEN = {
   // （旧 PRESSURE_SCALE=50「环境压代理斜率」已删·2026-07-25：本模块零消费者——真正在用那个 50 的是
-  //  events.ts 氧耗 `1 + depth/50`，两处各写各的、改一处不会同步另一处。留个死常量在这只会让人以为它是单一源。）
+  //  氧耗 `1 + depth/50`，现已收口到 events.ts::oxygenDepthFactor 单一源（tickTurns 真扣氧 + ascent.ts::ascentBudget
+  //  的 StatusBar 预告同读·2026-09-02）。留个死常量在这只会让人以为它是单一源。）
   /** 饱和上限曲线常数：ceiling(d)=100·(1−e^(−d/CEILING_D0))。越大 → 深处越不易顶满。 */
   CEILING_D0: 100,
   /** 吸/排氮半衰期（回合）：每 τ 回合向 ceiling 靠拢一半。越小 → 停留越快见效。 */

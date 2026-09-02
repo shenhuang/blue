@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 架构边界检查（规则一至九·规则四已随负伤系统整套下线停用，命中任一活跃规则即打印 file:line 并退出 1）：
+// 架构边界检查（规则一至十二·规则四已随负伤系统整套下线停用，命中任一活跃规则即打印 file:line 并退出 1）：
 //
 // 规则一：engine ↛ ui —— 引擎层不得依赖 UI 层 / React。
 //   扫 src/engine/**/*.ts(x) 的模块说明符：
@@ -66,6 +66,17 @@
 //   这条判定此前以字面量散在六处，**而 executeAscent 整条漏掉**（上浮扣氧到 0 也照样浮上岸）。
 //   判据：engine 内除 death.ts 外，非注释行不得出现 `.oxygen <= 0` / `< 1` / `=== 0`。
 //
+// 规则十二：engine 内无 import 环（2026-09-02·拆 combat 12 文件强连通分量时立）。
+//   扫 src/engine/**/*.ts 的 import 说明符（复用 SPEC_RE·先剥注释），只保留解析到 engine 内文件的边
+//   （`./x` / `../x` / `@/engine/x`），**`import type` 也算边**（分层不许类型环），Tarjan 求强连通分量：
+//   分量 > 1 文件即红（自环也红），打印每个环的成员列表 + 一条具体环路。求环纯函数在 lib/import-cycles.mjs。
+//   为什么「运行期没炸」不算数：combat.ts 与 combat-mechanics / combat-warren / combat-veil / stalker …
+//   此前互为静态 import，回引都在函数体内用、模块顶层互不调用，ESM 循环加载碰巧安全——但 import 图上那
+//   就是一整块 12 文件的强连通分量：**分层不成立**（谁在谁之上说不清、新钩子随手回引编排层不会被任何东西拦），
+//   **affected 选测也只能把 12 个文件当一块**（改一处 = 全跑）。散文「顶层互不调用不入环」维持不住，落成门。
+//   修法（三个先例）：共用原语下沉到叶子模块（`mapgen-shared.ts` / `combat-core.ts`）；要调编排层的那一个函数
+//   抬到编排层之上（`veil-arrival.ts`）；编排层的回调走参数注入（`combat-affixes.ts::applyBerserkExtraAttacks`）。
+//
 // 把此前靠散文（CLAUDE.md / 评审记忆）维持的解耦约定做成会在 `npm run regress`
 // 里失败的门。现状 0 违例 → 直接绿；以后谁越界，这个门会红——不再靠下一个
 // agent 读懂散文来遵守。
@@ -76,7 +87,8 @@
 
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join, relative } from 'node:path';
+import { dirname, resolve, join, relative, basename } from 'node:path';
+import { findImportCycles, stripComments } from './lib/import-cycles.mjs'; // 规则十二的求环 + 剥注释纯函数（单测在 __tests__/check-boundaries.test.mjs）
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(__dirname, '..');
@@ -95,9 +107,11 @@ function collectTs(dir) {
 }
 
 // 抽出模块说明符：import/export ... from '...'（含多行 import·锚在 from）
-// + 动态 import('...') + require('...')。扫全文（非逐行）以兼容多行 import。
+// + 动态 import('...') + require('...') + 副作用裸 import '...'（2026-09-02 随规则十二补：`import './x'` 没有
+//   from，此前三条都抓不到——对规则十二是一条能绕过环检查的缝；对规则一 / 五只是多抓一种写法，现状零命中）。
+// 扫全文（非逐行）以兼容多行 import。
 const SPEC_RE =
-  /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/g;
+  /\bfrom\s*['"]([^'"]+)['"]|\bimport\s*\(\s*['"]([^'"]+)['"]\s*\)|\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)|\bimport\s*['"]([^'"]+)['"]/g;
 
 // 违规判定（精确·避免把 'build'〔含 ui 子串〕、'@/ui-utils' 等误判）
 const REACT_RE = /^react(-dom)?(\/|$)/; // react · react-dom · react/jsx-runtime · react-dom/server
@@ -118,7 +132,7 @@ for (const file of engineFiles) {
   let m;
   SPEC_RE.lastIndex = 0;
   while ((m = SPEC_RE.exec(text))) {
-    const spec = m[1] || m[2] || m[3];
+    const spec = m[1] || m[2] || m[3] || m[4];
     if (!spec) continue;
     let why = null;
     if (REACT_RE.test(spec)) why = 'React';
@@ -212,7 +226,7 @@ for (const file of gameFiles) {
   let m;
   SPEC_RE.lastIndex = 0;
   while ((m = SPEC_RE.exec(text))) {
-    const spec = m[1] || m[2] || m[3];
+    const spec = m[1] || m[2] || m[3] || m[4];
     if (!spec) continue;
     if (DEV_DIR_SPEC_RE.test(spec) || DEV_ROOT_SPEC_RE.test(spec)) {
       devImportViolations.push({ file: relative(ROOT, file), line: lineOf(text, m.index), spec });
@@ -387,7 +401,61 @@ for (const file of engineFiles) {
   }
 }
 
+// ── 规则十二：engine 内无 import 环（2026-09-02·拆 combat 12 文件强连通分量时立）──
+// 边＝「importer → 被 import 的 engine 文件」，`import type` 同样算（分层不许类型环）；说明符解析只认
+// `./x` / `../x` / `@/engine/x`（types / data / npm 都在图外·忽略）。**先剥注释再扫**：档头常写
+// 「别再 `from './combat'`」这种反例，不剥会把散文当成边、凭空造环（rule 11 的「注释行不算」同一精神）。
+// 求环本身（Tarjan SCC·自环也算·输出确定）在 lib/import-cycles.mjs，单测喂合成小图钉死语义。
+const engineFileSet = new Set(engineFiles);
+function resolveEngineSpec(fromFile, spec) {
+  let base;
+  if (spec.startsWith('.')) base = resolve(dirname(fromFile), spec);
+  else if (spec.startsWith('@/engine/')) base = resolve(ENGINE_DIR, spec.slice('@/engine/'.length));
+  else return null;
+  for (const cand of [base, `${base}.ts`, `${base}.tsx`, join(base, 'index.ts')]) {
+    if (engineFileSet.has(cand)) return cand;
+  }
+  return null;
+}
+// 剥注释用 lib/import-cycles.mjs::stripComments（单遍扫描·认行注释 / 块注释 / 字符串·有单测）——不能用两条 replace 凑：
+// 档头里的 `scenarios/combat/*.json` 这种 glob 会被当成块注释开头、一路吞到下一个 `*/`，把 combat-veil /
+// combat-turnend / combat-veil-organs 的 import 行整段吃掉（拆环前实测 12 个成员少算成 9 个）。
+const engineEdges = new Map();
+let engineEdgeCount = 0;
+for (const file of engineFiles) {
+  const text = stripComments(readFileSync(file, 'utf-8'));
+  const out = [];
+  let m;
+  SPEC_RE.lastIndex = 0;
+  while ((m = SPEC_RE.exec(text))) {
+    const spec = m[1] || m[2] || m[3] || m[4];
+    if (!spec) continue;
+    const target = resolveEngineSpec(file, spec);
+    if (target) out.push(target);
+  }
+  engineEdges.set(file, out);
+  engineEdgeCount += out.length;
+}
+const importCycles = findImportCycles(engineEdges).map((c) => ({
+  members: c.members.map((f) => relative(ROOT, f)),
+  path: c.path.map((f) => basename(f)),
+}));
+
 let failed = false;
+
+if (importCycles.length) {
+  failed = true;
+  console.error('✘ engine 内 import 环：src/engine 的 import 图必须是 DAG（含 import type·规则十二）\n');
+  for (const c of importCycles) {
+    console.error(`  环（${c.members.length} 文件）：${c.members.join('  ')}`);
+    console.error(`    一条环路：${c.path.join(' → ')}`);
+  }
+  console.error(
+    `\n共 ${importCycles.length} 个环。回引只在函数体里用、运行期不炸 ≠ 没有环：import 图上它就是环——分层随之不成立、` +
+      `\naffected 选测也只能把整个分量当一块跑。修（三个先例）：两边共用的原语下沉到叶子模块（mapgen-shared.ts / combat-core.ts）；` +
+      `\n要调编排层的那一个函数抬到编排层之上（veil-arrival.ts）；编排层的回调走参数注入（combat-affixes.ts::applyBerserkExtraAttacks）。\n`,
+  );
+}
 
 if (anoxiaInlineViolations.length) {
   failed = true;
@@ -536,6 +604,7 @@ console.log(
     `；敌人 JSON 无已删机制的死键（evasion/hitBonus/attackInOrder/headEnrage/shieldedBy/maternalBehavior）` +
     `；敌人 JSON 词条字段合法且不重复（affixes/randomAffixes/affixesOverride·登记 id ${VALID_AFFIX_IDS.size} 个）` +
     `；engine 的 *MoveBlockReason 全部接进 NodeSelectView·*TargetBlockReason 全部接进 CombatView` +
-    `；缺氧致死无内联（唯一判点 death.ts::anoxiaDeath）`,
+    `；缺氧致死无内联（唯一判点 death.ts::anoxiaDeath）` +
+    `；engine 内无 import 环（${engineFiles.length} 文件·${engineEdgeCount} 条边·含 import type）`,
 );
 process.exit(0);

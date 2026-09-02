@@ -10,13 +10,12 @@
 // 启发式（够用·harness 调用都是单行无内层括号）：逐行匹配 resolveOption(...)，按顶层逗号数参；<3 即红。
 // 多行调用 / 内层括号会漏判（false-negative·不误杀）——harness 现状无此形态。
 // 跑法：node scripts/check-harness-resolveoption.mjs
-import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join, relative } from 'node:path';
+import { readdirSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { ROOT, readText, rel, report } from './lib/repo.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
-const DIR = resolve(ROOT, 'tools/playtest-llm');
+// 只看 tools/playtest-llm 直接子级的 .ts（非递归·harness 现状扁平）。
+const DIR = join(ROOT, 'tools/playtest-llm');
 
 const files = existsSync(DIR)
   ? readdirSync(DIR).filter((f) => f.endsWith('.ts')).map((f) => join(DIR, f))
@@ -24,7 +23,7 @@ const files = existsSync(DIR)
 
 const violations = [];
 for (const full of files) {
-  const lines = readFileSync(full, 'utf-8').split('\n');
+  const lines = readText(full).split('\n');
   lines.forEach((line, i) => {
     const trimmed = line.trim();
     if (trimmed.startsWith('//') || trimmed.startsWith('*') || trimmed.startsWith('import')) return;
@@ -33,24 +32,19 @@ for (const full of files) {
     const args = m[1].split(',').map((s) => s.trim()).filter(Boolean);
     if (args.length < 3) {
       violations.push(
-        `${relative(ROOT, full)}:${i + 1}\n      resolveOption 只有 ${args.length} 参 → 漏传父事件` +
+        `${rel(full)}:${i + 1}\n      resolveOption 只有 ${args.length} 参 → 漏传父事件` +
           `（oncePerSave 的 event_seen 不会写·该事件跨 run 重播）`,
       );
     }
   });
 }
 
-if (violations.length) {
-  console.error('✘ harness resolveOption 三参门：tools/playtest-llm 内有调用漏传父事件\n');
-  for (const v of violations) console.error(`  ${v}`);
-  console.error(
-    '\n修：resolveOption(state, opt, ev) 第三参传上方 getEventById 得到的事件' +
-      '（见 engine/events.ts::resolveOption 注释 + QUIRKS）。',
-  );
-  process.exit(1);
-}
-
-console.log(
-  `✓ harness resolveOption 三参门：扫 ${files.length} 个 tools/playtest-llm 文件·所有 resolveOption 均传父事件`,
-);
-process.exit(0);
+report({
+  failures: violations,
+  bullet: '  ',
+  header: '✘ harness resolveOption 三参门：tools/playtest-llm 内有调用漏传父事件',
+  footer:
+    '修：resolveOption(state, opt, ev) 第三参传上方 getEventById 得到的事件' +
+    '（见 engine/events.ts::resolveOption 注释 + QUIRKS）。',
+  ok: `✓ harness resolveOption 三参门：扫 ${files.length} 个 tools/playtest-llm 文件·所有 resolveOption 均传父事件`,
+});

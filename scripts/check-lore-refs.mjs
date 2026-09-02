@@ -16,15 +16,13 @@
 // 跑法： node scripts/check-lore-refs.mjs
 //        node scripts/check-lore-refs.mjs --update-baseline   # 重算基线（初始化/收缩·别用来洗白新 typo）
 
-import { readFileSync, readdirSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join, relative } from 'node:path';
+import { resolve, join } from 'node:path';
+import { DATA, ROOT, readJson, rel, walk } from './lib/repo.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
-const DATA_DIR = resolve(ROOT, 'src/data');
-const LORE_FILE = resolve(ROOT, 'src/data/lore.json');
-const BASELINE_FILE = resolve(__dirname, 'lore-refs-baseline.json');
+const LORE_FILE = join(DATA, 'lore.json');
+const BASELINE_FILE = join(ROOT, 'scripts', 'lore-refs-baseline.json');
 
 /** 递归收集 JSON 里所有 loreEntry 引用：id → 引用它的文件集合（相对 ROOT）。 */
 function collectLoreRefs(node, file, out) {
@@ -38,15 +36,6 @@ function collectLoreRefs(node, file, out) {
       } else collectLoreRefs(v, file, out);
     }
   }
-}
-
-function walkJsonFiles(dir, out = []) {
-  for (const e of readdirSync(dir, { withFileTypes: true })) {
-    const full = join(dir, e.name);
-    if (e.isDirectory()) walkJsonFiles(full, out);
-    else if (e.name.endsWith('.json')) out.push(full);
-  }
-  return out;
 }
 
 /**
@@ -72,19 +61,19 @@ export function decideLoreRefs(refIds, registered, baseline) {
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
   const refs = new Map(); // id → Set(引用文件·相对 ROOT)
-  for (const f of walkJsonFiles(DATA_DIR).sort()) {
+  // src/data/**/*.json 递归（事件 / 敌人 / npcs 都算——引擎侧同一条写入通路）。
+  for (const f of walk(DATA, { ext: /\.json$/ })) {
     let parsed;
     try {
+      // 直接 JSON.parse（不走 lib readJson）：报错文案要的是裸解析错误、不带路径前缀。
       parsed = JSON.parse(readFileSync(f, 'utf-8'));
     } catch (e) {
-      console.error(`✘ check-lore-refs：${relative(ROOT, f)} 解析失败：${e.message}`);
+      console.error(`✘ check-lore-refs：${rel(f)} 解析失败：${e.message}`);
       process.exit(1);
     }
-    collectLoreRefs(parsed, relative(ROOT, f), refs);
+    collectLoreRefs(parsed, rel(f), refs);
   }
-  const registered = new Set(
-    (JSON.parse(readFileSync(LORE_FILE, 'utf-8')).entries ?? []).map((e) => e.id),
-  );
+  const registered = new Set((readJson(LORE_FILE).entries ?? []).map((e) => e.id));
 
   if (process.argv.includes('--update-baseline')) {
     const ids = [...refs.keys()].filter((id) => !registered.has(id)).sort();
@@ -103,17 +92,17 @@ if (isMain) {
         2,
       ) + '\n',
     );
-    console.log(`✓ 已写基线 ${relative(ROOT, BASELINE_FILE)}（${ids.length} 条存量悬空 id）`);
+    console.log(`✓ 已写基线 ${rel(BASELINE_FILE)}（${ids.length} 条存量悬空 id）`);
     process.exit(0);
   }
 
   if (!existsSync(BASELINE_FILE)) {
     console.error(
-      `✘ check-lore-refs：缺基线 ${relative(ROOT, BASELINE_FILE)}——先跑 node scripts/check-lore-refs.mjs --update-baseline`,
+      `✘ check-lore-refs：缺基线 ${rel(BASELINE_FILE)}——先跑 node scripts/check-lore-refs.mjs --update-baseline`,
     );
     process.exit(1);
   }
-  const baseline = new Set(JSON.parse(readFileSync(BASELINE_FILE, 'utf-8')).ids ?? []);
+  const baseline = new Set(readJson(BASELINE_FILE).ids ?? []);
   const r = decideLoreRefs([...refs.keys()], registered, baseline);
 
   if (r.newDangling.length) {

@@ -1,9 +1,14 @@
 // 节点图 → 2D 布局推导（共享纯函数·**渲染单一来源**）。
 //
+// 2026-09-02 自 src/ui 迁入：零 React·engine 层可 import（seabed.ts 头注说的「ui 可 import engine 反之被守」
+// 那条边界·check-boundaries 规则一）——此前 engine 侧（seabed / mapgen-walls）只能在注释里「镜像」这里的谓词，
+// 迁入后可以直接 import 同一份函数。内容逐字节同旧（只动头注 + h01 收口到 rng.hashString）。
+//
 // DiveNode 不存 2D 坐标（types/dive.ts §6.1），但多处要把节点图画成图：
 //   - ui/dev/SonarMapView（dev 声呐全图预览·原 MapDevPanel·2026-07-19 删并入）
 //   - ui/SonarScanPanel（声呐探索图，声呐与房间 SPEC §5/§7 S0）
-// 这两处此前各自铺点会漂移，故抽成一处：单一来源（深水区 SPEC §13「位置即深度」系统不变量）。
+//   - engine/openWaterRender（开阔水域海床锚点按 layout.pos 算）
+// 这几处此前各自铺点会漂移，故抽成一处：单一来源（深水区 SPEC §13「位置即深度」系统不变量）。
 //
 // 布局风格（LayoutStyle·见 types/dive.ts + docs/spec/深海回响_地图渲染补全_SPEC.md）：
 //   渲染层是「形状」的唯一瓶颈——同一张拓扑图按不同 style 铺成不同形状。style 由 map.layoutStyle（mapgen 盖章）决定，
@@ -21,6 +26,7 @@
 // 确定性：只依赖 map 结构 + node.depth + id 排序（+ 按 id 派生的 jitter/角度），不碰 RNG（守同地同图 #98/#100）。
 
 import type { DiveMap, DiveNode, LayoutStyle } from '@/types';
+import { hashString } from './rng';
 
 export interface MapLayout {
   /** nodeId → 画布坐标（vertical 下 y∝真实深度·上浅下深；其它 style 见各自策略） */
@@ -49,14 +55,14 @@ export interface MapLayoutOpts {
 // pxPerMeter(20) > 最大 blip 直径（声呐房间 r10 → 20）→ 相邻整数米节点纵向不叠；colW(34) > 直径 → 同深并列不叠。
 const DEFAULTS: Required<Omit<MapLayoutOpts, 'layoutStyle'>> = { pxPerMeter: 20, colW: 34, padX: 30, padY: 24, r: 8 };
 
-/** 确定性小 hash → [0,1)（按 node id 派生 jitter/角度·FNV-1a·守同地同图·不碰 RNG）。 */
+/**
+ * 确定性小 hash → [0,1)（按图内容派生手性·守同地同图·不碰 RNG）。
+ * FNV-1a 本体 2026-09-02 收口到 engine/rng.ts::hashString（全仓同一份 uint32 FNV-1a）；这里只留
+ * 「取高 24 位归一化」那一步——与旧内联实现逐字节相同（40 万样本 Object.is 全等·别改成 % 归一化，
+ * 那是 sonar.ts::hash01 的另一套口径）。
+ */
 function h01(s: string): number {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return (h >>> 8) / (1 << 24);
+  return (hashString(s) >>> 8) / (1 << 24);
 }
 
 /** 几何上下文（各 style 共用的派生量）。 */

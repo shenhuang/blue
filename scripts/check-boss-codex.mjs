@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 图鉴「整体条目」门（纯 node·2026-07-26·CHANGELOG #340）。
+// 图鉴「整体条目」门（2026-07-26·CHANGELOG #340）。
 //
 // 守四条（照 scripts/check-enemy-refs.mjs 门 b「建被引用集 Set + 逐条 .has()」的硬门写法·
 // 四只 boss 成员数固定、无历史包袱 ⇒ 不上 check-lore-refs 那种棘轮）：
@@ -12,40 +12,26 @@
 //
 // ⚠ 不守「四只都要有条目」——将来加第五只 boss 时先落机制、后补图鉴是允许的顺序；
 //    但**已登记的条目必须完整**（③）。
+//
+// 跑法：npx tsx scripts/check-boss-codex.mjs（走 tsx：BOSS_IDS / BOSS_CAPSTONE_DEF_ID 直接 import
+// src/engine/bossDefeat.ts——此前用正则从源码抠、换个写法门就失锚；2026-09-02 起单一真相在引擎·
+// 沙箱需 ESBUILD_BINARY_PATH·见 blue_regress_sandbox）。
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { BOSS_IDS, BOSS_CAPSTONE_DEF_ID } from '../src/engine/bossDefeat.ts';
+import { loadEnemyFiles, readJson, report } from './lib/repo.mjs';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const errors = [];
 
 // ── 敌人 id 全集（被引用侧）────────────────────────────────────
-const ENEMIES_DIR = join(ROOT, 'src', 'data', 'enemies');
 const enemyIds = new Set();
-for (const f of readdirSync(ENEMIES_DIR).filter((f) => f.endsWith('.json'))) {
-  const data = JSON.parse(readFileSync(join(ENEMIES_DIR, f), 'utf8'));
-  for (const e of data.enemies ?? []) enemyIds.add(e.id);
+for (const { enemies } of loadEnemyFiles()) {
+  for (const e of enemies) enemyIds.add(e.id);
 }
 
-// ── BOSS_IDS / BOSS_CAPSTONE_DEF_ID（源文件正则抽取·避免为一个门起 tsx）──
-const defeatSrc = readFileSync(join(ROOT, 'src', 'engine', 'bossDefeat.ts'), 'utf8');
-const idsMatch = defeatSrc.match(/export const BOSS_IDS = \[([^\]]*)\] as const;/);
-if (!idsMatch) {
-  errors.push('[shape] engine/bossDefeat.ts 里找不到 `export const BOSS_IDS = [...] as const;`——门失去锚点，改了那行请同批改本脚本');
-}
-const bossIds = new Set(
-  (idsMatch?.[1] ?? '').split(',').map((s) => s.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean),
-);
-
-const capstoneBlock = defeatSrc.match(/BOSS_CAPSTONE_DEF_ID: Record<BossId, string \| null> = \{([\s\S]*?)\n\};/);
-if (!capstoneBlock) {
-  errors.push('[shape] engine/bossDefeat.ts 里找不到 BOSS_CAPSTONE_DEF_ID 表——同上');
-}
-for (const line of (capstoneBlock?.[1] ?? '').split('\n')) {
-  const m = line.match(/^\s*(\w+):\s*(?:'([^']*)'|null)/);
-  if (!m) continue;
-  const [, bossId, defId] = m;
+// ── BOSS_IDS / BOSS_CAPSTONE_DEF_ID（引擎 import）──
+const bossIds = new Set(BOSS_IDS);
+for (const [bossId, defId] of Object.entries(BOSS_CAPSTONE_DEF_ID)) {
+  // 键 ⊆ BOSS_IDS 由 Record<BossId,…> 在 typecheck 层已守；这里留运行期核对（零成本·门自含）。
   if (!bossIds.has(bossId)) {
     errors.push(`[capstone] BOSS_CAPSTONE_DEF_ID 里的 ${bossId} 不在 BOSS_IDS 里`);
   }
@@ -55,7 +41,7 @@ for (const line of (capstoneBlock?.[1] ?? '').split('\n')) {
 }
 
 // ── 条目表 ────────────────────────────────────────────────────
-const codex = JSON.parse(readFileSync(join(ROOT, 'src', 'data', 'boss_codex.json'), 'utf8'));
+const codex = readJson('src/data/boss_codex.json');
 const seenIds = new Set();
 for (const e of codex.entries ?? []) {
   const where = `boss_codex.json entry ${e.id ?? '(无 id)'}`;
@@ -84,11 +70,10 @@ for (const e of codex.entries ?? []) {
   }
 }
 
-if (errors.length > 0) {
-  console.error('✗ check-boss-codex 失败：');
-  for (const e of errors) console.error('  ' + e);
-  process.exit(1);
-}
-console.log(
-  `✓ check-boss-codex：${codex.entries.length} 条整体条目 · id ⊆ BOSS_IDS · 成员 id 全部在册 · 文案无空栏`,
-);
+report({
+  failures: errors,
+  gap: false,
+  bullet: '  ',
+  header: '✗ check-boss-codex 失败：',
+  ok: `✓ check-boss-codex：${codex.entries.length} 条整体条目 · id ⊆ BOSS_IDS · 成员 id 全部在册 · 文案无空栏`,
+});

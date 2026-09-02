@@ -234,13 +234,20 @@ export function isOptionEnabled(state: GameState, opt: EventOption): boolean {
 
 // —— SkillCheck ——
 
+/**
+ * 事件判定成功率（**单一源**·纯函数·不读随机）：以 diff = (stat − dc) 为差值映射到 [-30, +30] 的成功率窗口——
+ * diff = 0 时 50%；每 1 点 ±1.5%；clamp 到 [5%, 95%]。
+ * performCheck（真掷骰）与 eventScenario.ts::estimateSuccessRate（回归框架 / 剧情编辑器的估算显示）同读此式；
+ * 此前两处逐字复刻同一行、改一处不会同步另一处（2026-09-02 收口）。
+ */
+export function checkSuccessRate(diff: number): number {
+  return Math.max(0.05, Math.min(0.95, 0.5 + diff * 0.015));
+}
+
 export function performCheck(stats: Stats, stat: keyof Stats, dc: number): boolean {
-  // 概率模型：以 (stat - dc) 为差值映射到 [-30, +30] 的成功率窗口
-  // diff = 0 时 50%；每 1 点 ±1.5%；clamp 到 [5%, 95%]
   const val = stats[stat];
   const diff = val - dc;
-  const successRate = Math.max(0.05, Math.min(0.95, 0.5 + diff * 0.015));
-  return Math.random() < successRate;
+  return Math.random() < checkSuccessRate(diff);
 }
 
 // —— Outcome 应用 ——
@@ -503,6 +510,16 @@ export function resolveOption(
   return result;
 }
 
+/**
+ * 氧耗深度因子（**单一源**·纯函数）：每标准回合氧耗 ＝ 1 × 此因子（0m ＝ ×1·50m ＝ ×2·随深度线性）。
+ * tickTurns（引擎真扣氧）与 ascent.ts::ascentBudget（StatusBar「氧气剩余 N 回合 · 安全上浮需 M 回合」预告）
+ * 同读此式——此前 StatusBar 自抄一份 `1 + depth/50`，显示告警与引擎真值是两处各写各的（nitrogen.ts 档头曾点名·
+ * 2026-09-02 收口）。数值本身占位·defer-number-tuning。
+ */
+export function oxygenDepthFactor(depth: number): number {
+  return 1 + depth / 50;
+}
+
 /** 将一个 RunState 推进 N 个标准回合的氧气/氮气消耗（不处理事件内额外消耗） */
 export function tickTurns(
   run: RunState,
@@ -516,7 +533,7 @@ export function tickTurns(
 ): RunState {
   if (turns <= 0) return run;
   const depth = run.currentDepth;
-  const depthFactor = 1 + depth / 50;
+  const depthFactor = oxygenDepthFactor(depth);
   // dev 试玩 godMode：氧气不耗、氮气不累积 ⇒ 潜行不因缺氧溺亡、也不攒减压债（缺省 undefined 逐字节等价）。
   const god = run.devFlags?.godMode ?? false;
   const oxygenDrain = god ? 0 : turns * 1 * depthFactor * (opts?.o2CostMult ?? 1);

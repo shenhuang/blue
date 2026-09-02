@@ -19,12 +19,10 @@
 // 与既有门同族（纯 node·导出纯决策函数便于单测）。在 scripts/regress.mjs 注册为 check-quirk-refs 任务。
 //   跑法： node scripts/check-quirk-refs.mjs
 
-import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
+import { statSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join, relative } from 'node:path';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
+import { resolve } from 'node:path';
+import { ROOT, readText, rel, report, walk } from './lib/repo.mjs';
 
 const QUIRKS_REL = 'docs/QUIRKS.md';
 // 扫描根（相对 ROOT）。docs/archive/ 与 HANDOFF.md 见档头说明。
@@ -78,22 +76,19 @@ export function findDeadRefs(files, valid) {
   return dead;
 }
 
-// 收集待扫文件（相对路径）——递归目录、按 SKIP_REL / TEXT_EXT 过滤。
-function collectFiles(root) {
+// 收集待扫文件（相对 ROOT 的 posix 路径）——SCAN_ROOTS 里的目录递归（lib/repo::walk·含 *.d.ts·跳过目录见 SKIP_DIRS）、
+// 文件根（CLAUDE.md）直接收；再按 SKIP_REL（相对路径本身或其子树）/ TEXT_EXT 过滤。
+function collectFiles() {
+  const skipped = (relPath) => [...SKIP_REL].some((s) => relPath === s || relPath.startsWith(s + '/'));
   const out = [];
-  const walk = (abs) => {
-    const rel = relative(root, abs).split('\\').join('/');
-    if (SKIP_REL.has(rel)) return;
-    const st = statSync(abs);
-    if (st.isDirectory()) {
-      for (const name of readdirSync(abs)) walk(join(abs, name));
-    } else if (TEXT_EXT.test(abs)) {
-      out.push(rel);
-    }
-  };
   for (const r of SCAN_ROOTS) {
-    const abs = resolve(root, r);
-    if (existsSync(abs)) walk(abs);
+    const abs = resolve(ROOT, r);
+    if (!existsSync(abs)) continue;
+    const found = statSync(abs).isDirectory() ? walk(abs, { ext: TEXT_EXT, keepDts: true }) : [abs];
+    for (const f of found) {
+      const relPath = rel(f);
+      if (!skipped(relPath) && TEXT_EXT.test(f)) out.push(relPath);
+    }
   }
   return out;
 }
@@ -101,7 +96,7 @@ function collectFiles(root) {
 // ── CLI ──（被 import 时不执行）
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const quirksText = readFileSync(resolve(ROOT, QUIRKS_REL), 'utf-8');
+  const quirksText = readText(QUIRKS_REL);
   const defined = parseDefined(quirksText);
   const retired = parseRetired(quirksText);
   if (!defined.size) {
@@ -114,20 +109,17 @@ if (isMain) {
     );
   }
   const valid = new Set([...defined, ...retired]);
-  const files = collectFiles(ROOT).map((p) => ({ path: p, text: readFileSync(resolve(ROOT, p), 'utf-8') }));
+  const files = collectFiles().map((p) => ({ path: p, text: readText(p) }));
   const dead = findDeadRefs(files, valid);
-  if (dead.length) {
-    console.error('✘ quirk 引用门：以下 "quirk #N" 引用的编号既不在 QUIRKS.md 定义集、也不在墓碑裁撤号段\n');
-    for (const d of dead) console.error(`  ${d.file}:${d.line}  → quirk #${d.num}`);
-    console.error(
-      `\n共 ${dead.length} 处。要么改成真实存在的条目号，要么直接陈述该约束（别引编号）；` +
-        `\n裁撤号段与考据方式见 QUIRKS.md 墓碑条目（#208）。docs/archive/ 不在扫描范围（历史留档）。`,
-    );
-    process.exit(1);
-  }
-  console.log(
-    `✓ quirk 引用门：${files.length} 个文件的 "quirk #N" 引用全部有效` +
+  report({
+    failures: dead.map((d) => `${d.file}:${d.line}  → quirk #${d.num}`),
+    bullet: '  ',
+    header: '✘ quirk 引用门：以下 "quirk #N" 引用的编号既不在 QUIRKS.md 定义集、也不在墓碑裁撤号段',
+    footer:
+      `共 ${dead.length} 处。要么改成真实存在的条目号，要么直接陈述该约束（别引编号）；` +
+      `\n裁撤号段与考据方式见 QUIRKS.md 墓碑条目（#208）。docs/archive/ 不在扫描范围（历史留档）。`,
+    ok:
+      `✓ quirk 引用门：${files.length} 个文件的 "quirk #N" 引用全部有效` +
       `（定义 ${defined.size} 条 ∪ 裁撤 ${retired.size} 号·扫 ${SCAN_ROOTS.join(' / ')}·archive 除外）。`,
-  );
-  process.exit(0);
+  });
 }

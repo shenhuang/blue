@@ -21,10 +21,9 @@ test('入口谓词：smoke-*.mjs 也是行为测入口（smoke-event-stats 这�
   assert.deepEqual(r.tasks, ['smoke-event-stats']);
 });
 
-test('入口谓词：verify-tutorial.mjs 特判仍在', () => {
+test('入口谓词：已删的 verify-tutorial.mjs 不再是入口（落 unexplained→ALL·安全网）', () => {
   const r = computeAffected(['scripts/verify-tutorial.mjs'], fakeGraph);
-  assert.equal(r.mode, 'subset');
-  assert.deepEqual(r.tasks, ['verify-tutorial']);
+  assert.equal(r.mode, 'all');
 });
 
 test('入口谓词：非 smoke 前缀的 scripts/*.mjs 不是入口（落 unexplained→ALL·安全网）', () => {

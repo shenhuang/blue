@@ -16,14 +16,9 @@
 //
 // 跑法： node scripts/check-event-poi.mjs
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join } from 'node:path';
+import { loadEventFiles, readJson, report } from './lib/repo.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
-const EVENTS_DIR = resolve(ROOT, 'src/data/events');
-const POIS_FILE = resolve(ROOT, 'src/data/chart_pois.json');
+const POIS_FILE = 'src/data/chart_pois.json';
 
 /**
  * 递归收集 JSON 里所有合法 POI 身份串：
@@ -43,7 +38,7 @@ function collectIds(node, out) {
 }
 
 const validPoiIds = new Set();
-collectIds(JSON.parse(readFileSync(POIS_FILE, 'utf-8')), validPoiIds);
+collectIds(readJson(POIS_FILE), validPoiIds);
 // 主线 beat 潜点 poi.dive.<短名>.story（2026-07-12 深度柱系统删除后落成 chart_pois.json 静态 anchor）——
 // collectIds 已把它们当作 anchor 的 `id` 收进 validPoiIds，无需再从深度柱派生。
 
@@ -51,10 +46,7 @@ const violations = [];
 let scanned = 0;
 let withPoi = 0;
 
-for (const name of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json')).sort()) {
-  const file = join('src/data/events', name);
-  const parsed = JSON.parse(readFileSync(resolve(ROOT, file), 'utf-8'));
-  const events = Array.isArray(parsed) ? parsed : (parsed.events ?? []);
+for (const { file, events } of loadEventFiles()) {
   for (const ev of events) {
     scanned++;
     if (ev.poiId === undefined) continue;
@@ -68,18 +60,14 @@ for (const name of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json')).so
   }
 }
 
-if (violations.length) {
-  console.error('✘ POI 专属事件门被破坏\n');
-  for (const v of violations) console.error(`  ${v}`);
-  console.error(
-    `\n共 ${violations.length} 处。事件 poiId 必须命中 chart_pois.json 的某个 POI id` +
-      `（anchors / roamingTemplates）；否则 buildEventPool 永远筛不到它＝内容白写。`,
-  );
-  process.exit(1);
-}
-
-console.log(
-  `✓ POI 专属事件门：扫 ${scanned} 事件，其中 ${withPoi} 个带 poiId，` +
+report({
+  failures: violations,
+  bullet: '  ',
+  header: '✘ POI 专属事件门被破坏',
+  footer:
+    `共 ${violations.length} 处。事件 poiId 必须命中 chart_pois.json 的某个 POI id` +
+    `（anchors / roamingTemplates）；否则 buildEventPool 永远筛不到它＝内容白写。`,
+  ok:
+    `✓ POI 专属事件门：扫 ${scanned} 事件，其中 ${withPoi} 个带 poiId，` +
     `全部命中 chart_pois.json（${validPoiIds.size} 个 authored 身份串＝anchor id + roaming templateId）。`,
-);
-process.exit(0);
+});

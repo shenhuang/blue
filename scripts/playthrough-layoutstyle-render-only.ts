@@ -38,6 +38,7 @@
 import { generateDiveMap, generatePersistentCaveMap, resolveScatterDomain } from '../src/engine/mapgen';
 import { ZONES } from '../src/engine/zones';
 import type { CaveGenParams, DiveMap, LayoutStyle, ScatterDomain, ZoneDef } from '../src/types';
+import { makeLcg } from '../src/engine/rng';
 import { makeHarness, type PtAssert } from './lib/pt';
 
 const pt = makeHarness('渲染字段不许改图（layoutStyle ⟂ scatterDomain 两轴分家）');
@@ -70,13 +71,8 @@ const EXPECTED_DOMAIN_COUNT = 3;
 const MIN_ZONES_COVERED = 10;
 
 // 与 scripts/playthrough-mapshape.ts / playthrough-coords2d.ts 等同款 LCG（确定性）。
-function makeRng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 0x100000000;
-  };
-}
+// 与 engine/rng.ts::makeLcg 逐字节同序列（此前本文件手抄一份·2026-09-02 收口·quirk #22「全项目同一套 LCG 数」改由 import 结构保证）
+const makeRng = makeLcg;
 
 const zones = [...ZONES.values()];
 

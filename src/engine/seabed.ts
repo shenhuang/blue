@@ -1,8 +1,9 @@
 // 开阔水域「贴底节点」判定（单一真相·派生不入存档·守感知诚实/可复现·开阔水域 SPEC §3/§4）。
 //
-// engine 层：渲染层 openWaterRender（ui·锚海床）与事件层 events（engine·atSeabed Condition）
-// 共用同一个源——若留在 ui 层，engine 的 events 就没法 import（check-boundaries 规则一 engine↛ui）。
-// 故下沉到 engine：ui 可 import engine，反之被守。原 terminalNodeIds 从 ui/openWaterRender 迁来（同逻辑）。
+// engine 层：渲染层 openWaterRender（锚海床·2026-09-02 起也住 engine）与事件层 events（engine·atSeabed Condition）
+// 共用同一个源——当年 openWaterRender 还在 ui 层，若本判定留在那边，engine 的 events 就没法 import
+// （check-boundaries 规则一 engine↛ui）。故下沉到 engine：ui 可 import engine，反之被守。
+// 原 terminalNodeIds 从当时的 ui/openWaterRender 迁来（同逻辑·现 engine/openWaterRender）。
 
 import type { DiveMap, DiveNode, ZoneTag } from '@/types';
 
@@ -111,7 +112,7 @@ function lowerEnvelopeIds(nodes: DiveNode[]): Set<string> {
  *
  * **无坐标兜底**：`node.x` 是 #326（地图2D坐标 SPEC §1）才引入的可选字段，教学单节点 / `zone.warren` /
  * 旧路径生成的图仍然没有。缺 x 时几何包络无从算起，退回旧的 `terminalNodeIds` 拓扑近似（行为与 #326 前一致）。
- * 判据刻意**逐字镜像 `ui/mapLayout.ts::deriveMapLayout` 的 `stored` 谓词（全节点都有有限 x）**：那条谓词决定
+ * 判据刻意**逐字镜像 `engine/mapLayout.ts::deriveMapLayout` 的 `stored` 谓词（全节点都有有限 x）**：那条谓词决定
  * 渲染层是「直接用真坐标」还是「重心排序派生槽位」——只要有一个节点缺 x，渲染就走派生路径，px 坐标不再是
  * `node.x` 的仿射像，engine 侧按 x 算的包络会与画面对不上。两处必须同进同退。
  * **何时可以拆掉这条兜底**：等所有 mapgen 路径（含教学/warren）都产 `node.x`、`deriveMapLayout` 的派生分支

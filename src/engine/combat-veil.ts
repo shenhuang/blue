@@ -37,12 +37,14 @@
 //   - **50% 闩锁**（§3.2）＋ **幼体尾**（§5，形态链不再封顶）。
 //   - **芽区群整套删除**（§6.1）：`suppressedDefIds` / `budZones` / 「全部芽区毁掉才崩解」全部没了。
 //
-// —— 循环 import 的房规 ——
-// 本文件与 `combat.ts` 互为静态 import（`combat-flee.ts` / `combat-warren.ts` / `combat-mechanics.ts`
-// 都这么干），条件是**模块顶层互不调用**（只在运行时进函数体）⇒ ESM 循环加载安全。
+// —— 分层（2026-09-02 拆环·check-boundaries 规则十二）——
+// 本文件是钩子层：原语（getEnemyDef/setCombat/pushCombatLog）从 `combat-core.ts` 取，**不回引 `combat.ts`**
+// （`combat-flee.ts` / `combat-warren.ts` / `combat-mechanics.ts` 同款）；`combat-turnend.ts` / `combat-veil-organs.ts` /
+// `veil-run.ts` 在同层或更上层 import 本文件。旧档头那句「互为静态 import·顶层互不调用 ⇒ 循环加载安全」
+// 只说明加载期不炸，import 图上仍是环——已拆。
 
 import type { CombatState, EnemyInstance, GameState } from '@/types';
-import { getEnemyDef, setCombat, pushCombatLog } from './combat';
+import { getEnemyDef, setCombat, pushCombatLog } from './combat-core';
 // 场态纯函数层（`engine/veil.ts`）——**档位与削弱幅度的唯一真相**，本文件一个数字都不抄：
 //   - `reviveDelayForHops(hops)` → 等几个**战斗回合**回来；`null` ＝ 这个跳数根本不复活（§3 的 ≥3 档）。
 //   - `veilRevivedForm(timesRevived)` → 已经复活过 n 次的位置，**下一次**长出来的是什么（0⇒完整体 /

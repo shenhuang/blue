@@ -1,6 +1,6 @@
 // 「图上看得见的墙 ＝ 图里真的没有边」——洞穴节点间距的**诚实性**保证（2026-07-26·作者验收）
 //
-// 病根：声呐图不是「点 + 连线」，是照着节点位置**烤出来的岩腔**（ui/SonarScanPanel::buildCaveGeometry）。
+// 病根：声呐图不是「点 + 连线」，是照着节点位置**烤出来的岩腔**（engine/sonarGeometry::buildCaveGeometry）。
 // 每个节点烤成一间房（主 blob + 散瓣 + 壁龛·外廓半径见 sonarGeometry::roomFootprintRadius），每条边烤成
 // 一条隧道，最后经域扭曲 + smin 平滑并集揉成一张有机剖面。于是：
 //

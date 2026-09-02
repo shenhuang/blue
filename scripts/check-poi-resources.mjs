@@ -21,43 +21,25 @@
 //   - 没有 `poiId`、也不被任何 POI 强制开场引用的 zone/band 池事件（如 deep_cave.json 的结壳事件）**不进任何容器**——
 //     它们下潜时 run.poiId 为空或是别的 POI，与某 anchor 的 save 脉永不共享 (poiId,itemId) 键，故即便产同名 save 物品也**不是**碰撞
 //     （现状 item.gallery_crust 即此情形：flat_gallery 一条 poiId-bound 脉 + 两条无 poiId 的 deep_cave 脉·跨 zone/tag/depth·安全）。
-//   - loot 收集与引擎同源 eventLootItemIds：只数事件**直产**（onEnter + 各 option outcome / check 成败分支），
-//     不递归 triggerEventId（mapgen 的判定也以直产为准）。
+//   - loot 收集**直接用引擎的** engine/zones.ts::eventLootItemIds（2026-09-02 起 import·此前本地复刻一份并注
+//     「同口径」——那正是漂移的温床）：只数事件**直产**（onEnter + 各 option outcome / check 成败分支），
+//     不递归 triggerEventId（mapgen 的判定也以直产为准）。引擎版按 **事件 id** 从 EVENT_DB 取，故本门先断言
+//     每个 JSON 事件都能 getEventById 取到（否则那条事件的 loot 会静默算成空集·门变弱）——漏注册本身归
+//     check-event-registered 管，这里只是不让本门的前提悄悄失效。
 //
 // 派生「给某 POI 加第二条永久脉」＝换一个新的 save itemId（或拆到别的 POI/容器），绿即合规。
 //
-// 在 scripts/regress.mjs 注册为 check-poi-resources 任务（纯 node·与 check-event-poi / check-farm-pois 同类·沙箱也跑）。
+// 在 scripts/regress.mjs 注册为 check-poi-resources 任务（走 tsx：import 引擎·沙箱需 ESBUILD_BINARY_PATH·
+// 见 blue_regress_sandbox）。
 //
-// 跑法： node scripts/check-poi-resources.mjs
+// 跑法： npx tsx scripts/check-poi-resources.mjs
 
-import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { eventLootItemIds, getEventById } from '../src/engine/zones.ts';
+import { DATA, loadEventFiles, readJson, report } from './lib/repo.mjs';
 
 // ───────────────────────── 纯函数核心（可单测·data in / violations out·无 IO）─────────────────────────
-
-/**
- * 一个事件**直接**产出的 loot itemId 集合（与 engine/zones.ts::eventLootItemIds 同口径：
- * onEnter + 各 option 的 outcome / check.onSuccess / check.onFailure·不递归 triggerEventId）。
- * @param {any} ev 事件对象
- * @returns {Set<string>}
- */
-export function eventLootItemIds(ev) {
-  const out = new Set();
-  const collect = (o) => {
-    if (!o || !Array.isArray(o.loot)) return;
-    for (const roll of o.loot) if (roll && typeof roll.itemId === 'string') out.add(roll.itemId);
-  };
-  collect(ev?.onEnter);
-  for (const opt of ev?.options ?? []) {
-    collect(opt?.outcome);
-    if (opt?.check) {
-      collect(opt.check.onSuccess);
-      collect(opt.check.onFailure);
-    }
-  }
-  return out;
-}
 
 /**
  * 收集一个 POI（anchor/roamingTemplate）对象上「强制开场」字段引用的事件 id（dive-start.ts 那几条 lane）。
@@ -77,7 +59,8 @@ export function forcedOpenEventRefs(poi) {
  * 纯检查：每个 POI 容器内，断言没有两条**不同的事件**产出同一个 save 级 itemId（quirk #163 的别名塌缩）。
  *
  * @param {{ items?: any[] }|any[]} itemsJson  items.json 内容（{items:[...]} 或裸数组）
- * @param {Array<{file:string, events:any[]}>} eventFiles  各事件文件（file 名 + 解析出的 events 数组）
+ * @param {Array<{file:string, events:any[]}>} eventFiles  各事件文件（file 名 + 解析出的 events 数组）；
+ *        每条事件的直产 loot 按 ev.id 走引擎 eventLootItemIds（EVENT_DB）取——未注册的事件算空集（见档头）
  * @param {Record<string, any>} chartPoisJson  chart_pois.json 内容（顶层段·每段含 anchors/roamingTemplates）
  * @returns {{
  *   violations: Array<{poiId:string, itemId:string, eventIds:string[]}>,
@@ -97,7 +80,7 @@ export function findSavePoiResourceCollisions(itemsJson, eventFiles, chartPoisJs
   for (const { file, events } of eventFiles) {
     for (const ev of events ?? []) {
       if (typeof ev?.id !== 'string') continue;
-      const save = [...eventLootItemIds(ev)].filter((x) => saveItemIds.has(x));
+      const save = [...eventLootItemIds(ev.id)].filter((x) => saveItemIds.has(x));
       eventById.set(ev.id, { file, save });
     }
   }
@@ -167,24 +150,23 @@ export function findSavePoiResourceCollisions(itemsJson, eventFiles, chartPoisJs
 // ───────────────────────────────── IO / CLI ─────────────────────────────────
 
 // 仅作为脚本直接运行时才跑 IO（被 import 当库时不触发·便于单测）。
-if (import.meta.url === `file://${process.argv[1]}`) {
-  const __dirname = dirname(fileURLToPath(import.meta.url));
-  const ROOT = resolve(__dirname, '..');
-  const DATA = resolve(ROOT, 'src/data');
-  const EVENTS_DIR = resolve(DATA, 'events');
-
-  const readJson = (p) => JSON.parse(readFileSync(p, 'utf-8'));
-
+const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
   const itemsJson = readJson(join(DATA, 'items.json'));
   const chartPoisJson = readJson(join(DATA, 'chart_pois.json'));
-  const eventFiles = readdirSync(EVENTS_DIR)
-    .filter((n) => n.endsWith('.json'))
-    .sort()
-    .map((name) => {
-      const parsed = readJson(join(EVENTS_DIR, name));
-      const events = Array.isArray(parsed) ? parsed : (parsed.events ?? []);
-      return { file: `src/data/events/${name}`, events };
-    });
+  const eventFiles = loadEventFiles();
+
+  // 前提自检（见档头）：引擎 eventLootItemIds 按 id 走 EVENT_DB，JSON 里有、EVENT_DB 里没有的事件会被算成
+  // 「不产任何 loot」——那会让本门静默变弱。漏注册的修法归 check-event-registered；这里只保证前提成立。
+  const unregistered = eventFiles.flatMap(({ file, events }) =>
+    events.filter((ev) => typeof ev?.id === 'string' && !getEventById(ev.id)).map((ev) => `${file} → ${ev.id}`),
+  );
+  if (unregistered.length) {
+    console.error('✘ POI 固定资源 save 级别名门：以下事件在 JSON 里定义但 getEventById 取不到（未接进 EVENT_DB）——本门的 loot 口径失去前提\n');
+    for (const u of unregistered) console.error(`  ${u}`);
+    console.error(`\n共 ${unregistered.length} 处。先按 check-event-registered 的提示把它们接进 engine/zones.ts 的 EVENT_DB。`);
+    process.exit(1);
+  }
 
   const { violations, poiContainerCount, saveEventCount, saveItemIds } = findSavePoiResourceCollisions(
     itemsJson,
@@ -192,26 +174,21 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     chartPoisJson,
   );
 
-  if (violations.length) {
-    console.error('✘ POI 固定资源 save 级别名门被破坏（quirk #163）\n');
-    for (const v of violations) {
-      console.error(
-        `  POI「${v.poiId}」里有 ${v.eventIds.length} 条事件都产同一个 save 物品「${v.itemId}」：\n` +
-          `      ${v.eventIds.join(' , ')}\n` +
-          `      ⇒ 采空其一·下次进图它们会一并消失（引擎按 (poiId,itemId) 记账·别名塌缩）。`,
-      );
-    }
-    console.error(
-      `\n共 ${violations.length} 处。同一 POI 内每条独立的 save 级永久脉必须有**不同的 itemId**` +
-        `（或拆到不同 POI/容器）；run 级资源无此约束。`,
-    );
-    process.exit(1);
-  }
-
-  console.log(
-    `✓ POI 固定资源 save 级别名门（quirk #163）：${saveItemIds.length} 个 save 物品 · ` +
+  report({
+    failures: violations.map(
+      (v) =>
+        `POI「${v.poiId}」里有 ${v.eventIds.length} 条事件都产同一个 save 物品「${v.itemId}」：\n` +
+        `      ${v.eventIds.join(' , ')}\n` +
+        `      ⇒ 采空其一·下次进图它们会一并消失（引擎按 (poiId,itemId) 记账·别名塌缩）。`,
+    ),
+    bullet: '  ',
+    header: '✘ POI 固定资源 save 级别名门被破坏（quirk #163）',
+    footer:
+      `共 ${violations.length} 处。同一 POI 内每条独立的 save 级永久脉必须有**不同的 itemId**` +
+      `（或拆到不同 POI/容器）；run 级资源无此约束。`,
+    ok:
+      `✓ POI 固定资源 save 级别名门（quirk #163）：${saveItemIds.length} 个 save 物品 · ` +
       `扫 ${poiContainerCount} 个 POI 容器 / ${saveEventCount} 条容器内 save 脉 · ` +
       `无任一 POI 内两条脉共享同一 itemId（别名塌缩）。`,
-  );
-  process.exit(0);
+  });
 }

@@ -10,21 +10,12 @@
 // 确定性：同一 (name, count) 永远输出同一串（用共享 LCG 按 name+count 播种），渲染不会闪。
 // 揭示 flag 目前没有任何内容设置它——这是留给后续 lore 事件的钩子（见 STATUS §5 / quirk #42）。
 
-import { makeLcg } from '@/engine/rng';
+import { makeLcg, hashString } from '@/engine/rng'; // hashString＝全仓唯一 FNV-1a 本体（2026-09-02 收口·此前本文件手抄第 8 份·逐字节等价）
 
 /** 揭示 flag：置位后所有程生姓名渲染成「你」。由未来 lore 事件设置（暂无内容触发）。 */
 export const D_REVEAL_FLAG = 'flag.d_reveal';
 
 const GLITCH_MARKS = ['̀', '́', '̂', '̃', '̈', '̣', '̧'];
-
-function hashStr(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
 
 /** 5–9 次：交换一对相邻字符（同字、同长，仅次序乱） */
 function typoName(name: string, rng: () => number): string {
@@ -56,7 +47,7 @@ function glitchName(name: string, rng: () => number): string {
 export function renderDiverName(rawName: string, deathsCount: number, revealed: boolean): string {
   if (revealed) return '你';
   if (deathsCount < 5) return rawName;
-  const rng = makeLcg(hashStr(rawName) + deathsCount);
+  const rng = makeLcg(hashString(rawName) + deathsCount);
   if (deathsCount < 10) return typoName(rawName, rng);
   return glitchName(rawName, rng);
 }

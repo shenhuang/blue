@@ -58,6 +58,7 @@ import {
   scatterMetric,
 } from '../src/engine/mapgen-scatter';
 import type { DiveMap, DiveNode } from '../src/types';
+import { makeLcg } from '../src/engine/rng';
 
 const FLAGS = new Set(['flag.tutorial_complete']);
 
@@ -112,13 +113,8 @@ const EDGE_OVERLONG_MAX_RATE = 0.05;
  */
 
 // 与 scripts/playthrough-mapgen-scenarios.ts / playthrough-bluecaves.ts 等同款 LCG（种子化确定性生成）。
-function makeRng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 0x100000000;
-  };
-}
+// 与 engine/rng.ts::makeLcg 逐字节同序列（此前本文件手抄一份·2026-09-02 收口·quirk #22「全项目同一套 LCG 数」改由 import 结构保证）
+const makeRng = makeLcg;
 
 function genMap(zoneId: string, seed: number): DiveMap {
   const zone = getZone(zoneId);

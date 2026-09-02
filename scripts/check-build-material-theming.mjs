@@ -15,13 +15,10 @@
 // sink 形状镜像 check-economy-reachability.mjs（lighthouse outposts/ruins/tracks·深度柱已删）。
 // 退出码：全过=0，任一违规=1。
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { DATA, readJson as readJsonAbs, report } from './lib/repo.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const DATA = join(HERE, '..', 'src', 'data');
-const readJson = (p) => JSON.parse(readFileSync(join(DATA, p), 'utf8'));
+const readJson = (p) => readJsonAbs(join(DATA, p));
 
 const items = readJson('items.json').items ?? [];
 const roleOf = new Map();
@@ -115,16 +112,12 @@ const errors = [
   ...errA.map((e) => '[Rule A 结构件用对料] ' + e),
   ...errB.map((e) => '[Rule B 早期不压深矿] ' + e),
 ];
-if (errors.length) {
-  console.error(`✗ check-build-material-theming：${errors.length} 处账单不讲通`);
-  for (const e of errors) console.error('  - ' + e);
-  console.error(
+report({
+  failures: errors,
+  gap: false,
+  header: `✗ check-build-material-theming：${errors.length} 处账单不讲通`,
+  footer:
     '\n  怎么办：结构阶改用矿物/打捞料(role=structural)·点亮阶用冷光腺(role=optic)·早期阶别压 tier≥3 深矿；' +
-      '\n  材料 role/tier 在 src/data/items.json 标（类型见 src/types/items.ts::MaterialRole）。',
-  );
-  process.exit(1);
-}
-console.log(
-  `✓ check-build-material-theming：${stages.length} 个建造阶段 · 结构件用对料(禁纯生物料承重) + 早期无深矿 · role/tier 源自 items.json`,
-);
-process.exit(0);
+    '\n  材料 role/tier 在 src/data/items.json 标（类型见 src/types/items.ts::MaterialRole）。',
+  ok: `✓ check-build-material-theming：${stages.length} 个建造阶段 · 结构件用对料(禁纯生物料承重) + 早期无深矿 · role/tier 源自 items.json`,
+});

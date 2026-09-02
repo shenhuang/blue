@@ -20,13 +20,7 @@
 // 在 scripts/regress.mjs 注册为 check-no-human-assertion（纯 node·与 check-protagonist-voice 同类）。
 // 跑法： node scripts/check-no-human-assertion.mjs
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join } from 'node:path';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
-const EVENTS_DIR = resolve(ROOT, 'src/data/events');
+import { loadEventFiles, report } from './lib/repo.mjs';
 
 // 禁词（单一来源）：叙述体/第二人称对主角断言人类身份或人类解剖。多字短语·锚定「你/我们」
 // 指向主角，别用裸「人类」（世界观合法讨论人类 vs 古文明·会误伤）。
@@ -54,10 +48,7 @@ function scan(where, text) {
 }
 
 // 事件正文 / onEnter / 选项 outcome + check 成败文案（NOT label·NOT npcs·NOT journal）
-for (const name of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json')).sort()) {
-  const file = join('src/data/events', name);
-  const parsed = JSON.parse(readFileSync(resolve(ROOT, file), 'utf-8'));
-  const events = Array.isArray(parsed) ? parsed : (parsed.events ?? []);
+for (const { file, events } of loadEventFiles()) {
   for (const ev of events) {
     const base = `${file} → ${ev.id}`;
     scan(`${base} / body`, ev.body);
@@ -70,15 +61,12 @@ for (const name of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json')).so
   }
 }
 
-if (violations.length) {
-  console.error('✘ 叙述禁断言主角为人类：\n');
-  for (const v of violations) console.error(`  ${v}`);
-  console.error(
-    `\n共 ${violations.length} 处。单一来源＝scripts/check-no-human-assertion.mjs BANNED + 大深渊结局 SPEC §5.2；` +
-      `\n破例登记 ALLOW（别改 BANNED）。`,
-  );
-  process.exit(1);
-}
-
-console.log(`✓ 叙述禁断言主角为人类：扫 ${scanned} 段叙述文本·零断言`);
-process.exit(0);
+report({
+  failures: violations,
+  bullet: '  ',
+  header: '✘ 叙述禁断言主角为人类：',
+  footer:
+    `共 ${violations.length} 处。单一来源＝scripts/check-no-human-assertion.mjs BANNED + 大深渊结局 SPEC §5.2；` +
+    `\n破例登记 ALLOW（别改 BANNED）。`,
+  ok: `✓ 叙述禁断言主角为人类：扫 ${scanned} 段叙述文本·零断言`,
+});

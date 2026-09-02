@@ -22,16 +22,17 @@
 //
 // —— 这只 boss 到底改了通行层哪几处（可枚举·共五处）——
 //   ① 推进门（`veilMoveBlockReason`·SPEC §4.2）
-//   ② 到站遭遇（`veilArrivalCombat`·`dive-move` 与 `dive-start` 两个调用点）
+//   ② 到站遭遇（`veilArrivalEncounter` 在这里；「开战 + 补场态」那一步 `veilArrivalCombat` 住 **`veil-arrival.ts`**·
+//      `dive-move` 与 `dive-start` 两个调用点从那里取——它要调 `startCombat`，是编排层之上的东西，2026-09-02
+//      拆环时抬了出去，本文件因此**不 import `combat.ts`**、与 `acephalum-run.ts` 同样落在编排层之下）
 //   ③ **没有上浮门**——SPEC §8.2 是位置语义，`zone.canFreeAscend:false` + 只有外缘标 `ascent_point`
 //      就是它的全部（见下方「上浮门整条已删」那段·2026-07-26 作者拍）
-//   ④ 战斗收束回写（`applyVeilVictory` / `applyVeilFlee` / `veilFleeBlockedReason`）
+//   ④ 战斗收束回写（`applyVeilVictory` / `applyVeilFlee` / `veilFleeBlockedReason`·被 `combat.ts` / `combat-flee.ts` 调）
 //   ⑤ 无第五处——**没有移动时钟**（时钟挂战斗回合·车道②），这正是与菌势镜像的地方。
 // ⇒ 实际只有四处（③ 是一条**刻意的空缺**，理由写在下面那段里·别照菌势把它补回来）。
 
 import type { CombatEncounterDef, DiveNode, GameState, RunState } from '@/types';
 import { getZone } from './zones';
-import { startCombat } from './combat';
 import { veilCombatStateFor } from './combat-veil';
 import {
   VEIL_FUNCTIONAL_IDS,
@@ -110,28 +111,13 @@ export function veilArrivalEncounter(state: GameState, target: DiveNode): Combat
   return buildVeilEncounter(target, hopsAt(ctx, target.id));
 }
 
-/**
- * 到站开战的**单一入口**（`dive-move` 的到站分发 + `dive-start` 的起手落点各调一次·null ＝没这回事）。
- *
- * 为什么不是「返回一个 encounter、让调用方自己 `startCombat`」（＝菌势那一手）：垂帘的战斗**开局就需要
- * 一份场态**——`CombatState.veil`（跳数 + 复活位次表），而那要在 `startCombat`
- * 造出 `EnemyInstance` **之后**才填得了。把「开战 + 补场态」收成一步 ⇒ 不存在「开了战但忘了补场态」
- * 的第二条路径（那种战斗会静默地一次都不复活，而且不报错、门也照绿）。
- *
- * 起手落点那个调用点**不是补丁，是纵深防御**（同 `acephalum-run.ts::acephalumArrivalEncounter` ②）：
- * 「到站」只在移动时发生，而下潜起手没有「到站」这件事——起手脚下有活的就得当场开战，否则那一格
- * 永远开不了战，而推进门要求脚下已清空 ⇒ 走不动 ⇒ 帘幕变砖。
- */
-export function veilArrivalCombat(state: GameState, target: DiveNode): GameState | null {
-  const enc = veilArrivalEncounter(state, target);
-  if (!enc) return null;
-  const ctx = veilContext(state);
-  if (!ctx) return null;
-  return attachVeilCombatState(startCombat(state, enc), hopsAt(ctx, target.id));
-}
+// 到站开战的**单一入口** `veilArrivalCombat`（开战 + 补场态收成一步）住 `veil-arrival.ts`——它要调 `startCombat`，
+// 而本文件的 ④ 又被 `combat.ts` 调 ⇒ 同住即成环。「为什么不是返回 encounter 让调用方自己开战（菌势那一手）」
+// 的设计理由随函数搬过去了，读那边的档头。
 
 /**
- * 开战后把 `CombatState.veil` 补上（SPEC §6/§12.2）。两件事，都在 `startCombat` 造完实例之后才做得了：
+ * 开战后把 `CombatState.veil` 补上（SPEC §6/§12.2）。两件事，都在 `startCombat` 造完实例之后才做得了
+ * （调用点＝ `veil-arrival.ts::veilArrivalCombat`）：
  *
  *  ① **谁可复活**：只有三类功能体（`VEIL_FUNCTIONAL_IDS`）进复活位次表。**帘首不进**
  *     （SPEC §6：它是唯一能被永久杀死的东西，死了就是终局）——这条判据住这里而不是 `combat-veil.ts`，

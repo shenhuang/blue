@@ -3,7 +3,7 @@
 //
 // scripts/affected-tests.mjs 从「改了哪些文件」沿依赖图算「跑哪些行为测」（psm 绿门用它选测·gate.affected）。
 // 历史 bug #195/#196：改 src/data/chart_pois.json 这类**数据 fixture** 却没选出 chart 行为测
-// （playthrough-chart / smoke-chart-ui）⇒ chart 改动上车时相关测试根本没跑＝静默放行。
+// （smoke-chart-ui / playthrough-lunar-dive 等·当年还有 playthrough-chart）⇒ chart 改动上车时相关测试根本没跑＝静默放行。
 // 当下这条边靠 engine/chart.ts、engine/regions.ts 的**静态 import**（`import x from '@/data/...json'`）
 // 兜着——但一旦有人把加载改成运行时 `readFileSync('chart_pois.json')`（仓库 fixture 的惯用裸名读法）
 // 或拆 barrel 把 import 挪走，这条边就可能再次悄悄断（affected-tests 的动态腿对裸名 fixture 现已加固，
@@ -19,6 +19,7 @@
 // 跑法： node scripts/check-affected-edges.mjs
 
 import { computeAffected, buildGraph } from './affected-tests.mjs';
+import { report } from './lib/repo.mjs';
 
 // 关键 fixture → 改它必须选出的行为测（健全性下限·只增不减）。
 const PINS = [
@@ -50,16 +51,13 @@ for (const pin of PINS) {
   }
 }
 
-if (violations.length) {
-  console.error('✘ 受影响选择器·关键 fixture 覆盖门被破坏（#195/#196 回归形态）\n');
-  for (const v of violations) console.error(`  ${v}`);
-  console.error(
-    '\n  ⇒ 改了 chart 数据 fixture 却没选出 chart 行为测＝改动会静默放行。' +
-      '\n    多半是加载方式变了（静态 import 挪走 / 改成运行时读取）让 affected-tests 的依赖腿跟丢。' +
-      '\n    修 scripts/affected-tests.mjs 让它重新连上这条边，或在该处补对应依赖。',
-  );
-  process.exit(1);
-}
-
-console.log(`✓ 受影响选择器覆盖门：${PINS.length} 条关键 fixture↔行为测绑定齐全（#195/#196 已钉）`);
-process.exit(0);
+report({
+  failures: violations,
+  bullet: '  ',
+  header: '✘ 受影响选择器·关键 fixture 覆盖门被破坏（#195/#196 回归形态）',
+  footer:
+    '  ⇒ 改了 chart 数据 fixture 却没选出 chart 行为测＝改动会静默放行。' +
+    '\n    多半是加载方式变了（静态 import 挪走 / 改成运行时读取）让 affected-tests 的依赖腿跟丢。' +
+    '\n    修 scripts/affected-tests.mjs 让它重新连上这条边，或在该处补对应依赖。',
+  ok: `✓ 受影响选择器覆盖门：${PINS.length} 条关键 fixture↔行为测绑定齐全（#195/#196 已钉）`,
+});

@@ -12,13 +12,7 @@
 //
 // 跑法： node scripts/check-event-dc.mjs
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve, join } from 'node:path';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
-const EVENTS_DIR = resolve(ROOT, 'src/data/events');
+import { loadEventFiles, report } from './lib/repo.mjs';
 
 // 「（理智 vs 60）」式标注；宽松匹配任意 1-6 字词（新 stat 也别想混进 label）。全角括号；vs 两侧空白宽松。
 const ANN_RE = /（[^（）]{1,6}?\s*vs\s*\d+）/g;
@@ -28,10 +22,7 @@ let optTotal = 0;
 let checkTotal = 0;
 let hiddenTotal = 0;
 
-for (const name of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json')).sort()) {
-  const file = join('src/data/events', name);
-  const parsed = JSON.parse(readFileSync(resolve(ROOT, file), 'utf-8'));
-  const events = Array.isArray(parsed) ? parsed : (parsed.events ?? []);
+for (const { file, events } of loadEventFiles()) {
   for (const ev of events) {
     for (const opt of ev.options ?? []) {
       optTotal++;
@@ -53,18 +44,14 @@ for (const name of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json')).so
   }
 }
 
-if (violations.length) {
-  console.error('✘ 事件选项 check 单一来源被破坏\n');
-  for (const v of violations) console.error(`  ${v}`);
-  console.error(
-    `\n共 ${violations.length} 处。label 是纯 fiction：别写「（理智 vs N）」——徽章由 UI 从 check 渲染；` +
-      `\n想对玩家隐藏判定 → 选项加 "hideCheck": true（仅限有 check 的选项）。`,
-  );
-  process.exit(1);
-}
-
-console.log(
-  `✓ 事件 check 单一来源：label 零标注（扫 ${optTotal} 选项）；${checkTotal} 个 check 由 UI 渲染徽章` +
+report({
+  failures: violations,
+  bullet: '  ',
+  header: '✘ 事件选项 check 单一来源被破坏',
+  footer:
+    `共 ${violations.length} 处。label 是纯 fiction：别写「（理智 vs N）」——徽章由 UI 从 check 渲染；` +
+    `\n想对玩家隐藏判定 → 选项加 "hideCheck": true（仅限有 check 的选项）。`,
+  ok:
+    `✓ 事件 check 单一来源：label 零标注（扫 ${optTotal} 选项）；${checkTotal} 个 check 由 UI 渲染徽章` +
     (hiddenTotal ? `，其中 ${hiddenTotal} 个 hideCheck 隐藏判定（设计权）` : ''),
-);
-process.exit(0);
+});

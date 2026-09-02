@@ -17,14 +17,9 @@
 // 纯读 items.json·无 TS 依赖·进程隔离（同 check-collectibles / check-npc-trust / check-upgrade-refs）。
 // 跑法：node scripts/check-openwater-harvest.mjs　　退出码：全过=0，任一违规=1。
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { readJson, report } from './lib/repo.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '..');
-
-const items = JSON.parse(readFileSync(join(ROOT, 'src/data/items.json'), 'utf8')).items;
+const items = readJson('src/data/items.json').items;
 const errors = [];
 let count = 0;
 
@@ -39,19 +34,14 @@ for (const it of items) {
   }
 }
 
-if (errors.length) {
-  console.error('✗ check-openwater-harvest 失败（src/data/items.json）：\n');
-  for (const e of errors) console.error('  - ' + e);
-  console.error(
-    `\n共 ${errors.length} 处。约定：凡 ItemDef.deposit===true 的道具，harvestPersist 必须是 'save'` +
-      `（开阔水域持久化 SPEC §4.2/§4.3·types/items.ts::ItemDef.deposit 字段注释同款说明）。`,
-  );
-  process.exit(1);
-}
-
-console.log(
-  count > 0
-    ? `✓ check-openwater-harvest：${count} 件 deposit:true 道具均已 harvestPersist:'save'`
-    : '✓ check-openwater-harvest：当前无 deposit:true 道具（空集直接过·门为未来 openwater 矿藏内容焊坑）',
-);
-process.exit(0);
+report({
+  failures: errors,
+  header: '✗ check-openwater-harvest 失败（src/data/items.json）：',
+  footer:
+    `共 ${errors.length} 处。约定：凡 ItemDef.deposit===true 的道具，harvestPersist 必须是 'save'` +
+    `（开阔水域持久化 SPEC §4.2/§4.3·types/items.ts::ItemDef.deposit 字段注释同款说明）。`,
+  ok:
+    count > 0
+      ? `✓ check-openwater-harvest：${count} 件 deposit:true 道具均已 harvestPersist:'save'`
+      : '✓ check-openwater-harvest：当前无 deposit:true 道具（空集直接过·门为未来 openwater 矿藏内容焊坑）',
+});

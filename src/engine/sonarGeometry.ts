@@ -1,11 +1,18 @@
-// 声呐取景/洞穴几何常量与纯钳制 helper —— 自 ui/SonarScanPanel.tsx 头部抽出的纯几何层
-// （历史上 hash01/roomScale01 已迁 engine/sonar.ts·这是那次「渲染兼职库出 ui」的下半截）。
+// 声呐取景/洞穴几何常量 + 纯钳制 helper + **有机洞穴 SDF/路由本体** —— 自 ui/SonarScanPanel.tsx 抽出的纯几何层
+// （历史上 hash01/roomScale01 已迁 engine/sonar.ts·这是那次「渲染兼职库出 ui」的下半截）。三次同类迁移：
+//   ① 2026-07-19 头部常量/钳制 helper（本文件初版）；② 2026-07-26 roomRadius（mapgen 拦假熔要用·quirk #95）；
+//   ③ 2026-09-02 洞穴 SDF/路由/烤像素整块（smin/caveWarp/caveSdf/edgeRoutePts/stalkerRoutePoint/buildCaveGeometry/
+//      poiOffset/voidTrack/projectIntoWater/bakeCaveRGBA + CaveTun/CaveRoom/CaveRect）——函数体逐字不动·只换家；
+//      同日 mapLayout / openWaterRender 整文件迁入 engine，洞穴与开阔水域的逐像素烤图脚手架收口成 bakeSdfRGBA。
+//   SonarScanPanel 从此只剩 React 面板（取景态/迷雾合成/标记层）·几何一律从这里 import。
 //
 // 边界：纯常量 + 纯函数，零 React/DOM（engine ↛ ui·check-boundaries 规则一）。
-// 消费方：ui/SonarScanPanel（SDF 渲染/取景）、ui/dev/SonarMapView（全图烤洞·原 MapDevPanel）、scripts/smoke-chart-ui（直测）、
-//        engine/mapgen-acephalum（按 roomFootprintRadius 拦「非相邻却假熔」·2026-07-26）。
+// 消费方：ui/SonarScanPanel（取景/迷雾合成/标记层）、ui/dev/SonarMapView（全图烤洞·原 MapDevPanel）、
+//        engine/openWaterRender（OW_* 旋钮 + shadeSonarSdf + bakeSdfRGBA）、scripts/smoke-chart-ui（直测）、
+//        engine/mapgen-acephalum / mapgen-walls（按 roomFootprintRadius 拦「非相邻却假熔」·2026-07-26）。
 
-import { roomScale01 } from './sonar';
+import { roomScale01, hash01, distSeg, fbm } from './sonar';
+import type { MapLayout } from './mapLayout';
 
 /**
  * 纯钳制 helper（smoke Q4 直测）：把取景窗（view 宽）中心夹进内容 [0,extent]——内容比取景窗还小（装得下）→
@@ -36,7 +43,8 @@ export const SONAR_COL_W = 32;
  * 隧道＝按边路由的弯折胶囊链（宽度 CH_BASE..CH_BASE+CH_VAR）；房间＝主 blob + 散瓣（半径 ROOM_BASE..+ROOM_VAR）。
  * 域扭曲（domain warp）把直胶囊弯成蜿蜒水道 + 不规则岩壁；smin 平滑并集把相邻房间熔成一间大洞（多 POI 同室）。
  * 全部确定性纯函数（按 node/edge id 派生·同地点同洞·守洞穴一致性 quirk #100）；不入存档·不 bump SAVE_VERSION。
- * 这些是作者验收/调参旋钮（绿≠画对·quirk #91/#93·线上 ?dev 肉眼）。SDF/路由本体在 ui/SonarScanPanel。
+ * 这些是作者验收/调参旋钮（绿≠画对·quirk #91/#93·线上 ?dev 肉眼）。SDF/路由本体在本文件下半截
+ * （caveSdf / buildCaveGeometry 等·2026-09-02 自 ui/SonarScanPanel 迁入）。
  */
 export const CH_BASE = 3; // 隧道基础半宽（窄·蜿蜒）
 export const CH_VAR = 3; // 隧道半宽随边浮动
@@ -77,7 +85,7 @@ export const ROOM_FOOTPRINT_FACTOR = Math.max(
 
 /**
  * 声呐 SDF→RGBA 三档上色（水/发光岩壁/透明岩）——单一来源。
- * 自 ui/SonarScanPanel::bakeCaveRGBA 抽出·洞穴与（未来）开阔水域共享同一段·防风格漂移。
+ * 自 ui/SonarScanPanel::bakeCaveRGBA 抽出·洞穴与开阔水域共享同一段·防风格漂移。
  * 就地写入 out[i..i+3]（纯·无 DOM·无分配）。d=caveSdf/openWaterSdf 值·deepK∈[0,1] 越深越暗·tex=fbm 表面纹理。
  */
 export function shadeSonarSdf(out: Uint8ClampedArray, i: number, d: number, deepK: number, tex: number): void {
@@ -94,6 +102,38 @@ export function shadeSonarSdf(out: Uint8ClampedArray, i: number, d: number, deep
   } else {
     out[i + 3] = 0;
   }
+}
+
+/** 世界取景矩形（烤像素用）：x/y＝左上角世界坐标，w/h＝世界尺寸。洞穴 CaveRect / 开阔水域 OwRect 都是它的别名。 */
+export interface SonarRect { x: number; y: number; w: number; h: number; }
+
+/**
+ * 把任意「水/岩 SDF」烤成 RGBA 像素的**逐像素脚手架**（2026-09-02 自 bakeCaveRGBA / bakeOpenWaterRGBA 两份
+ * 逐字相同的循环抽出·单一来源）：像素中心采样 wx/wy → sdf(wx, wy) → 表面纹理 fbm → deepK 按 rect 纵向
+ * （上浅下深·与 y∝depth 一致）→ shadeSonarSdf 三档上色。两个调用方只差 `d = …` 那一行（洞穴 caveSdf /
+ * 开阔水域 openWaterSdf + floorless 墙分支），各自以闭包传入。**运算顺序与循环次序与旧两份一字不差**
+ * （像素逐字节等价·别在这里「顺手」改采样点或 deepK 口径——两张图会一起漂）。
+ * 纯函数·不碰 DOM·返回可直接喂 `ImageData.data.set(...)` 的数组。
+ */
+export function bakeSdfRGBA(
+  rect: SonarRect,
+  outW: number,
+  outH: number,
+  sdf: (wx: number, wy: number) => number,
+): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(outW * outH * 4);
+  for (let gy = 0; gy < outH; gy++) {
+    for (let gx = 0; gx < outW; gx++) {
+      const wx = rect.x + ((gx + 0.5) / outW) * rect.w;
+      const wy = rect.y + ((gy + 0.5) / outH) * rect.h;
+      const d = sdf(wx, wy);
+      const i = (gy * outW + gx) * 4;
+      const tex = fbm(wx * 0.12, wy * 0.12); // 表面纹理（洞穴与开阔水域同频）
+      const deepK = Math.min(1, Math.max(0, (wy - rect.y) / rect.h));
+      shadeSonarSdf(out, i, d, deepK, tex);
+    }
+  }
+  return out;
 }
 
 /**
@@ -128,13 +168,250 @@ export function roomFootprintRadius(id: string): number {
   return roomRadius(id) * ROOM_FOOTPRINT_FACTOR;
 }
 
+// ============================================================
+// 有机洞穴场（确定性纯函数·canvas 用·也便于单测）——2026-09-02 自 ui/SonarScanPanel 整块迁入·函数体逐字不动。
+// 背景层·**不吃揭示**（三层解耦）：整张洞穴恒完整，「看不看得到」全归 SonarScanPanel 的迷雾合成层。
+// ============================================================
+
+// hash01/hash2/vnoise/fbm/distSeg 住 engine/sonar.ts（渲染同源单一来源·洞穴 + 开阔水域 openWaterRender 共用·顶部 import）——输出逐字相同。
+/** 平滑最小值（多项式 smin）：把相邻形状熔成连续有机表面（相邻房间并成一间大洞·非硬交线）。 */
+function smin(a: number, b: number, k: number): number {
+  const h = Math.max(0, Math.min(1, 0.5 + (0.5 * (b - a)) / k));
+  return a * h + b * (1 - h) - k * h * (1 - h);
+}
+/** 域扭曲向量（domain warp）：把直胶囊/圆房间弯成蜿蜒水道 + 不规则岩壁。确定性。 */
+export function caveWarp(x: number, y: number): [number, number] {
+  const wx = fbm(x * WARP_FREQ + 3.1, y * WARP_FREQ + 1.7) - 0.5;
+  const wy = fbm(x * WARP_FREQ + 9.2, y * WARP_FREQ + 5.3) - 0.5;
+  return [wx * WARP_AMP, wy * WARP_AMP];
+}
+
+/** 带半宽的隧道子段（弯折路由后的一节）。 */
+export interface CaveTun { ax: number; ay: number; bx: number; by: number; r: number; }
+/** 带半径的房间 blob（主 blob + 散瓣）。 */
+export interface CaveRoom { x: number; y: number; r: number; }
+
+/**
+ * 有机洞穴剖面的「水/岩 SDF」：域扭曲后对隧道/房间取 smin 平滑并集 + 值噪声扰动。
+ * < WALL_LO ＝水道内（蓝）；[WALL_LO,WALL_HI) ＝岩壁（发光交界）；≥ ＝岩石（暗）。确定性·纯函数（便于单测）。
+ */
+export function caveSdf(wx: number, wy: number, tuns: CaveTun[], rooms: CaveRoom[]): number {
+  const [ox, oy] = caveWarp(wx, wy);
+  const px = wx + ox;
+  const py = wy + oy;
+  let d = Infinity;
+  let first = true;
+  for (const t of tuns) {
+    const dd = distSeg(px, py, t.ax, t.ay, t.bx, t.by) - t.r;
+    d = first ? dd : smin(d, dd, SMIN_K);
+    first = false;
+  }
+  for (const rm of rooms) {
+    const dd = Math.hypot(px - rm.x, py - rm.y) - rm.r;
+    d = first ? dd : smin(d, dd, SMIN_K);
+    first = false;
+  }
+  return d + (fbm(px * 0.08, py * 0.08) - 0.5) * 3.5;
+}
+
+/**
+ * 一条边的确定性弯折路由 + 半宽（**单一来源**·作者 06-11「红点出墙」修复的根）：
+ * buildCaveGeometry 画隧道与猎手 blip 落点（stalkerRoutePoint）共用同一条折线——
+ * 红点永远落在画出来的那条水道里，别再各写各的房心直线插值。
+ * pts 顺序 = layout.edges 条目的 (a→b)：控制点偏移依赖建造方向，换向是另一条曲线，
+ * 所以方向无关的读者必须经 edgeRoutePts 取向，不要自己重算。
+ */
+function routeForEdgeEntry(
+  layout: MapLayout,
+  e: { a: string; b: string },
+): { pts: Array<{ x: number; y: number }>; r: number } | null {
+  const pa = layout.pos[e.a];
+  const pb = layout.pos[e.b];
+  if (!pa || !pb) return null;
+  const key = e.a < e.b ? `${e.a}|${e.b}` : `${e.b}|${e.a}`;
+  const L = Math.hypot(pb.x - pa.x, pb.y - pa.y) || 1;
+  const nx = -(pb.y - pa.y) / L;
+  const ny = (pb.x - pa.x) / L;
+  const nc = L < 50 ? 1 : 2;
+  const pts: Array<{ x: number; y: number }> = [{ x: pa.x, y: pa.y }];
+  for (let i = 1; i <= nc; i++) {
+    const f = i / (nc + 1);
+    const offv = (hash01(`${key}:${i}`) - 0.5) * Math.min(L * 0.5, CTRL_OFF);
+    pts.push({ x: pa.x + (pb.x - pa.x) * f + nx * offv, y: pa.y + (pb.y - pa.y) * f + ny * offv });
+  }
+  pts.push({ x: pb.x, y: pb.y });
+  return { pts, r: CH_BASE + CH_VAR * hash01('w' + key) };
+}
+
+/** 按 (from→to) 方向取该边路由（找 layout.edges 真实条目·必要时反转输出）。没这条边 → null。 */
+export function edgeRoutePts(
+  layout: MapLayout,
+  from: string,
+  to: string,
+): Array<{ x: number; y: number }> | null {
+  const e = layout.edges.find((x) => (x.a === from && x.b === to) || (x.a === to && x.b === from));
+  if (!e) return null;
+  const route = routeForEdgeEntry(layout, e);
+  if (!route) return null;
+  return e.a === from ? route.pts : [...route.pts].reverse();
+}
+
+/**
+ * 猎手 blip 的路由落点（作者 06-11「红点出墙」修复）：沿渲染同源路由按弧长取 prog——红点永远落在画出来的
+ * 那条水道里（隧道是弯折折线·房心直线插值会画进岩里）。三层解耦后背景几何恒完整、标记压在迷雾之上，
+ * 旧「按 scanMemory 截进残段口」已删（位置本就诚实·黑区标记合法）。没这条边 → null（调用方回退直线·罕见）。
+ */
+export function stalkerRoutePoint(
+  layout: MapLayout,
+  from: string,
+  to: string,
+  prog: number,
+): { x: number; y: number } | null {
+  const pts = edgeRoutePts(layout, from, to);
+  if (!pts || pts.length < 2) return null;
+  const segL: number[] = [];
+  let total = 0;
+  for (let i = 0; i + 1 < pts.length; i++) {
+    const l = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);
+    segL.push(l);
+    total += l;
+  }
+  if (total <= 0) return pts[0];
+  let target = Math.max(0, Math.min(1, prog)) * total;
+  for (let i = 0; i < segL.length; i++) {
+    if (target <= segL[i] || i === segL.length - 1) {
+      const t = segL[i] > 0 ? Math.min(1, target / segL[i]) : 0;
+      return {
+        x: pts[i].x + (pts[i + 1].x - pts[i].x) * t,
+        y: pts[i].y + (pts[i + 1].y - pts[i].y) * t,
+      };
+    }
+    target -= segL[i];
+  }
+  return pts[pts.length - 1];
+}
+
+/**
+ * 由布局派生有机洞穴几何（确定性·按 node/edge id 派生·同地点同洞·守 #100）——**背景层·不吃揭示**（三层解耦）：
+ *  - 每条边 → 弯折路由的隧道（1-2 控制点垂向偏移）+ 随边浮动半宽；
+ *  - 每个节点 → 主房间 blob + 1-2 散瓣（不规则形状）+ 偶发死路壁龛（alcove）。
+ * 整张洞穴恒完整——「看不看得到」全归迷雾层的全图三态（黑/亮/灰）；旧「按揭示画残段/敞口通道」已删。
+ */
+export function buildCaveGeometry(layout: MapLayout): { tuns: CaveTun[]; rooms: CaveRoom[] } {
+  const tuns: CaveTun[] = [];
+  const rooms: CaveRoom[] = [];
+  for (const e of layout.edges) {
+    const route = routeForEdgeEntry(layout, e);
+    if (!route) continue;
+    const { pts, r } = route;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      tuns.push({ ax: pts[i].x, ay: pts[i].y, bx: pts[i + 1].x, by: pts[i + 1].y, r });
+    }
+  }
+  for (const id of Object.keys(layout.pos)) {
+    const p = layout.pos[id];
+    if (!p) continue;
+    const R = roomRadius(id);
+    rooms.push({ x: p.x, y: p.y, r: R });
+    // 散瓣/壁龛的外伸系数全取自上面的 LOBE_*/ALCOVE_*（ROOM_FOOTPRINT_FACTOR 的分量·单一来源·
+    // mapgen 按同一组数算外廓拦假熔；这里写死就会两边漂、假熔悄悄回来）。
+    const nLobes = (hash01('lobes' + id) < 0.65 ? 1 : 0) + (hash01('lb2' + id) < 0.35 ? 1 : 0);
+    for (let i = 0; i < nLobes; i++) {
+      const a = hash01(`la${i}` + id) * Math.PI * 2;
+      const dist = (LOBE_DIST_MIN + LOBE_DIST_VAR * hash01(`ld${i}` + id)) * R;
+      rooms.push({
+        x: p.x + Math.cos(a) * dist,
+        y: p.y + Math.sin(a) * dist,
+        r: (LOBE_R_MIN + LOBE_R_VAR * hash01(`lr${i}` + id)) * R,
+      });
+    }
+    if (hash01('alcove' + id) < 0.4) {
+      const a = hash01('aa' + id) * Math.PI * 2;
+      const len = (ALCOVE_LEN_MIN + ALCOVE_LEN_VAR * hash01('al' + id)) * R;
+      tuns.push({ ax: p.x, ay: p.y, bx: p.x + Math.cos(a) * len, by: p.y + Math.sin(a) * len, r: CH_BASE * 0.8 });
+    }
+  }
+  return { tuns, rooms };
+}
+
+/**
+ * POI 在房间内的「偏心」落点（相对节点中心的世界偏移·作者：点不必正中·可贴边·且与节点语义相关）：
+ *  - ascent_point / air_pocket → 偏房间顶部（出口/气往上）；
+ *  - camp / rest → 偏房间底部（在底歇脚）；
+ *  - 其余（event 等）→ 贴一面（hash 派生）洞壁。
+ * 确定性·纯函数。
+ */
+export function poiOffset(id: string, kind: string | undefined): { dx: number; dy: number } {
+  let ang: number;
+  if (kind === 'ascent_point' || kind === 'air_pocket') ang = -Math.PI / 2 + (hash01('aj' + id) - 0.5) * 0.9;
+  else if (kind === 'camp' || kind === 'rest') ang = Math.PI / 2 + (hash01('aj' + id) - 0.5) * 0.9;
+  else ang = hash01('ang' + id) * Math.PI * 2;
+  const mag = (0.42 + 0.4 * hash01('mag' + id)) * roomRadius(id);
+  return { dx: Math.cos(ang) * mag, dy: Math.sin(ang) * mag };
+}
+
+/**
+ * 把一个世界点搬到「域扭曲后的水道一侧」＝ p − warp(p)（一阶近似）：
+ * 渲染的水道在屏幕点 P 处可见 ⟺ caveSdf(P)=baseSdf(P+warp(P))<0，故骨架点 S 对应的水道点 ≈ S − warp(S)。
+ * 让 POI / 猎手标记跟随扭曲后的洞、不浮在岩里。
+ */
+export function voidTrack(wx: number, wy: number): { x: number; y: number } {
+  const [ox, oy] = caveWarp(wx, wy);
+  return { x: wx - ox, y: wy - oy };
+}
+
+/**
+ * 标记点投影回最近的「水」里（06-11 三修·红点/接触出墙的**最后一道闸**）：
+ * 不管上游怎么错位（路由近似 / voidTrack 一阶误差 / 极坐标接触不看墙），渲染前用**画面同一块 SDF**
+ * 裁决——图就是 caveSdf 烤的，caveSdf 说在岩里就螺旋采样找最近水点（确定性·≤42px·找不到原样返回）。
+ * 目标取 WALL_LO 再进 1.2＝点落在明显的水里、不贴发光壁。
+ */
+export function projectIntoWater(
+  p: { x: number; y: number },
+  cave: { tuns: CaveTun[]; rooms: CaveRoom[] },
+): { x: number; y: number } {
+  const TARGET = WALL_LO - 1.2;
+  if (caveSdf(p.x, p.y, cave.tuns, cave.rooms) <= TARGET) return p;
+  // 搜索半径放到 120（作者 06-13「远点出现在墙外」）：远处的琥珀威胁接触本就摆得离你较远（极坐标·far 更远），
+  // 42px 够不到洞穴水体 → 留在岩里；放大搜索把它吸到洞穴边缘最近的水里（仍在威胁的大致方向上）。
+  for (let r = 3; r <= 120; r += 3) {
+    for (let k = 0; k < 14; k++) {
+      const ang = (k / 14) * Math.PI * 2 + r * 0.37; // 每圈相位旋开，别全卡同一方向
+      const qx = p.x + Math.cos(ang) * r;
+      const qy = p.y + Math.sin(ang) * r;
+      if (caveSdf(qx, qy, cave.tuns, cave.rooms) <= TARGET) return { x: qx, y: qy };
+    }
+  }
+  return p; // 周围全是岩（不该发生·锚点房已渲染侧并入）——原样返回总比不画好
+}
+
+/** 世界取景矩形（烤洞穴像素用）——就是 SonarRect（名字留给既有调用方·与 openWaterRender::OwRect 同源）。 */
+export type CaveRect = SonarRect;
+
+/**
+ * 把洞穴几何烤成 RGBA 像素（水道蓝绿·岩壁发光青·岩石透明，越深越暗）。
+ * **单一来源**：声呐取景窗（SonarScanPanel，rect＝220×300 窗）与 dev 全图概览（SonarMapView·原 MapDevPanel，rect＝整图）
+ * 共用同一像素外观，避免两处洞穴长得不一样（守洞穴一致性 #100·别 churn 成两套着色）。
+ * 逐像素脚手架（采样点/纹理/deepK/上色）在 bakeSdfRGBA（与开阔水域共用）；本函数只提供 `d = caveSdf(...)`。
+ * 整张「全亮的洞」（水/壁/岩）——迷雾全图三态（黑/亮/灰）由合成层整幅做（见 SonarScanPanel rAF 循环·FOG_DIM 注）。
+ * 纯函数·不碰 DOM·返回可直接喂 `ImageData.data.set(...)` 的数组。
+ */
+export function bakeCaveRGBA(
+  cave: { tuns: CaveTun[]; rooms: CaveRoom[] },
+  rect: CaveRect,
+  outW: number,
+  outH: number,
+): Uint8ClampedArray {
+  return bakeSdfRGBA(rect, outW, outH, (wx, wy) => caveSdf(wx, wy, cave.tuns, cave.rooms));
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // 开阔水域几何旋钮（开阔水域 SPEC §2.4/§5·独立几何旋钮·作者 2026-07-13 定·quirk #252）。
 //
 // ⚠ 铁律：**绝不复用**上面洞穴那套 WARP_AMP/WARP_FREQ/SMIN_K/caveWarp——那些是 caveSdf 专用。
 // 开阔水域自成一套 floor/结构旋钮 ⇒ 调开阔水域形状绝不牵动洞穴（唯一共享的是配色 shadeSonarSdf·§2.3）。
 //
-// 架构（openWaterSdf 在 ui/SonarScanPanel·镜像 caveSdf 的摆位）：
+// 架构（openWaterSdf 在 engine/openWaterRender·镜像上面 caveSdf 的摆位）：
 //   d = max( wy − floorY(wx),  结构 field union )   ——边缘型 floor（单值·不碎/不悬空）∪ 坐在海床上的离散结构。
 //   喂进与洞穴同一段 shadeSonarSdf ⇒ 继承声呐观感（水/发光边/透明岩三档不变）。
 // 数值＝SPEC §5 起步值（照 edge4 形态脚注）；**手感一律 defer 到进引擎对着真渲染器一次性调**（[[defer-number-tuning]]·§9）。

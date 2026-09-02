@@ -9,17 +9,13 @@
 // 允许 story.setsFlag（§12.5 二选一的里程碑变体）、description/weight/rarity/decay。
 // 纯读 items.json·无 TS 依赖·进程隔离（同 check-npc-trust / check-upgrade-refs）。退出码：全过=0，任一违规=1。
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { readJson, report } from './lib/repo.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '..');
 const KEEPSAKE_PREFIX = 'item.keepsake.';
 const MAX_KEEPSAKE_SELL = 2; // 「极低或 0」——收藏品卖不出价（具体数值 defer·此为上限门）
 const BANNED_FIELDS = ['equipment', 'consumable', 'weaponMod', 'grantsCapability', 'effects'];
 
-const items = JSON.parse(readFileSync(join(ROOT, 'src/data/items.json'), 'utf8')).items;
+const items = readJson('src/data/items.json').items;
 const errors = [];
 let count = 0;
 
@@ -39,11 +35,9 @@ for (const it of items) {
   }
 }
 
-if (errors.length) {
-  console.error('✗ check-collectibles 失败：');
-  for (const e of errors) console.error('  - ' + e);
-  process.exit(1);
-}
-console.log(
-  `✓ check-collectibles：${count} 件 item.keepsake.* 均为纯收藏品（category 'other'·无功能字段·无 tier·卖不出价）`,
-);
+report({
+  failures: errors,
+  gap: false,
+  header: '✗ check-collectibles 失败：',
+  ok: `✓ check-collectibles：${count} 件 item.keepsake.* 均为纯收藏品（category 'other'·无功能字段·无 tier·卖不出价）`,
+});

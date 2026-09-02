@@ -39,6 +39,7 @@
 import { generateDiveMap, analyzeMap } from '../src/engine/mapgen';
 import { ZONES } from '../src/engine/zones';
 import type { DiveMap, ZoneDef } from '../src/types';
+import { makeLcg } from '../src/engine/rng';
 import { makeHarness, type PtAssert } from './lib/pt';
 
 const pt = makeHarness('地图形状回归（网状 vs 一条线走到底）');
@@ -71,13 +72,8 @@ const ASPECT_MIN = 0.25;
 const MIN_ZONES_COVERED = 5;
 
 // 与 scripts/playthrough-mapgen-scenarios.ts / playthrough-coords2d.ts 等同款 LCG（确定性）。
-function makeRng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 0x100000000;
-  };
-}
+// 与 engine/rng.ts::makeLcg 逐字节同序列（此前本文件手抄一份·2026-09-02 收口·quirk #22「全项目同一套 LCG 数」改由 import 结构保证）
+const makeRng = makeLcg;
 
 function genMap(zone: ZoneDef, seed: number): DiveMap {
   return generateDiveMap({ zone, profileFlags: FLAGS, deaths: [], rng: makeRng(seed) });

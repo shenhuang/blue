@@ -14,17 +14,11 @@
 //   (c) 被引用事件 weight === 0（只经强制开场·不进随机池·防再被淹没）。
 //   (d) 与 openEventId 互斥（单一强制开场源）。
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
-
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '..');
-const DATA = join(ROOT, 'src', 'data');
-const EVENTS_DIR = join(DATA, 'events');
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DATA, EVENTS_DIR, eventsOf, listJsonNames, readJson, report } from './lib/repo.mjs';
 
 const errors = [];
-const readJson = (p) => JSON.parse(readFileSync(p, 'utf8'));
 
 // —— chart_pois：anchors（可挂）vs roamingTemplates（不可挂·会丢字段）——
 const chartPois = readJson(join(DATA, 'chart_pois.json'));
@@ -36,15 +30,16 @@ const roamingTemplates = segs.flatMap((seg) => seg.roamingTemplates ?? []);
 
 // —— 全部事件 id → weight ——
 const eventById = new Map();
-for (const f of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json'))) {
+for (const f of listJsonNames(EVENTS_DIR)) {
   let data;
   try {
-    data = readJson(join(EVENTS_DIR, f));
+    // 直接 JSON.parse（不走 lib readJson）：报错文案要的是裸解析错误、不带路径前缀。
+    data = JSON.parse(readFileSync(join(EVENTS_DIR, f), 'utf8'));
   } catch (e) {
     errors.push(`[json] events/${f} 解析失败：${e.message}`);
     continue;
   }
-  for (const e of data.events ?? []) {
+  for (const e of eventsOf(data)) {
     if (typeof e.id === 'string') eventById.set(e.id, { file: `events/${f}`, weight: e.weight });
   }
 }
@@ -89,9 +84,9 @@ for (const p of anchors) {
   }
 }
 
-if (errors.length) {
-  console.error(`✗ check-story-open-events：${errors.length} 个问题`);
-  for (const e of errors) console.error('  - ' + e);
-  process.exit(1);
-}
-console.log(`✓ check-story-open-events：${poiCount} 个带 storyOpenEvents 的 POI 全部合规`);
+report({
+  failures: errors,
+  gap: false,
+  header: `✗ check-story-open-events：${errors.length} 个问题`,
+  ok: `✓ check-story-open-events：${poiCount} 个带 storyOpenEvents 的 POI 全部合规`,
+});

@@ -28,10 +28,9 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { ROOT as DEFAULT_ROOT } from './lib/repo.mjs';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const DEFAULT_ROOT = resolve(__dirname, '..');
 const DEFAULT_ROADMAP = 'docs/spec/cave_roadmap.md';
 
 // quirk #213：banner 日期照提交的 **UTC 日期**写，但 `git log --since` 默认按运行机**本地时区**

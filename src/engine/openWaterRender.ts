@@ -1,7 +1,10 @@
 // 开阔水域 SDF / 渲染（开阔水域 SPEC §2·Phase 2·quirk #252）—— caveSdf/bakeCaveRGBA 的**兄弟**。
 //
-// 抽成独立模块（check-file-budget 拆分·SonarScanPanel 超预算·按 gate 建议「拆私有模块」）；仍在 ui 层
-// （作者 2026-07-13 选「摆 ui·不进 engine」）·纯函数·无 React/DOM（headless 可跑·look-dev 靠它出图）。
+// 2026-09-02 自 src/ui 迁入：零 React·engine 层可 import（seabed.ts 头注说的「ui 可 import engine 反之被守」
+// 那条边界·check-boundaries 规则一）。抽成独立模块的缘起＝check-file-budget 拆分（SonarScanPanel 超预算·按
+// gate 建议「拆私有模块」）；2026-07-13 曾定「摆 ui·不进 engine」，本次随 mapLayout / 洞穴 SDF 一并下沉——
+// 它本就纯函数·无 React/DOM（headless 可跑·look-dev 靠它出图）。内容逐字节同旧（只动头注 + import 路径 +
+// bakeOpenWaterRGBA 改包 sonarGeometry::bakeSdfRGBA 的逐像素脚手架）。
 // 独立几何旋钮 OW_* 在 engine/sonarGeometry（**绝不复用** caveWarp/WARP_*/SMIN_K·quirk #252）；上色**共享**
 // shadeSonarSdf（防风格漂移·§2.3）；纯噪声/距离 helper（distSeg/fbm/hash01）自 engine/sonar 单一来源 import
 // （与洞穴同源·不复制）。
@@ -20,12 +23,13 @@
 // style + seed）；bakeOpenWaterRGBA 按取景矩形现算结构再喂 openWaterSdf。Phase 3 之后改由 mapgen 派生
 // （同一套契约·换喂料源）。
 
-import { hash01, distSeg, fbm } from '@/engine/sonar';
-import { seabedNodeIds } from '@/engine/seabed';
+import { hash01, distSeg, fbm } from './sonar';
+import { seabedNodeIds } from './seabed';
 import type { ZoneDef, DiveMap } from '@/types';
 import type { MapLayout } from './mapLayout';
 import {
-  shadeSonarSdf,
+  bakeSdfRGBA,
+  type SonarRect,
   OW_FLOOR_AMP,
   OW_FLOOR_WAVELEN,
   OW_RIPPLE_WARP_DEPTH,
@@ -57,18 +61,13 @@ import {
   OW_OPENSIDE_SLOPE,
   OW_OPENSIDE_EASE,
   OW_OPENSIDE_REVEAL,
-} from '@/engine/sonarGeometry';
+} from './sonarGeometry';
 
 /** 恒判为水的 SDF 哨兵（shadeSonarSdf 三档：d<WALL_LO 即水）——floorless bake 分支「墙间开水」兜底单源。 */
 const OW_WATER = -1000;
 
-/** 世界取景矩形（烤图用·结构等价 SonarScanPanel 的 CaveRect）。 */
-export interface OwRect {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
+/** 世界取景矩形（烤图用）——就是 sonarGeometry::SonarRect（与洞穴的 CaveRect 同一来源·名字留给既有调用方）。 */
+export type OwRect = SonarRect;
 
 /** 开阔水域档（沙/珊瑚/岩/珊瑚礁(岩+珊瑚混合)·由 zone.zoneTagsByDepth 的 tag 派生·SPEC §4 单一真相）。 */
 export type OwStyle = 'sand' | 'coral' | 'rock' | 'reef';
@@ -448,8 +447,9 @@ function structsInRange(style: OwStyle, seed: string, floor: OwFloor, xLo: numbe
  * 节点都强行按精确深度插值，会在相近 x 的节点之间炸出尖锐的尖峰（沙纹变成一排倒挂冰柱，不是海床——
  * 2026-07-13 look-dev 二轮反馈实测过）。下包络点数量少、间距天然更宽，且**恒在全部节点之下**（构造保证），
  * IDW 插值出的海床形状既接近真实起伏、又不会把任何节点埋进不透明岩体。
- * 本层只做**米→px 换算**：包络在 engine 侧按 `node.x`/`node.depth`（米）算好，px 是它的等比仿射像（守
- * check-boundaries 规则一 engine↛ui·quirk #95——判定不能反过来依赖 mapLayout）。
+ * 本函数只做**米→px 换算**：包络在 seabed.ts 按 `node.x`/`node.depth`（米）算好，px 是它的等比仿射像（当年
+ * 本文件在 ui·守 check-boundaries 规则一 engine↛ui·quirk #95；2026-09-02 同住 engine 后仍保持这个分工——
+ * 贴底判定按米制单源，别反过来依赖 mapLayout 的 px）。
  * **无贴底节点（整图 midwater 无底蓝水）⇒ floored=false**：不建 floor·bake 整窗全水（见 bakeOpenWaterRGBA）。
  * 没有 map（理论上不该发生·两个调用方都传了）时退化为「用全部节点、当有海床」——⚠ 该退化路径**会**把浅
  * 节点也当锚点（＝上面说的倒挂冰柱 + 可能埋住深节点）；它只是「不炸」的兜底，不是可用观感，别当支持路径依赖。
@@ -505,6 +505,8 @@ export function owFloorBottom(geom: OwGeom): number {
 
 /**
  * 把开阔水域几何烤成 RGBA（镜像 bakeCaveRGBA·喂同一段 shadeSonarSdf ⇒ 同调色板/观感·守 §0「继承声呐观感」）。
+ * 逐像素脚手架（采样点/纹理/deepK/上色）＝ sonarGeometry::bakeSdfRGBA（与洞穴共用·2026-09-02 收口）；本函数
+ * 只做结构撒点窗口 + 提供 `d = …`（floored 走 openWaterSdf / floorless 只 union 墙）。
  * 结构按本次取景窗现算（structsInRange·± OW_CULL_MARGIN 余量）——铺满这次实际要画的范围，不再受节点
  * x 包围盒限制。纯函数·不碰 DOM。
  */
@@ -514,7 +516,6 @@ export function bakeOpenWaterRGBA(
   outW: number,
   outH: number,
 ): Uint8ClampedArray {
-  const out = new Uint8ClampedArray(outW * outH * 4);
   const lo = rect.x - OW_CULL_MARGIN, hi = rect.x + rect.w + OW_CULL_MARGIN;
   // 结构撒点窗口（默认＝取景窗 ± cull margin）。单侧墙敞侧坡折段＝**裸坡·两态都要收口**：把撒点窗口在坡折起点
   // （= openSidePast 起点·maxNodeX+MARGIN / minNodeX−MARGIN）收口——结构定根在 owFloorY（**不含** openSideDrop
@@ -531,20 +532,11 @@ export function bakeOpenWaterRGBA(
   // **但侧壁必须仍渲染**（§6.4·openwater_slot_test 无底裂隙＝两壁夹一线开水）：floorless 时手动只 union 墙 SDF
   // （绕过被短路成整窗水的 floor 分支·quirk #255 的墙版）——OW_WATER 兜底＝墙之间的开水。
   const structs = geom.floored ? structsInRange(geom.style, geom.seed, geom.floor, sLo, sHi) : { disks: [], caps: [] };
-  for (let gy = 0; gy < outH; gy++) {
-    for (let gx = 0; gx < outW; gx++) {
-      const wx = rect.x + ((gx + 0.5) / outW) * rect.w;
-      const wy = rect.y + ((gy + 0.5) / outH) * rect.h;
-      const d = geom.floored
-        ? openWaterSdf(wx, wy, geom.floor, structs, geom.wall)
-        : geom.wall
-          ? Math.max(OW_WATER, wallInnerX(wy, geom.wall, 'left') - wx, wx - wallInnerX(wy, geom.wall, 'right'))
-          : OW_WATER;
-      const i = (gy * outW + gx) * 4;
-      const tex = fbm(wx * 0.12, wy * 0.12); // 表面纹理（同洞穴）
-      const deepK = Math.min(1, Math.max(0, (wy - rect.y) / rect.h));
-      shadeSonarSdf(out, i, d, deepK, tex);
-    }
-  }
-  return out;
+  return bakeSdfRGBA(rect, outW, outH, (wx, wy) =>
+    geom.floored
+      ? openWaterSdf(wx, wy, geom.floor, structs, geom.wall)
+      : geom.wall
+        ? Math.max(OW_WATER, wallInnerX(wy, geom.wall, 'left') - wx, wx - wallInnerX(wy, geom.wall, 'right'))
+        : OW_WATER,
+  );
 }

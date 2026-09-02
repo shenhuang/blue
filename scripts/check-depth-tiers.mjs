@@ -22,17 +22,17 @@
 // 为什么档位不做成 POI 上的显式字段（顺带记在这）：档位由入口深度**派生**是单一真相源的必要条件——
 // 旧深度柱那套 `columnId`/`depthTier` 双写字段正是漂移的来源。加新灯塔只加一条 caps 配置。
 //
-// 跑法：node scripts/check-depth-tiers.mjs   或在 npm run regress 里作 check-depth-tiers 任务。
-// 纯 node·无依赖·进程隔离友好。
+// 跑法：npx tsx scripts/check-depth-tiers.mjs   或在 npm run regress 里作 check-depth-tiers 任务
+// （走 tsx：派生 id 命名直接 import src/engine/depthTiers.ts——单一真相在引擎、本门不再手抄一份·
+//   沙箱需 ESBUILD_BINARY_PATH·见 blue_regress_sandbox）。
 
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { depthShortName, depthTrackId, depthUpgradeId } from '../src/engine/depthTiers.ts';
+import { readJson } from './lib/repo.mjs';
 
-/** 派生 id 命名（必须与 src/engine/depthTiers.ts 逐字一致）。 */
-export const depthShortName = (lighthouseId) => String(lighthouseId).replace(/^lighthouse\./, '');
-export const depthTrackId = (lighthouseId) => `lhtrack.depth.${depthShortName(lighthouseId)}`;
-export const depthUpgradeId = (lighthouseId, level) => `lighthouse.depth.${depthShortName(lighthouseId)}.lv${level}`;
+// 派生 id 命名＝引擎同一函数（2026-09-02 起 import·此前本地复刻并注「必须逐字一致」——那正是漂移的温床）。
+export { depthShortName, depthTrackId, depthUpgradeId };
 
 /**
  * 纯逻辑：在册灯塔 id 集合（home + 各前哨 result + 各废墟 result）。
@@ -174,8 +174,6 @@ export function findDepthOwnerGaps(depthTiersJson, chartPoisJson, zonesJson) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const readJson = (p) => JSON.parse(readFileSync(resolve(ROOT, p), 'utf-8'));
   const depthTiers = readJson('src/data/depth_tiers.json');
   const lighthouses = readJson('src/data/lighthouse_upgrades.json');
   const chartPois = readJson('src/data/chart_pois.json');
@@ -185,7 +183,7 @@ if (isMain) {
   if (errors.length) {
     console.error(`✘ 灯塔深度上限门：${errors.length} 处坏数据：\n`);
     for (const e of errors) console.error(`  ${e}`);
-    console.error('\n单一数据源＝src/data/depth_tiers.json；派生逻辑＝src/engine/depthTiers.ts（改派生 id 命名要两边同步）。');
+    console.error('\n单一数据源＝src/data/depth_tiers.json；派生逻辑＝src/engine/depthTiers.ts（本门直接 import 它的派生 id 函数）。');
     process.exit(1);
   }
 

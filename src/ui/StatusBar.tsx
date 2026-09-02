@@ -1,5 +1,5 @@
 import type { RunState } from '@/types';
-import { computeRequiredStops } from '@/engine/ascent';
+import { ascentBudget } from '@/engine/ascent';
 
 interface Props {
   run: RunState;
@@ -9,15 +9,9 @@ export function StatusBar({ run }: Props) {
   const { stats, currentDepth, oxygenMax } = run;
   // 负伤系统整套下线（战斗系统改版 2026-07-10）：体力上限恒 run.staminaMax（无负伤折算）。
   const staminaMax = run.staminaMax;
-  const depthFactor = 1 + currentDepth / 50;
-  const remainingOxygenTurns = Math.floor(stats.oxygen / depthFactor);
-
-  // 上浮安全所需最小回合数：减压停留数走 computeRequiredStops（与上浮屏 / 减压病判定同源·同读 N2 阈值·
-  // 不再本地复刻 40/60/80 那串会漂移的字面量·氮气 SPEC）。
-  const stopsNeeded = computeRequiredStops(stats.nitrogen);
-  const ascentTurns = Math.ceil(currentDepth / 5) + stopsNeeded;
-
-  const overstayed = remainingOxygenTurns < ascentTurns;
+  // 「氧气剩余 / 安全上浮需 / 已过界」三个数＝引擎 selector ascentBudget（氧耗因子与 tickTurns 真扣氧同源、
+  // 上浮回合与上浮屏 planAscent 同源、减压停留同读 N2 阈值）——本组件只渲染，别在这儿复刻任何公式（2026-09-02 收口）。
+  const { remainingOxygenTurns, ascentTurns, overstayed } = ascentBudget(run);
 
   return (
     <div className="status-bar">

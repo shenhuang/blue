@@ -14,9 +14,10 @@
 // 拦截分派器先看 `combat.veil`，不是垂帘就原样落到 `maybeInterceptJuvenile`（口孵深鱼那条路
 // **逐字节不变**）；输血入口直接返回入参。既有 `scenarios/combat/*.json` baseline 因此全部不动。
 //
-// —— 循环 import 的房规 ——
-// 本文件与 `combat.ts` 互为静态 import（同 `combat-flee.ts` / `combat-warren.ts` / `combat-mechanics.ts`），
-// 条件是**模块顶层互不调用**（只在运行时进函数体）⇒ ESM 循环加载安全。别在顶层执行来自 combat.ts 的东西。
+// —— 分层（2026-09-02 拆环·check-boundaries 规则十二）——
+// 本文件是钩子层：原语（getEnemyDef/setCombat/pushCombatLog/resolveDamage）从 `combat-core.ts` 取，**不回引
+// `combat.ts`**（同 `combat-flee.ts` / `combat-warren.ts` / `combat-mechanics.ts`）；编排层 import 本文件的两个入口。
+// 旧档头那句「互为静态 import·顶层互不调用 ⇒ 循环加载安全」只说明加载期不炸，import 图上仍是环——已拆。
 //
 // —— RNG 一律可注入 ——
 // 两条能力各带一个 RNG 消费点（护卫体的 `interceptChance`、输血的平局随机），签名照
@@ -24,7 +25,7 @@
 // 否则垂帘那两条 combat baseline 不可复现（守 quirk #129 无 flake）。
 
 import type { CombatState, EnemyInstance, GameState } from '@/types';
-import { getEnemyDef, setCombat, pushCombatLog, resolveDamage } from './combat';
+import { getEnemyDef, setCombat, pushCombatLog, resolveDamage } from './combat-core';
 import { latchVeilPhaseTwo, veilFormOf } from './combat-veil';
 import { VEIL_UNIT_IDS, veilFormHpMax } from './veil';
 
@@ -32,7 +33,7 @@ import { VEIL_UNIT_IDS, veilFormHpMax } from './veil';
 // 共用小工具
 // ============================================================
 
-/** 掷一次「概率触发」（`>= 1` ⇒ **不掷骰**·零 RNG——与 `combat.ts::rollChance` 同一条契约，只是 rng 可注入）。 */
+/** 掷一次「概率触发」（`>= 1` ⇒ **不掷骰**·零 RNG——与 `combat-core.ts::rollChance` 同一条契约，只是 rng 可注入）。 */
 function roll(chance: number, rng: () => number): boolean {
   if (!Number.isFinite(chance) || chance >= 1) return true;
   if (chance <= 0) return false;

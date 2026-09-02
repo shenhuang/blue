@@ -10,12 +10,11 @@
 //
 // 漂移门理由：图与数据同源再生·committed 版若跟数据脱节就该红（机制·非散文）。改经济数据后 `--write` 再提交。
 import { readFileSync, writeFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { buildEconomyDag, auditRoles, auditReachability, toMermaid } from './lib/economy-dag.mjs';
+import { DOCS_DIR } from './lib/repo.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const OUT = join(HERE, '..', 'docs', 'economy-dag.mmd');
+const OUT = join(DOCS_DIR, 'economy-dag.mmd');
 
 const dag = buildEconomyDag();
 const roles = auditRoles(dag);

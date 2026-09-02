@@ -18,12 +18,7 @@
 //
 // 在 scripts/regress.mjs 注册为 check-dev-panels（纯 node·沙箱也跑）。
 
-import { readFileSync } from 'node:fs';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-const read = (p) => readFileSync(join(ROOT, p), 'utf8');
+import { readText as read } from './lib/repo.mjs';
 
 const errors = [];
 const fail = (m) => errors.push(m);

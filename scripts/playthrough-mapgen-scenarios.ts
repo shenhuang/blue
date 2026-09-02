@@ -21,19 +21,15 @@ import { dirname, resolve } from 'node:path';
 import { generateDiveMap, analyzeMap, type MapAnalysis } from '../src/engine/mapgen';
 import { getZone } from '../src/engine/zones';
 import type { DiveMap } from '../src/types';
+import { makeLcg } from '../src/engine/rng';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SCENARIO_DIR = resolve(__dirname, '..', 'scenarios', 'mapgen');
 const FLAGS = new Set(['flag.tutorial_complete']);
 
 // 与 scripts/playthrough-bluecaves.ts 等同款 LCG
-function makeRng(seed: number): () => number {
-  let s = seed >>> 0;
-  return () => {
-    s = (s * 1664525 + 1013904223) >>> 0;
-    return s / 0x100000000;
-  };
-}
+// 与 engine/rng.ts::makeLcg 逐字节同序列（此前本文件手抄一份·2026-09-02 收口·quirk #22「全项目同一套 LCG 数」改由 import 结构保证）
+const makeRng = makeLcg;
 
 interface MapgenExpect {
   shape?: 'layered' | 'maze';

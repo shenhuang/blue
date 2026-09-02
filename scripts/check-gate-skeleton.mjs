@@ -13,14 +13,9 @@
 // 跑法：npx tsx scripts/check-gate-skeleton.mjs（沙箱需 ESBUILD_BINARY_PATH·见 blue_regress_sandbox）。
 // 退出码：全过=0，任一违规=1。
 
-import { readFileSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
 import { generateDiveMap } from '../src/engine/mapgen.ts';
 import { sprinkleGates } from '../src/engine/mapgen-shared.ts';
-
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const ROOT = resolve(__dirname, '..');
+import { readJson, report } from './lib/repo.mjs';
 
 const errors = [];
 function bad(msg) {
@@ -31,7 +26,7 @@ function bad(msg) {
 const LANDMARK_KINDS = new Set(['ascent_point', 'air_pocket', 'camp', 'corpse', 'shop', 'boss']);
 
 // ── ① 静态：zone.gates 规格合法 ──────────────────────────────────────────────
-const zonesFile = JSON.parse(readFileSync(resolve(ROOT, 'src/data/zones.json'), 'utf-8'));
+const zonesFile = readJson('src/data/zones.json');
 const VALID_SENSES = ['lamp', 'sonar'];
 for (const zone of zonesFile.zones) {
   const gates = zone.gates;
@@ -93,11 +88,10 @@ for (const zoneId of SAMPLE_ZONES) {
 if (mapsChecked === 0) bad('未检查任何生成图（样本全失配·脚本失效）');
 if (landmarksSeen === 0) bad('生成图里一个地标都没有（样本 zone 无 ascent_point？撒点 post 断言形同虚设）');
 
-if (errors.length) {
-  console.error('✘ 感知门·地标永不带门 门（check-gate-skeleton）：\n');
-  for (const e of errors) console.error(`  · ${e}`);
-  console.error(`\n共 ${errors.length} 处。地标 kind（${[...LANDMARK_KINDS].join('/')}）永不带 gate（撒点候选只 event/rest·整潜门豁免地标·SPEC §5/§7）。`);
-  process.exit(1);
-}
-console.log(`✓ 感知门·地标永不带门：静态 zone.gates 合法 + ${mapsChecked} 张高密度撒门图 ${landmarksSeen} 个地标零门。`);
-process.exit(0);
+report({
+  failures: errors,
+  bullet: '  · ',
+  header: '✘ 感知门·地标永不带门 门（check-gate-skeleton）：',
+  footer: `共 ${errors.length} 处。地标 kind（${[...LANDMARK_KINDS].join('/')}）永不带 gate（撒点候选只 event/rest·整潜门豁免地标·SPEC §5/§7）。`,
+  ok: `✓ 感知门·地标永不带门：静态 zone.gates 合法 + ${mapsChecked} 张高密度撒门图 ${landmarksSeen} 个地标零门。`,
+});

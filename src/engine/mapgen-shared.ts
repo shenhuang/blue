@@ -1,8 +1,8 @@
 // mapgen 公共层：GenOpts + 各生成器共用的工具与 pass
 //
 // 内容：小工具（randInt/pickFrom/clamp）、多事件房间（rollExtraFeatures/maybeMultiFeatureRoom）、
-// 确定性种子与洞型谱（fnv/makeSeededRng/caveSeededRng/caveHash/resolveDepthCurve/caveDepthCurveForPlace/
-// caveShapeBucket）、尸体 pass（placeCorpses 一族）、
+// 确定性种子与洞型谱（makeSeededRng/caveSeededRng/caveHash/resolveDepthCurve/caveDepthCurveForPlace/
+// caveShapeBucket·FNV-1a 本体在 rng.ts::hashString）、尸体 pass（placeCorpses 一族）、
 // 两根轴的解析器（渲染 resolveLayoutStyle / 生成 resolveScatterDomain + nodeCountMultiplier）、
 // 固定资源耗尽 pass（applyHarvestDepletion 一族）。
 // 生成器本体在 mapgen-layered / mapgen-maze / mapgen-cave；对外门面在 mapgen.ts（re-export·import 面不破）。
@@ -10,6 +10,7 @@
 import type { DiveMap, DiveNode, NodeFeature, ZoneDef, DeathRecord, LayoutStyle, ScatterDomain } from '@/types';
 import { buildEventPool, eventLootItemIds, pickWeighted } from './zones';
 import { findRecoverableCorpse, isRecoverableCorpse } from './death';
+import { hashString } from './rng'; // FNV-1a 单一源（2026-09-02 收口·见下方 makeSeededRng 上的注释）
 
 export interface GenOpts {
   zone: ZoneDef;
@@ -193,15 +194,9 @@ export function maybeMultiFeatureRoom(
 // 不可信声呐失真（声呐与房间 SPEC §5/§7 S2）—— 给深 band 部分节点钉 spoofs/evades
 // ============================================================
 
-/** FNV-1a（与 clarity.ts 同款）——确定性挑节点 / 伪装，**不耗 mapgen 的 seeded rng**（绝不移动任何 seed 的生成）。 */
-function fnv(s: string): number {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
+// FNV-1a 本体 2026-09-02 收口到 engine/rng.ts::hashString（全仓同一份 uint32 FNV-1a·旧本地 `fnv` 与之逐字节等价：
+// 循环内有无 `>>> 0` 不影响 Math.imul/XOR 的低 32 位、末尾 `>>> 0` 相同）。这里的用法＝确定性挑节点 / 派生种子，
+// **不耗 mapgen 的 seeded rng**（绝不移动任何 seed 的生成）。旧注释「与 clarity.ts 同款」是墓碑（clarity.ts 无哈希）。
 
 /**
  * mulberry32 确定性 PRNG（洞穴一致性·SPEC §6①·#98）：由「地点派生种子」生成稳定 rng。
@@ -209,7 +204,7 @@ function fnv(s: string): number {
  * 与 mapgen 的 seeded rng 流是同一接口（() => [0,1)），故子生成器无需改动、destructure 即用。
  */
 export function makeSeededRng(zoneId: string, seedKey: string, depthOffset: number): () => number {
-  let a = fnv(`${zoneId}::${seedKey}::${depthOffset}`) >>> 0;
+  let a = hashString(`${zoneId}::${seedKey}::${depthOffset}`) >>> 0;
   return function () {
     a |= 0;
     a = (a + 0x6d2b79f5) | 0;
@@ -229,7 +224,7 @@ export function caveSeededRng(seed: string): () => number {
 
 /** 确定性挑选哈希（持久洞入口节点绑定派生用·FNV·零 rng）。 */
 export function caveHash(s: string): number {
-  return fnv(s);
+  return hashString(s);
 }
 
 /**
@@ -274,7 +269,7 @@ export function caveDepthCurveForPlace(zone: ZoneDef, seedKey: string | undefine
   if (!range || seedKey == null) return 1;
   const lo = Math.log(Math.max(0.05, Math.min(range[0], range[1])));
   const hi = Math.log(Math.max(0.05, Math.max(range[0], range[1])));
-  const u = fnv(`${zone.id}::${seedKey}::curve`) / 0x100000000;
+  const u = hashString(`${zone.id}::${seedKey}::curve`) / 0x100000000;
   return Math.exp(lo + (hi - lo) * u);
 }
 
@@ -431,10 +426,10 @@ export function sprinkleGates(map: DiveMap, zone: ZoneDef, seedKey?: string): vo
     for (const sense of senses) {
       const density = gateDensityForNode(zone, node.depth, sense);
       if (density <= 0) continue;
-      const u = fnv(`${zone.id}::${key}::gate::${sense}::${node.id}`) / 0x100000000;
+      const u = hashString(`${zone.id}::${key}::gate::${sense}::${node.id}`) / 0x100000000;
       if (u >= density) continue;
       const ratio = zone.gates[sense]?.hiddenRatio ?? 0;
-      const h = fnv(`${zone.id}::${key}::gatemode::${sense}::${node.id}`) / 0x100000000;
+      const h = hashString(`${zone.id}::${key}::gatemode::${sense}::${node.id}`) / 0x100000000;
       node.gate = { sense, mode: h < ratio ? 'hidden' : 'locked' };
       break; // 一节点一门（首个命中的 sense 定 gate）
     }

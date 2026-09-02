@@ -14,9 +14,9 @@
 // 跑法：node scripts/check-lunar-reach.mjs  或在 npm run regress 里作 check-lunar-reach 任务。
 // 退出码：全过=0，任一违规=1。纯 node·无依赖·进程隔离友好。
 
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { readJson } from './lib/repo.mjs';
 
 const VALID_PHASES = ['new', 'waxing', 'full', 'waning'];
 const VALID_OFF = ['hidden', 'dim'];
@@ -63,8 +63,7 @@ export function findLunarViolations(file) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const file = JSON.parse(readFileSync(resolve(ROOT, 'src/data/chart_pois.json'), 'utf-8'));
+  const file = readJson('src/data/chart_pois.json');
   const { schema, anchorWindow } = findLunarViolations(file);
 
   let failed = false;

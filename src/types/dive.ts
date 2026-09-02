@@ -47,7 +47,7 @@ export interface ZoneGates {
 /**
  * 地图布局风格（**纯渲染**·决定节点图怎么"铺"·不改拓扑/深度/节点数/rng 流/存档）。**三者纵轴 Y 都＝真实深度**
  * （#92「位置即深度」·绝不脱钩·2026-06-27 作者拍），只是横轴 X 用法不同。
- * 单一来源在渲染层 `ui/mapLayout.ts`（按此分派铺点）；engine 只「盖章」到 DiveMap.layoutStyle 让渲染自描述。
+ * 单一来源在 `engine/mapLayout.ts`（纯渲染几何·2026-09-02 自 ui 迁入·按此分派铺点）；mapgen 只「盖章」到 DiveMap.layoutStyle 让渲染自描述。
  *  - 'vertical'（默认）：X＝同深兄弟摊开（#92 历史行为·所有不声明的 zone 走这条·逐字节不变）。
  *  - 'horizontal'：X＝进洞树距(layer)·铺宽。仅深度锁带(orientation='horizontal')的洞才呈横向条带；
  *    深度爬升的洞用它会如实呈斜（故那种洞不该横）。

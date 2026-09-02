@@ -41,6 +41,7 @@ import {
 import {
   isOptionVisible,
   resolveOption,
+  checkSuccessRate,
 } from './events';
 import { getEventById, EVENT_DB } from './zones';
 
@@ -214,12 +215,12 @@ function describeHiddenReason(opt: EventOption): string {
 }
 
 // ---------------------------------------------------------------------------
-// 估算成功率（与 events.ts::performCheck 同公式）
+// 估算成功率：直接读 events.ts::checkSuccessRate（单一源·performCheck 掷骰用的同一式）——
+// 此前这里逐字复刻了一行公式，改一处不会同步另一处（2026-09-02 收口）。diff 口径与 performCheck 一致：stat − dc。
 // ---------------------------------------------------------------------------
 
 function estimateSuccessRate(stats: Stats, stat: Stat, dc: number): number {
-  const diff = stats[stat] - dc;
-  return Math.max(0.05, Math.min(0.95, 0.5 + diff * 0.015));
+  return checkSuccessRate(stats[stat] - dc);
 }
 
 // ---------------------------------------------------------------------------

@@ -30,7 +30,7 @@
 //     **不是「N 条刚性辐条」**（v1.2 那版正是刚性辐条，被否了）。
 //   ⚠ **验收标准是截图，不是门全绿**——四轮里有三轮是拿「门全绿 + ASCII 像星」当验收翻的车：
 //     `npm run shoot:sandbox -- --scenes veil_map --url '?editor=playtest' --click 'text=中层区,text=悬粒水柱'`
-//     （场景注册在 `ui/dev/scenes/registry.ts::veilMap`·渲染路径＝ `SonarMapView` → `ui/mapLayout.ts` 存量坐标）。
+//     （场景注册在 `ui/dev/scenes/registry.ts::veilMap`·渲染路径＝ `SonarMapView` → `engine/mapLayout.ts` 存量坐标）。
 //
 // —— ⚠ **几何优先，深度是派生量**（v1.1 翻的那一条·**仍然别翻回去**）——
 // 次序＝**先在极坐标里把树长出来（第 3/4 步），再让 `depth` 从 y 坐标算出来（第 7 步）**。
@@ -247,7 +247,7 @@ const ANGLE_JITTER = 0.5;
 const RADIUS_JITTER = 0.26;
 
 /**
- * 横向米制与纵向米制的比（1.0 ＝ 各向同性）。渲染是**等比**的（`ui/mapLayout.ts` 存量坐标路径：
+ * 横向米制与纵向米制的比（1.0 ＝ 各向同性）。渲染是**等比**的（`engine/mapLayout.ts` 存量坐标路径：
  * `px = x·pxPerMeter`、`py = (depth−dMin)·pxPerMeter`），而 `depth` 由 y 派生（第 7 步的 `stepY` ＝ 米/环）
  * ⇒ 想让图在屏幕上不被拉扁，x 的米/环就得跟 `stepY` 同尺。要一张「宽而扁的网」就把这个数调大，
  * **别回去写死「每环横挪多少米」**（那跟带宽脱钩·v1 踩过）。**占位·待作者统一调**。
@@ -659,7 +659,7 @@ export function generateVeilMap(opts: GenOpts, baseD0: number, baseD1: number): 
   for (let i = 0; i < n; i++) if (xOf[i] < xMin) xMin = xOf[i];
   for (let i = 0; i < n; i++) xOf[i] -= xMin; // 平移到 x ≥ 0（同撒点域 [0, width] 的口径·渲染只吃相对位置）
 
-  // `node.layer` 仍＝**到入口的 BFS 树距**（全仓口径·`ui/mapLayout.ts:118`）。本图给了真 `x` ⇒ 那条按 layer
+  // `node.layer` 仍＝**到入口的 BFS 树距**（全仓口径·`engine/mapLayout.ts::deriveMapLayout` 的 byLayer 分组）。本图给了真 `x` ⇒ 那条按 layer
   // 分组的兜底路径用不到，但口径别破（别顺手把它改成环号——渲染与门都按「到入口」读）。
   const fromEntrance = bfsHops(adj, entranceIdx);
 

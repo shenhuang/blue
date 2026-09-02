@@ -15,9 +15,9 @@
 // 跑法：node scripts/check-zone-region.mjs  或在 npm run regress 里作 check-zone-region 任务。
 // 退出码：全过=0，任一 zone 的 regionId 不在合法集合内=1。纯 node·无依赖·进程隔离友好。
 
-import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
+import { readJson, report } from './lib/repo.mjs';
 
 /**
  * 纯逻辑：从 chart_regions.json 内容里收集全部声明过的大区 id（跨 mapId 段合并，忽略 `_doc` 等说明字段）。
@@ -54,26 +54,19 @@ export function findInvalidZoneRegions(zonesJson, validIds) {
 
 const isMain = process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url);
 if (isMain) {
-  const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
-  const readJson = (p) => JSON.parse(readFileSync(p, 'utf-8'));
-  const zonesJson = readJson(resolve(ROOT, 'src/data/zones.json'));
-  const chartRegionsJson = readJson(resolve(ROOT, 'src/data/chart_regions.json'));
+  const zonesJson = readJson('src/data/zones.json');
+  const chartRegionsJson = readJson('src/data/chart_regions.json');
 
   const validIds = validRegionIds(chartRegionsJson);
   const violations = findInvalidZoneRegions(zonesJson, validIds);
 
-  if (violations.length) {
-    console.error(`✘ 大区归属门：${violations.length} 个 zone 的 regionId 不在合法集合内：\n`);
-    for (const v of violations) {
-      console.error(`  ${v.zoneId}  regionId="${v.regionId}"（合法值：${[...validIds].join(' / ')}）`);
-    }
-    console.error(
-      '\n改法：把 regionId 改成上面列出的合法大区 id 之一；如果这个 zone 本就不该归任何大区' +
-        '（深渊无锚点 / 开发测试用），删掉 regionId 字段即可——调试工具会自动落"未分区"桶。',
-    );
-    process.exit(1);
-  }
-
-  console.log(`✓ 大区归属门：zones.json 里已填的 regionId 均落在 chart_regions.json 声明的 ${validIds.size} 个大区内。`);
-  process.exit(0);
+  report({
+    failures: violations.map((v) => `${v.zoneId}  regionId="${v.regionId}"（合法值：${[...validIds].join(' / ')}）`),
+    bullet: '  ',
+    header: `✘ 大区归属门：${violations.length} 个 zone 的 regionId 不在合法集合内：`,
+    footer:
+      '改法：把 regionId 改成上面列出的合法大区 id 之一；如果这个 zone 本就不该归任何大区' +
+      '（深渊无锚点 / 开发测试用），删掉 regionId 字段即可——调试工具会自动落"未分区"桶。',
+    ok: `✓ 大区归属门：zones.json 里已填的 regionId 均落在 chart_regions.json 声明的 ${validIds.size} 个大区内。`,
+  });
 }

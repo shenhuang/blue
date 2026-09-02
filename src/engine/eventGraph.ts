@@ -11,7 +11,7 @@
 //   - option.check.onFailure.triggerEventId          branch='failure'
 //   - {onEnter|option|成败}.triggerCombatId → 该 encounter.victoryEventId   branch='combatVictory'
 //     （战斗胜利后回流的事件·combat.ts::finalizeVictory；无 victoryEventId=战斗后回普通下潜·不连边）
-// triggerEventId 指向不存在的事件 → edge.missing=true（check-dive-refs 已在 regress 守引用完整性）。
+// triggerEventId 指向不存在的事件 → edge.missing=true（引用完整性由 regress 的 check-event-registered / smoke-event-combat-arc 守；旧 check-dive-refs 已随深度柱删除）。
 
 import type { DiveEvent, Tone, ZoneTag } from '@/types';
 import { EVENT_DB, getEventById } from './zones';

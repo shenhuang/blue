@@ -112,6 +112,34 @@ export function getEquipmentStats(loadout: EquipmentLoadout): EquipmentStats {
 }
 
 /**
+ * 某件在某等级的**陈列数值**（给玩家看的件数值·EquipmentDoll 改装前后对比 / 打造预览 / 满级展示）：
+ * base effects ＋ 已应用升级增量·合并同 kind·非数值 unlocks（unlocksAction / unlockSonar）跳过。
+ * 返回 Map 保留 effects 声明顺序（＝陈列顺序）。
+ *
+ * ⚠ 与上面 getEquipmentStats **有意**不同、别合并也别互相借用（2026-09-02 从 ui/EquipmentDoll.tsx 搬来·
+ * 与它并排放＝漂移可见）：
+ *   - 这里**含氧/体上限的 base**（气瓶 Lv.1 的「氧气上限 +60」就该显示给玩家）；
+ *   - getEquipmentStats 是 **run-max 计算**、刻意跳过氧/体 base（那 60/100 ＝ createNewRun 的地板·在它里累加会双计·
+ *     quirk #142·见档头「base 激活边界」）。
+ * 改 addEffects 的 kind 表时顺手核这条：新数值 kind 两边都要认；新「非数值」kind 要加进这里的跳过名单。
+ */
+export function equipmentDisplayStats(itemId: string, level: number): Map<EquipmentEffect['kind'], number> {
+  const acc = new Map<EquipmentEffect['kind'], number>();
+  const eq = getItemDef(itemId)?.equipment;
+  if (!eq) return acc;
+  const add = (effects: EquipmentEffect[]) => {
+    for (const e of effects) {
+      if (e.kind === 'unlocksAction' || e.kind === 'unlockSonar') continue;
+      acc.set(e.kind, (acc.get(e.kind) ?? 0) + e.value);
+    }
+  };
+  add(eq.effects);
+  const applied = Math.max(0, Math.min(level - eq.baseLevel, eq.upgradeSteps?.length ?? 0));
+  for (let i = 0; i < applied; i++) add(eq.upgradeSteps![i].statDeltas);
+  return acc;
+}
+
+/**
  * 整套潜服的「保温标量」（温度系统接线·SPEC §7 insulation 源）：BASELINE_INSULATION 兜底 + 装备 insulation 累计。
  * 喂温度纯函数（thermalAccess / stepThermalStress 的 insulation 参数·intensity − insulation = 净暴露）——
  * **温度↔装备唯一桥接点**（temperature.ts 不耦合 equipment 类型·只收标量·SPEC §2）。本棒单标量·不分热/冷保温。

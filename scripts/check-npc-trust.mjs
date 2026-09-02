@@ -9,18 +9,12 @@
 //   ④ gainTrust/loseTrust effect 引用的 npcId 必须是真 NPC，amount 必须非负数字（SPEC §3.5·镜像 ②）。
 // 退出码：全过=0，任一违规=1。
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
 import { buildEconomyDag } from './lib/economy-dag.mjs';
+import { ROOT, listJsonNames, readJson, report } from './lib/repo.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '..');
-const readJson = (rel) => JSON.parse(readFileSync(join(ROOT, rel), 'utf8'));
-const listJson = (dir) =>
-  readdirSync(join(ROOT, dir))
-    .filter((f) => f.endsWith('.json'))
-    .map((f) => `${dir}/${f}`);
+// 相对 ROOT 的 `<dir>/<name>.json` 清单（报错行用相对路径）。
+const listJson = (dir) => listJsonNames(join(ROOT, dir)).map((f) => `${dir}/${f}`);
 
 // 默认梯档数（与 engine/trust.ts::DEFAULT_TRUST_THRESHOLDS 长度一致·NPC 未声明 thresholds 时的档数上限）
 const DEFAULT_TIER_COUNT = 4;
@@ -108,13 +102,12 @@ for (const [where, table] of [
   }
 }
 
-if (errors.length) {
-  console.error('✗ check-npc-trust 失败：');
-  for (const e of errors) console.error('  - ' + e);
-  process.exit(1);
-}
-console.log(
-  `✓ check-npc-trust：${npcIds.size} 个 NPC·${Object.keys(npcThresholds).length} 个声明信任档·` +
+report({
+  failures: errors,
+  gap: false,
+  header: '✗ check-npc-trust 失败：',
+  ok:
+    `✓ check-npc-trust：${npcIds.size} 个 NPC·${Object.keys(npcThresholds).length} 个声明信任档·` +
     `${refCount} 处 npcTrustTier + ${effectCount} 处 gainTrust/loseTrust 引用全合法·` +
     `货架 ${shelfIdCount} 项在册`,
-);
+});

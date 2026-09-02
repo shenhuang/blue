@@ -24,14 +24,10 @@
 // 跑法： node scripts/check-mainline-reachable.mjs   或在 npm run regress 里作 check-mainline-reachable 任务。
 // 退出码：全过=0，任一断裂=1。
 
-import { readFileSync, readdirSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { DATA, EVENTS_DIR, listJsonNames, readJson as readJsonAbs, report } from './lib/repo.mjs';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-const ROOT = join(HERE, '..');
-const DATA = join(ROOT, 'src', 'data');
-const readJson = (p) => JSON.parse(readFileSync(join(DATA, p), 'utf8'));
+const readJson = (p) => readJsonAbs(join(DATA, p));
 
 const HOME_LIGHTHOUSE_ID = 'lighthouse.home';
 const TUTORIAL_COMPLETE_FLAG = 'flag.tutorial_complete';
@@ -62,23 +58,19 @@ collectStoryAnchors(chartFile);
 
 // —— 事件 id 全集（columnStory.eventId 引用完整性）——
 const eventIds = new Set();
-const EVENTS_DIR = join(DATA, 'events');
 const collectEventIds = (node) => {
   if (!node || typeof node !== 'object') return;
   if (Array.isArray(node)) return node.forEach(collectEventIds);
   if (typeof node.id === 'string' && Array.isArray(node.options)) eventIds.add(node.id);
   for (const v of Object.values(node)) collectEventIds(v);
 };
-try {
-  for (const f of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json'))) {
-    try {
-      collectEventIds(JSON.parse(readFileSync(join(EVENTS_DIR, f), 'utf8')));
-    } catch {
-      /* 坏 JSON 由 check-data-schema 报·这里跳过 */
-    }
+// listJsonNames 对缺目录返回 []（非常规环境不破）。
+for (const f of listJsonNames(EVENTS_DIR)) {
+  try {
+    collectEventIds(readJsonAbs(join(EVENTS_DIR, f)));
+  } catch {
+    /* 坏 JSON 由 check-data-schema 报·这里跳过 */
   }
-} catch {
-  /* 目录缺 → 跳过（非常规环境不破） */
 }
 
 // —— 道具在册 + capstone 产出表（跨柱 item 门）——
@@ -103,16 +95,12 @@ const collectSetFlags = (node) => {
   if (Array.isArray(node.setProfileFlags)) for (const f of node.setProfileFlags) if (typeof f === 'string') producedFlags.add(f);
   for (const v of Object.values(node)) collectSetFlags(v);
 };
-try {
-  for (const f of readdirSync(EVENTS_DIR).filter((n) => n.endsWith('.json'))) {
-    try {
-      collectSetFlags(JSON.parse(readFileSync(join(EVENTS_DIR, f), 'utf8')));
-    } catch {
-      /* 坏 JSON 由 check-data-schema 报 */
-    }
+for (const f of listJsonNames(EVENTS_DIR)) {
+  try {
+    collectSetFlags(readJsonAbs(join(EVENTS_DIR, f)));
+  } catch {
+    /* 坏 JSON 由 check-data-schema 报 */
   }
-} catch {
-  /* 目录缺 → 跳过 */
 }
 for (const it of itemsFile.items ?? []) for (const f of it.story?.setsFlag ?? []) if (typeof f === 'string') producedFlags.add(f);
 
@@ -215,20 +203,16 @@ if (beats.length > 0) {
 
 // —— 汇报 ——
 for (const w of warnings) console.warn('  ⚠ ' + w);
-if (errors.length) {
-  console.error(`✗ check-mainline-reachable：${errors.length} 处主线链断裂`);
-  for (const e of errors) console.error('  - ' + e);
-  console.error(
+report({
+  failures: errors,
+  gap: false,
+  header: `✗ check-mainline-reachable：${errors.length} 处主线链断裂`,
+  footer:
     '\n  怎么办：主线 beat 的 reach 门（host 灯塔建成 / 探深升级 / 跨区 item·flag）必须能被**前面步骤**满足；' +
-      '\n  前哨「可建门」改用「上一步 flag」别相互指向（防环）；跨柱 key item 的产出柱 host 须更早可达。',
-  );
-  process.exit(1);
-}
-
-console.log(
-  `✓ check-mainline-reachable：前哨解锁链无环·${litLighthouses.size} 座灯塔可达 · ` +
+    '\n  前哨「可建门」改用「上一步 flag」别相互指向（防环）；跨柱 key item 的产出柱 host 须更早可达。',
+  ok:
+    `✓ check-mainline-reachable：前哨解锁链无环·${litLighthouses.size} 座灯塔可达 · ` +
     (beats.length > 0
       ? `${beats.length} 个主线 beat 潜点（链尾 ${beats.filter((b) => b.chainTail).length}）host/引用/reveal 门均可达`
       : '当前无 story anchor beat（主线由 chart_pois canon 锚点承载·playthrough-story 守）— 链结构 no-op 绿'),
-);
-process.exit(0);
+});

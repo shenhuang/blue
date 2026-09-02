@@ -12,23 +12,12 @@ import { createInitialGameState } from '../src/engine/state';
 import { startDiveFromPoi } from '../src/engine/dive-start';
 import { handleReturnToPort } from '../src/engine/port';
 import type { CaveGenParams, ChartPoi, ZoneDef } from '../src/types';
-import { makeHarness, type PtAssert } from './lib/pt';
+// mulberry32＝测试侧确定性 PRNG（lib/pt 单源·与 engine/rng.ts::makeLcg 不同序列·别互换）。
+import { makeHarness, mulberry32, type PtAssert } from './lib/pt';
 
 const pt = makeHarness('持久多口洞回归');
 const { L } = pt;
 const assert: PtAssert = pt.assert;
-
-/** 确定性 PRNG（同 mapgen makeSeededRng·测试自带种子·不依赖全局 Math.random patch）。 */
-function mulberry32(seed: number): () => number {
-  let a = seed >>> 0;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
 
 const ZONE = getZone('zone.vertical_test') as ZoneDef;
 assert(ZONE, '前置：zone.vertical_test 应存在（caves.json 引用它）');

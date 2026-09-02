@@ -357,18 +357,8 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
   }, [anySweeping, chartSig]);
 
   // 灯塔设施建造面板（灯塔/蛙跳重构 step ③：点海图上的灯塔/前哨节点 → 开此面板·聚焦该灯塔；不再有底部全局入口）。
-  // buildFocusId: null=未开 / 灯塔 id=聚焦该灯塔。
+  // buildFocusId: null=未开 / 灯塔 id=聚焦该灯塔。整页换成建造面板的早退在下面 hitTargets 之后（见那里的注释）。
   const [buildFocusId, setBuildFocusId] = useState<string | null>(null);
-  if (buildFocusId !== null) {
-    return (
-      <LighthouseBuildPanel
-        state={state}
-        focusLighthouseId={buildFocusId || undefined}
-        onStateChange={onStateChange}
-        onClose={() => setBuildFocusId(null)}
-      />
-    );
-  }
 
   function handleDepart(poi: ChartPoi, targetCorpseId?: string) {
     if (!isPoiDepartable(state.profile, poi)) return; // 三态：仅 lit 可出海（暗点 / 天气遮蔽挡住）
@@ -413,6 +403,20 @@ export function SeaChartView({ state, onStateChange, focusPoiId }: Props) {
     return out;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.profile.lighthouses, state.profile.flags, chart.pois]);
+
+  // 建造面板早退——**必须在全部 hook 之后**（hooks 顺序·check-hooks-order 门守）。它此前写在上面 hitTargets 的
+  // useMemo 之前：点灯塔/前哨 → 这次渲染少一个 hook → React 抛 "Rendered fewer hooks than expected"
+  // （React minified error 300·生产包同样抛·仓里无 ErrorBoundary ＝ 白屏）。
+  if (buildFocusId !== null) {
+    return (
+      <LighthouseBuildPanel
+        state={state}
+        focusLighthouseId={buildFocusId || undefined}
+        onStateChange={onStateChange}
+        onClose={() => setBuildFocusId(null)}
+      />
+    );
+  }
 
   return (
     <div className="port sea-chart">

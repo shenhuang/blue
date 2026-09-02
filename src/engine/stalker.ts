@@ -13,7 +13,10 @@
 import type { RunState, DiveMap, Stalker, SenseModality, StalkerLostBehavior, DiveDecoy, DecoyKind } from '@/types';
 import { buildUndirectedAdjacency, nodeIsNarrow } from './sonar';
 import { ALERT_WARN } from './clarity';
-import { getEncounter, getEnemyDef } from './combat';
+import { hashString } from './rng'; // FNV-1a 单一源（2026-09-02 收口）
+// 数据索引从原语层取（2026-09-02 拆环）：此前 `from './combat'` 让 stalker → combat → scarlet-hunt → stalker 成环
+// （check-boundaries 规则十二守）。本文件只查表，不需要编排层。
+import { getEncounter, getEnemyDef } from './combat-core';
 
 // ============================================================
 // 可调参数（tunables，SPEC §8）
@@ -117,15 +120,8 @@ export function scentSpawnReady(_run: RunState, _pool: string[]): boolean {
   return false;
 }
 
-/** 确定性哈希（FNV-1a），不消耗 RNG（保 mapgen/场景确定性）。 */
-function hashStr(s: string): number {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < s.length; i++) {
-    h ^= s.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
-}
+// 确定性哈希（FNV-1a）不消耗 RNG（保 mapgen/场景确定性）——本体 2026-09-02 收口到 rng.ts::hashString
+// （旧本地 `hashStr` 与之逐字节等价·下方四处判定 weak/evade/pevade/probe 直接用 hashString）。
 
 // ============================================================
 // 图上的逼近（节点绑定·复用声呐的无向邻接）
@@ -415,7 +411,7 @@ export function maybeSpawnStalker(run: RunState, pool: string[]): Stalker | null
  */
 export function maybeSpawnWeakStalker(run: RunState, pool: string[]): Stalker | null {
   if (!run.map || !run.currentNodeId || pool.length === 0) return null;
-  if (hashStr(`weak:${run.runId}:${run.currentNodeId}`) % WEAK_HUNT_DENOM !== 0) return null;
+  if (hashString(`weak:${run.runId}:${run.currentNodeId}`) % WEAK_HUNT_DENOM !== 0) return null;
   const idx = run.visitedNodeIds.length;
   const encounterId = pool[idx % pool.length];
   const prof = getEncounter(encounterId)?.stalker;
@@ -577,7 +573,7 @@ export function advanceStalker(run: RunState, stalker: Stalker, fromNodeId?: str
 export function stalkerEvadesScan(run: RunState, stalker: Stalker): boolean {
   if (stalker.sensesBy === 'light') return false;
   if ((run.currentDepth ?? 0) < STALKER_EVADE_DEPTH) return false;
-  return hashStr(`evade:${stalker.nodeId}:${run.turn}`) % 2 === 0;
+  return hashString(`evade:${stalker.nodeId}:${run.turn}`) % 2 === 0;
 }
 
 /**
@@ -597,7 +593,7 @@ export function playerEvadesStalker(run: RunState, stalker: Stalker): boolean {
   if (bonus <= 0) return false;
   let chance = Math.min(STALKER_PLAYER_EVADE_MAX, bonus);
   if ((run.currentDepth ?? 0) >= STALKER_EVADE_DEPTH) chance *= STALKER_PLAYER_EVADE_DEEP_MULT;
-  return hashStr(`pevade:${stalker.nodeId}:${run.turn}`) % 1000 < chance * 1000;
+  return hashString(`pevade:${stalker.nodeId}:${run.turn}`) % 1000 < chance * 1000;
 }
 
 /**
@@ -611,7 +607,7 @@ export function playerEvadesProbe(run: RunState, stalker: Stalker): boolean {
   if (camo <= 0) return false;
   let chance = Math.min(STALKER_PLAYER_EVADE_MAX, camo);
   if ((run.currentDepth ?? 0) >= STALKER_EVADE_DEPTH) chance *= STALKER_PLAYER_EVADE_DEEP_MULT;
-  return hashStr(`probe:${stalker.nodeId}:${run.turn}`) % 1000 < chance * 1000;
+  return hashString(`probe:${stalker.nodeId}:${run.turn}`) % 1000 < chance * 1000;
 }
 
 /**

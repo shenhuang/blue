@@ -8,8 +8,9 @@
 // 唯一「返回 GameState|null 短路」的钩子形状现在只活在 combat-veil-organs.ts::maybeIntercept 那条。
 //
 // 共享工具（getEnemyDef / setCombat / pushCombatLog / applyStatsDelta / randRange / rollChance）
-// 留在 combat.ts 导出（主流程与钩子两边共用）——combat ↔ combat-mechanics 互为静态 import，
-// 但两边模块顶层互不调用（只在运行时进函数体），ESM 循环加载安全。
+// 住 combat-core.ts（原语层·主流程与钩子两边共用）——本文件是钩子层，**只依赖 core、不回引 combat.ts**
+// （2026-09-02 拆环·check-boundaries 规则十二）。此前从 `./combat` 回引、靠「顶层互不调用」在加载期不炸，
+// 但 import 图上那就是环（12 文件一块强连通分量）——别再改回去。
 
 import type { GameState, EnemyInstance, EnemyDef, BossPhase, InventoryItem } from '@/types';
 import { addToInventory, enqueuePickup } from './state';
@@ -19,7 +20,7 @@ import {
   pushCombatLog,
   applyStatsDelta,
   randRange,
-} from './combat';
+} from './combat-core';
 
 // ——— Boss 阶段系统 ———
 
