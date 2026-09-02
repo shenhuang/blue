@@ -1,8 +1,8 @@
 # 深海回响 · 当前实装状态
 
 > 当前实装状态见下方各节（§1 一句话状态最权威）。完整会话历史 → [docs/archive/CHANGELOG.md](archive/CHANGELOG.md)；已知 quirk 与约定 → [docs/QUIRKS.md](QUIRKS.md)。**活数字（事件 / 敌人 / 脚本 / scenario 计数）以 `npm run handoff` 的 git 真值为准·本档不再硬抄**（防 STATUS 随内容 churn 漂移）。近期 session（新→旧）：
+> **2026-09-02 · #348 · 结构审计八条全修（Cowork 交互·Fable + 6 条并行车道·`regress:sandbox` **109/109**〔108 + 新门 check-hooks-order〕·SAVE 不变(21)·新 quirk #296–#298·commit `dedaa59`·push 留 Mac/nightly）**：作者问「代码结构有需要改进的地方吗」→ 只读扫一轮列 8 条 → 作者拍「全部修复，能并行并行」。**真 bug**：`SeaChartView` 建造面板早退在 `useMemo` 之前 ⇒ 点灯塔/前哨 React error 300 白屏（07-03 起）——修 + 新 `check-hooks-order` 门（typescript 编译器 API·纯 node·仓里无 eslint）。**结构**：combat 12 文件 import 环拆成 `combat-core` ← 钩子层 ← `combat.ts`（`veil-arrival.ts` 抬出·check-boundaries 规则十二「engine 无环」）；FNV-1a 8 份收口 `rng.hashString`、氧耗/上浮回合/事件成功率/装备显示值四公式收成 engine 单一源（StatusBar/EquipmentDoll 只渲染）、6 份 `makeRng`→`makeLcg`；`ui/mapLayout.ts`·`ui/openWaterRender.ts` 下沉 `engine/`（**取代 07-13「摆 ui」决定**）+ SonarScanPanel 纯几何块进 `sonarGeometry`（1141→892 行·bake 合一 944 万像素逐字节同）；`check-data-schema` 加 `TOP_LEVEL_SHAPES`（拼错顶层键不再静默变空）；新 `scripts/lib/repo.mjs` 收 44 条 check-* 的手抄 walker/readJson/报错尾（输出逐字节不变），4 门改 tsx 直接 import engine；`check:dive` 死脚本/verify-tutorial 残留/`retries` 死机制清掉。遗留：9 个格式各异的 playthrough 有意未迁 `makeHarness`；SonarScanPanel 零 useMemo（手机拖拽可能感知）；eslint 若要上需 Mac `npm i`。
 > **2026-09-02 · #347 · SPEC 文档对账（Cowork 交互·Opus + 6 只并行 subagent·`regress:sandbox` **108/108**·SAVE 不变(21)·新 quirk #295·push 留 Mac/nightly）**：距上次近一个月，起手 handoff 报 27 份 banner 过期/无头 ⇒ 4 车道并行逐份 grep 代码核实后刷到 09-02（`check-roadmap-stale` 清零）；核实翻出 9 处正文矛盾，作者拍 D ⇒ 机制层仍在的 8 份 **tombstone 化**（划线+现状注·不改设计），实装已随 #294/#300 删空的 4 份（打捞队/藏宝贸易/观察手记/深水区）**归档删除**（`_to_delete/`·git 可查）。同批作者拍：boss 俗名 **「玄青巢冢」→「玄青巢窟」**（与 POI 同字·旧字入 `check-terminology` 禁词·英文 `the Sable Barrow` 待裁）；**E1 warren 外层不接 Spawn 防守**（落 `warren-hunt.ts` 档头注释）；D4 等实机试玩垂帘后再定。处置口径沉淀为 quirk #295。核实期另翻出 5 条新矛盾同日续修（nimble＝必中唯一例外补进战斗 SPEC / 氮气重做 patch 从未入仓＝记忆错非代码错 / `chart_pois` `_doc` 补注 / bends II·III flag 钉「有写无读」/ 蜂群 §16 标叙事 canon）→ CHANGELOG #347 ⑤+同日续。
-> **2026-08-07 · #346 · Ch1 四 boss 俗名换轴（中国宫廷→博物学绰号·玄青巢冢 / 猩红暴君 / 蜡黄蔓生 / 苍白垂幕·退役俗名进禁词）+ 链鳗与口孵深鱼两族机制整删（四个键名进 check-boundaries 规则八）+ 删除暴露的真 bug：Warren 女王目标门从落地起没有 UI ⇒ targetBlockReason 收成单一真相并接进 CombatView（规则十加后半条）（Cowork 交互·Opus + 2 只并行 Explore·`regress:sandbox` **108/108**·combat baseline 50/50·敌人 18 族·顺手修正 quirk #291 适用面：每份 scenario 自带 seed ⇒ 删 baseline 零 bless）**
 >
 ## 1. 一句话状态
 
@@ -62,7 +62,8 @@ barrel + 兄弟文件拆分的子系统（`dive.ts` = barrel·住 `dive-start/-s
 - `clarity.ts` / `sonar.ts` — 双传感器感知（灯＝诚实近场硬门 / 声呐＝诚实远场侦察）+ 探测暴露（深水区 Phase 0a/0b）。
 - `dive-*.ts` — startDive / 海图出海 / 前哨蛙跳 / 节点选择与移动 / 传感器 / 猎手接近 / 气穴换气 / 扎营。
 - `mapgen.ts` — 层状 DAG + 迷路图双生成器（`analyzeMap` 结构分析器·dev 面板与回归共用）。
-- `combat.ts` / `enemyLibrary.ts` — 战斗状态机 + 敌人库（目录自动加载·`pickEnemy`/`matchEnemies`·`enemyRef` 解析）。
+- `combat.ts` / `combat-core.ts` / `combat-*.ts` / `enemyLibrary.ts` — 战斗：`combat-core`（数据索引 + setCombat/pushCombatLog/resolveDamage 等原语）← 钩子层 `combat-*`/`stalker` ← `combat.ts` 编排（原样 re-export core·quirk #297·规则十二守 engine 无环）+ 敌人库（目录自动加载·`pickEnemy`/`matchEnemies`·`enemyRef` 解析）。
+- `mapLayout.ts` / `openWaterRender.ts` / `sonarGeometry.ts` — 节点布局（2D 坐标 / 五种 layout 策略）+ 开阔水域 SDF/海床 + 洞穴 SDF/路由/`bakeSdfRGBA` 像素烘焙——零 React 纯几何，2026-09-02 自 `src/ui` 下沉（#348）；`SonarScanPanel` 只剩 canvas/交互。
 - `ascent.ts` / `nitrogen.ts` — 上浮减压 + 氮气债单写口（quirk #128）。（负伤系统 `injuries.ts`/`modifiers.ts` 整套下线·#290·命中/负伤/闪避改数值化 HP。）
 - `upgrades.ts` / `lighthouses.ts` / `port.ts` / `outposts.ts` — 双资源升级（材料+金币）+ 每灯塔设施升级 + Mira 收购/回购 + 前哨。
 - `lunar.ts` / `temperature.ts` — 月相潮汐（水面）+ 温度系统。
