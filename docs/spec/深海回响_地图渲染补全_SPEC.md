@@ -1,7 +1,9 @@
 # 深海回响 · 地图渲染补全 SPEC（形状多样性回收）
 
-> 状态：**v2（2026-06-27）· P1+P2+POI 已落地（沙箱全绿·待 Mac build/nightly）**——布局风格框架 + 横向渲染 + 宽洞 POI 增量已实装（见 quirk #196）；P3 部分（serpentine/radial/spiral 布局已可视化·镜廊真·对称欺骗 + 蜂巢真·网状拓扑仍待）。下方诊断/分层现状保留作参考。
-> **已落地**：`LayoutStyle`（vertical/horizontal/serpentine/radial/spiral）· `deriveMapLayout` 策略分派（vertical byte-identical·其余 `normalize` 保证不裁切）· mapgen 盖章 `DiveMap.layoutStyle` + `nodeCountMultiplier`（非竖向 ×3 POI）· MapDevPanel 风格下拉 + `CAVE_GEOM_MARGIN` 接入 · 8 zone 配 layoutStyle。
+> 状态：**已落地·部分被后续两轴分家 + 真 2D 坐标取代·余下只读参考（2026-09-02 核对·原 v2 2026-06-27·P1+P2+POI 落地 quirk #196）**——布局风格框架 + 横向渲染 + 宽洞 POI 增量已实装并提交；P3「镜廊真·对称欺骗 + 蜂巢真·网状拓扑」未做（承载它的镜廊/蜂巢等洞穴 zone 已随 #300 白板整删·`caves.json` 登记表清空只余 1 条指向 QA 夹具的技术性条目）。
+> **⚠ 2026-09-02 核对（代码现状）**：① `types/dive.ts::LayoutStyle` 现＝`'vertical'|'horizontal'|'serpentine'|'warren'`——**radial / spiral 从未进类型**（只在 `ui/mapLayout.ts` 头注列为候选·下条「已落地」里的五值枚举与「serpentine/radial/spiral 已可视化」按此折算）；② `mapLayout.ts::deriveMapLayout` 2026-07-20 起（#326·地图2D坐标 SPEC）**全节点带 `DiveNode.x` 的撒点图直接用真坐标、跳过 style 分派与镜像**，style 分派只剩无 x 图的兜底路径（同层排序改重心法·「vertical byte-identical」旧注作废）；③ `MapDevPanel` 已删并入 `ui/dev/SonarMapView`（#315·风格下拉早在 #229 撤）；④ `zones.json` 现仅 2 zone 配 `layoutStyle`（`serpentine_test`/`warren`）·原「8 zone」随 #300 删。本档 2026-06-27 后 4 笔改动＝`?dev&panel=map`→`?editor=map`、死链清理、沉船墓园→塌架墓园、两轴分家 ⚠ 补注（下条），正文未再动。
+> **已落地**：`LayoutStyle`（vertical/horizontal/serpentine/~~radial/spiral~~）· `deriveMapLayout` 策略分派（~~vertical byte-identical~~·其余 `normalize` 保证不裁切）· mapgen 盖章 `DiveMap.layoutStyle` + ~~`nodeCountMultiplier`（非竖向 ×3 POI）~~ · ~~MapDevPanel 风格下拉~~ + `CAVE_GEOM_MARGIN` 接入 · ~~8 zone 配 layoutStyle~~。
+> ⚠ 2026-09-02 核对：上条已过期，现状＝`src/types/dive.ts::LayoutStyle` 只有 `'vertical'|'horizontal'|'serpentine'|'warren'`（radial/spiral 从未进类型·仅 `src/ui/mapLayout.ts` 头注列为候选）；全节点带 `DiveNode.x` 的图走 `mapLayout.ts::deriveMapLayout` 存量坐标路径直用真坐标、不进 style 分派；`nodeCountMultiplier` 已随两轴分家迁 `scatterDomain`（下条）；`MapDevPanel` 已删（并入 `src/ui/dev/SonarMapView`）；`zones.json` 现仅 `serpentine_test`/`warren` 两 zone 配 `layoutStyle`。
 > ⚠ **2026-07-26 更正（两轴分家）**：本 SPEC 当年把 `nodeCountMultiplier`（节点预算）与撒点域形状一并挂在 `LayoutStyle` 上 ⇒ 一个自称「纯渲染」的字段实际会改图（节点数 ±50%·同 seedKey 不再同图），而形状门只断量级、不会红。生成侧已搬到新字段 **`ZoneDef.scatterDomain`**（`types/dive.ts::ScatterDomain` + `mapgen-shared.ts::resolveScatterDomain`·穷举 `Record` 定倍率）；`layoutStyle` 从此**真的**只管画法。焊点＝`scripts/playthrough-layoutstyle-render-only.ts`（换任一 `layoutStyle` 取值 ⇒ 图逐字节不变）。读下方 §4.4 时按新口径理解。
 > 真相源上游：渲染管线＝`src/ui/mapLayout.ts`（单一来源）；形状数据＝`src/data/zones.json`；朝向/深度赋值＝`src/engine/mapgen.ts`。
 > 关联 quirk：#92「位置即深度·垂直化」· #98「同地点同 seed」· #100「洞穴一致性」· #114/#115「洞型谱/平廊」· #176「orientation 横向」· #95「engine ↛ ui 边界」· #99「未发布不写迁移」。
@@ -53,12 +55,14 @@ Demo 期作者被展示过**多种地图视觉风格**；早期那版洞穴图�
 
 **单一来源：`src/ui/mapLayout.ts::deriveMapLayout(map, opts)`**，确定性纯函数（只依赖 map 结构 + `node.depth` + id 排序·不碰 RNG）：
 
+> ⚠ 2026-09-02 核对：下面「横轴 x ＝同 layer 组内按 id 排开」是 2026-06-27 快照、已过期。现状＝`deriveMapLayout` 先判 `nodes.every(n => typeof n.x === 'number')`（`src/ui/mapLayout.ts` 存量坐标路径·2026-07-20 地图2D坐标 SPEC）：撒点图直接 `x = node.x·pxPerMeter`、跳过 style 分派与镜像；只有无 `x` 的图（教学单节点/warren/旧路径）才走下方派生兜底，且同层排序已改重心法（`orderByBarycenter`）而非 id 字典序。
+
 - **纵轴 y ∝ `node.depth`**（真实米数·上浅下深·#92）·固定 `pxPerMeter`。
-- **横轴 x ＝同一 `node.layer`（到入口树距）组内按 id 居中排开**——**注意：layer 只用于「分组兄弟」，其编号不映射到任何空间坐标**。这就是为什么「进来多远」这条轴在图上不可见。
+- ~~**横轴 x ＝同一 `node.layer`（到入口树距）组内按 id 居中排开**——**注意：layer 只用于「分组兄弟」，其编号不映射到任何空间坐标**。这就是为什么「进来多远」这条轴在图上不可见。~~（见上条·现横轴由 mapgen 撒点 `DiveNode.x` 决定）
 - 竖向迷宫能看是因为 depth 随 layer 单调增（巧合地让 y 表达了进度）；横向洞 depth 锁带 → y 不动、x 只剩兄弟宽 → 塌成又矮又窄的散点。
 
 **消费者（全部依赖上面的坐标·改布局要一起验）：**
-- `ui/dev/MapDevPanel.tsx`——全图概览（烤整张洞穴 RGBA·见 Gap A）。
+- ~~`ui/dev/MapDevPanel.tsx`——全图概览（烤整张洞穴 RGBA·见 Gap A）。~~ ⚠ 2026-09-02 核对：`MapDevPanel` 已删（#315·并入 `src/ui/dev/SonarMapView`·`?editor=map`）。
 - `ui/SonarScanPanel.tsx`——游戏内取景窗（220×300·相机夹在「扫过区域包围盒」内）+ `buildCaveGeometry`/`bakeCaveRGBA`（有机洞穴 SDF·#100 单一来源）+ 猎手 blip 路由 `edgeRoutePts`/`stalkerRoutePoint`（#116·红点必须落在画出来的水道里）。
 - 全仓搜 `orientation`：**渲染端一处都没读**（只有 `mapgen.ts` 用它分流深度）。⇒ 渲染器实际只有「深度＝竖轴」一种空间。
 

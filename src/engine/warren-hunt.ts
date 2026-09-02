@@ -141,7 +141,10 @@ export function isWarrenLastStand(run: RunState): boolean {
 
 /**
  * 到达某节点该打哪场（纯函数·蜂群 boss SPEC §5/§8/§9·作者 2026-07-08 三卵室追猎）：
- *   - 非 warren 图 / 非卵室节点（kind!=='boss'）⇒ null（dive-move 落安静水域·逐字节不变）；
+ *   - 非 warren 图 / 非卵室节点（kind!=='boss'）⇒ null（dive-move 落安静水域·逐字节不变）。
+ *     ⚠ **外层不接防守遭遇＝作者拍板（2026-09-02·E1 裁决·别当漏接）**：`warrenSpawnDensity` 的 [3,2,1,0]
+ *     只是搜寻信号（密度热度→卵室内追加 Spawn），不是外层节点的 spawn 表——照它接等于追猎途中每格开打，
+ *     试玩 B 组读数已说明氧根本不够。外层保持空；想改先动 SPEC §9.5 再动这里。
  *   - **她那间**且墙未破 ⇒ 封口墙（roomsCleared=0 Spawn 墙·>=1 Guards 墙）；墙已破 ⇒ 女王阶段（room1/room2/hatchery 按 roomsCleared）；
  *   - **非她那间**且该间还有卵 ⇒ 空卵室（提前凿卵）；已清空（eggs=0）⇒ null（重访不重播·安静水域）。
  * 「找到封口＝找到她」：唯一带墙的卵室就是她真进的那间（搜寻信号＝密度热度 + 封口墙·quirk #239）。

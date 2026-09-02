@@ -1,6 +1,7 @@
 # 深海回响 · 苍白垂幕 boss / the Pallid Veil（复活倒计时 · 同时收割 · 单点中枢）SPEC
 
-> **状态**：**v1 已全部实装**（CHANGELOG #339 v0 → **#342 v1 五条车道** · 2026-07-26）· 本档 ＝ 现行真相
+> **状态**（2026-09-02 核对）：**v1 已全部实装 · 正常游玩可达（不挂发现 flag）· 主线接入仍占位** · 本档 ＝ 现行真相。落地链：CHANGELOG #339 v0 全实装（2026-07-26）→ #341 v1 设计返工（纯 docs）→ **#343 v1 五条车道全实装 + 帘幕图三轮返工**（`3ea0b49`·2026-07-27·⚠ 原 banner 写的「#342」是编号笔误，#342 是洞穴图观感换轴）→ #344（`f175ff8`·2026-07-27·§13.1b shock 拦截扣电 bug 已修 + §8.1 不变量 5f 入口深度窗 `ENTRANCE_DEPTH_WINDOW_FRAC=0.25`）→ #346（`56ec059`·2026-08-07·俗名换轴「苍白垂帘→苍白垂幕」·英文 the Pallid Veil 不变）。现行代码＝`engine/veil.ts`（`reviveDelayForHops`/`veilHopsToHelm`/`buildVeilEncounter` …）+ `engine/combat-veil.ts`（`maybeVeilRevivalTurnEnd`/`latchVeilPhaseTwo`）+ `engine/combat-veil-organs.ts`（`maybeVeilIntercept`/`maybeVeilTransfuse`/`veilGuardsProtecting`）+ `engine/mapgen-veil.ts::generateVeilMap` + `engine/veil-run.ts` + `src/data/enemies/veil.json` + `zone.veil_curtain`（悬粒水柱·`[95,115]`）/`poi.anchor.veil`（无底蓝水）+ `scenarios/combat/veil_*`（2 条）+ `scripts/playthrough-veil-{combat,field,mapgen,run}.ts`。
+> **⚠ 2026-09-02 核对**：§13.2 的 `combat.ts` 行数读数（1156 / 余量 4 行）是 #344 当时的快照——#346 整删两族后现为 **1139 行**（`wc -l`·`file-budget-baseline.json` 条目 1160 ⇒ 余量 21 行），那节数字已过期（正文未改）。
 > **数值一律 defer**（见 §14.2 · `defer-number-tuning`）——本档只锁机制与规则。
 >
 > **⚠ 帘幕图的形状返工了三轮（前两轮 2026-07-26 同日、第三轮 2026-07-27·每一轮都是作者看图后当场否掉·`mapgen-veil.ts` 与它的 200-seed 门三次重写·**拓扑语义一个字节没动**——环＝到帘首的跳数、复活时距全程不受影响）**：

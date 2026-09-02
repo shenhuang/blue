@@ -1,6 +1,7 @@
 # 深海回响 · 声呐探索 + 多事件房间 SPEC
 
-> **状态：✅ 已彻底完成 / 关闭（2026-06-06·#90·见 §7 末「closeout」）。** 声呐从「逐选项预览」升成**探索性的洞穴声呐扫描**（一记 ping 读真实节点图、画出近似洞穴形状），节点从「一格一事」升成**房间可含多个事件点**——两半均已落地。**后续布局朝向/扇区基准已被 #92 取代**（见 §5 指针 + 深水区 SPEC §13「地图垂直性＝深度」），本档余下内容作只读参考。
+> **状态：✅ 已关闭·只读历史档（2026-09-02 核对·原 closeout 2026-06-06·#90·见 §7 末「closeout」）。** 声呐从「逐选项预览」升成**探索性的洞穴声呐扫描**（一记 ping 读真实节点图、画出近似洞穴形状），节点从「一格一事」升成**房间可含多个事件点**——两半均已落地。**后续布局朝向/扇区基准已被 #92 取代**（见 §5 指针 + 深水区 SPEC §13「地图垂直性＝深度」），本档余下内容作只读参考。
+> **⚠ 2026-09-02 核对**：closeout 后本档 6 笔改动全是下方四条 tombstone 补注（#259/#284/#315/#316），正文未再动。代码现状与 banner 一致：仍活着的只有 S0/S1（房间模型 `engine/sonar.ts::roomScale01`·洞穴 SDF `caveSdf`/`bakeCaveRGBA`·上色已抽到 `engine/sonarGeometry.ts::shadeSonarSdf` 与开阔水域共享）；S2 欺骗（`evadesSonar`/`spoofsSonar`/`sonarReturn`）src 零残留（`check-no-sonar-deception` 守）；`scanMemory`/`sonarScanRange`/`threatContact` 只剩注释墓碑（`engine/sonar.ts` 头注·`clarity.ts:243`）；扫描态＝`run.lastScanTurn` + `run.sensors.sonar==='ping'`。`run.sensorTuning` 字段仍在 `types/state.ts`（无 san 输入）。
 >
 > **⚠ 不可信扫描（S2）已被感知重做取代（tombstone·2026-07-04·#259）**：§1 把声呐当「核心欺骗面」（`evadesSonar`/`spoofsSonar`/低 san 幻觉声呐）、S2 段「不可信扫描」——**已撤除**，声呐现在**永远诚实**（欺骗全部移交低 san 轴·见 `深海回响_感知重做_SPEC.md` §2.2/§2.3）。**S0/S1 房间与洞穴扫描渲染（探图/SDF/深度/到上浮口距离）保留**·只是声呐图不再撒谎。
 > **⚠ « 2026-07-10 理智系统移除 »**：连"低 san 轴"本身也已随 `run.stats.sanity` 删除——本档一切「低 san 幻觉声呐 / 伪接触 / 乱码读数 / `run.stats.sanity` 抗欺骗档」全部作废（历史留档）；声呐诚实性不受影响（本就已改诚实）。« TODO(作者)：感知重做的"低 san 幻觉轴"失去理智载体后如何重挂，见感知重做 SPEC »

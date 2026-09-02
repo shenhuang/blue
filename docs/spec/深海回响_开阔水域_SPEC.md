@@ -1,5 +1,6 @@
 # 深海回响 · 开阔水域（声呐渲染 + mapgen）SPEC
 
+> **状态：渲染 + 贴底 + 侧壁机制已实装并提交·独立 `mapShape:'openwater'` 生成器与内容池未做（2026-09-02 核对）**——Phase 1+2 渲染（#302 `shadeSonarSdf` 抽到 `engine/sonarGeometry.ts`·`ui/openWaterRender.ts::openWaterSdf/bakeOpenWaterRGBA`）· look-dev 收敛（#305）· 贴底节点 `engine/seabed.ts::seabedNodeIds` + `atSeabed` 事件门（#307）· §8b 侧壁/峡谷 W1–W3 全落（#330 `c6cef16`·`ZoneDef.openWaterWall`·`OW_WALL_*` 旋钮·`check-openwater-wall` + `playthrough-openwater-wall` 进 regress）。§8a「⏳ 未落」仍成立：开阔 zone 仍走 `mapShape:'layered'`（`zones.json` 8 条 `openwater_*_test` QA 夹具 + `scarlet_tyrant_grounds`）·贴底/中层内容池空·世界投放等主线地理。另：`isOpenWater` 2026-07-26 起改读 `engine/zones.ts::zoneIsOpenWater`（环境轴·不再是 `!zoneAllowsBacktrack`）·#326 后节点带真 2D `x`（[[map-layout-styles]]）——§10「当前仓接口」段是 2026-07-13 快照，按此折算。
 > 来源：2026-07-12/13 Cowork 交互 session（Opus）设计 + look-dev 验证。**本 SPEC 定架构与机制，不定具体像素手感**（形状数值一律留到进引擎后对着真渲染器调·见 §9）。
 > 关系：这是根 `HANDOFF.md` 待办 **#1「重写主线 + 开放水域内容」** 的 *渲染+mapgen 机制* 底座——作者定地理/章节（WHAT），本 SPEC 定开阔水域怎么生成怎么渲染（HOW）。白板后当前**零开阔 zone**（4 个已删）、`isOpenWater` 声呐分支是空占位（留白待填·SonarScanPanel §9 头注）。
 

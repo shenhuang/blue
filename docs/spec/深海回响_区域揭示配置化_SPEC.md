@@ -1,6 +1,7 @@
 # 区域揭示 · 配置化实装 SPEC（Ch.1 + 跨章复用）
 
-> 状态：**核心已实装**（最新一次改动 2026-06-14·随「探深→低频声呐」改名顺带更新措辞，设计未变；落地本体 2026-06-13 作者拍板·§10 记满续拍）。
+> 状态：**核心已实装并持续在用·配置数值以 `src/data/chart_regions.json` 为准（2026-09-02 核对·落地本体 2026-06-13 作者拍板·§10 记满续拍·v4 布局 2026-06-14）**。
+> **⚠ 2026-09-02 核对**：本档 2026-06-14 后 2 笔改动＝banner 措辞（#249）+ 沉船墓园→塌架墓园改名（#295），设计未动。代码现状：`engine/regions.ts`（`BY_OWNER`/`FLAG_GATED`/`regionConfigErrors` 不变量）读 `chart_regions.json` 单一来源·`lighthouses.ts::revealRadius` 读区 radius（旧 `BASE_LIGHT_RADIUS=0.72` 只剩注释）· `SeaChartView` 读 palette/shape/label · flag-gated owner-less 区原语（`chart.ts:241` `revealFlag`+`center`）已实装但**当前零实例**（鲸落区随藏宝/鲸落线移除）。**§3 表与 §4 坐标是 2026-06-13 v1 快照、已过时**：现行 ch1 配置＝ reef(coast·0.26) / **slope**(陆坡·取代表中 wreck·0.164) / midwater(0.275) / vent(0.163) / trench(0.107)，无 wreck 区；§5「`band.ch1_trench`/`depth_bands.json`」所指 band 系统已随 #300 删除（深度门现走 `depth_tiers.json`·[[probe_depth_columns]]）。读 §3–§5/§8 时以 JSON 为准。
 > 这是「重写 SeaChartView 表现层」的权威契约。作者要求：**最大质量 / 可维护 / 可扩展**，
 > 且**可配置、可被 Ch.2 与外传的另一张大地图及其子区复用**。
 
@@ -19,6 +20,9 @@
 - 诚实轴不破：**圈内＝可见可去**（视觉圈＝逻辑 reveal·不解耦）。
 
 ## 3. Ch.1 五区配置（颜色＝作者 2026-06-13 拍板）
+
+> ⚠ 2026-09-02 核对：下表是 2026-06-13 v1 快照、已过期（半径与区名）。现状以 `src/data/chart_regions.json` 为准＝ reef(coast·0.26) / slope「陆坡区」(`lighthouse.ch1_slope_outpost`·green·0.164) / midwater(0.275) / vent(0.163) / trench(0.107)；**无 wreck 区**（残骸区位置由 slope 取代）。palette/shape 列仍与 JSON 一致。
+
 | 区 id | label | owner 灯塔 id | palette | shape | radius | 解锁 |
 |---|---|---|---|---|---|---|
 | reef | 家·珊瑚区 | lighthouse.home | cyan | coast | 0.34 | 教学完成 |
@@ -33,7 +37,10 @@
 - `coast` 形状＝圆裁掉左半（clip x≤owner.x）＝从海岸鼓进水里的半圆。
 
 ## 4. 坐标重排（分离·landscape 友好：x 展开、y 收窄）
-owner/region 中心：home(0.06,0.50) · trench(0.32,0.24) · wreck(0.60,0.62) · midwater(0.78,0.30) · vent(0.90,0.78)。
+
+> ⚠ 2026-09-02 核对：本节坐标是 2026-06-13 v1 快照、已过期（只 home 未变）。现状＝owner 中心以 `src/data/lighthouse_upgrades.json` result 为准：home(0.06,0.50) · slope(0.288,0.781) · midwater(0.566,0.513) · vent(0.876,0.727) · trench(0.95,0.563)（v4「海沟最右」·§10）；下方 POI 清单所列点（东礁/蓝洞群/塌架墓园…）已随 #300 白板删出 `src/data/chart_pois.json`（现仅 4 条 anchor：warren/scarlet_tyrant/acephalum/veil），且 POI 坐标制度已改为**相对 owner 偏移**（`engine/lighthouses.ts::ownerAnchorPos`·见 chart_pois.json `_doc`）。
+
+~~owner/region 中心：home(0.06,0.50) · trench(0.32,0.24) · wreck(0.60,0.62) · midwater(0.78,0.30) · vent(0.90,0.78)。~~
 POI 归区 + 新归一化坐标（mapX,mapY）：
 - **reef**：东礁(0.13,0.52)·旧灯塔礁(0.20,0.66·需船坞)·漆号珊瑚丛◆(0.11,0.37)·退潮浅滩(0.18,0.46)·灯塔礁深槽[roam](0.22,0.70)
 - **trench**：蓝洞群(0.30,0.22)·横岩廊(0.26,0.13)·蓝洞暗河口[roam](0.42,0.27)
@@ -44,11 +51,14 @@ POI 归区 + 新归一化坐标（mapX,mapY）：
 ◆＝剧情锚点（story·恒显菱形·#117·不靠圈揭示）。
 
 ## 5. 新增 海沟 outpost + band（task #8）
-- `outpost.ch1_trench`：镜像 `outpost.ch1_wreck`（3 stage 账单·result `lighthouse.ch1_trench_outpost`@trench 中心·`bandId: band.ch1_trench`·submerged）。
+
+> ⚠ 2026-09-02 核对：本节「band」半边已过期。现状＝`outpost.ch1_trench` 仍在（`src/data/lighthouse_upgrades.json`·`requiresFlag: story.ch1.trench_found`·result `lighthouse.ch1_trench_outpost`），但 `bandId` 字段已删（`src/types/lighthouse.ts` 注：#131 老蛙跳废弃）、`band.ch1_trench` 与 `depth_bands.json` 所属 band 系统已随 #300 整删（`src/data/` 无此文件）；深度门现走 `src/data/depth_tiers.json`（深度上限 SPEC）。`OutpostDef.requiresFlag` 分支仍是现役。
+
+- `outpost.ch1_trench`：镜像 `outpost.ch1_wreck`（3 stage 账单·result `lighthouse.ch1_trench_outpost`@trench 中心·~~`bandId: band.ch1_trench`~~·submerged）。
 - **解锁不占用 4 个 canon anchor**（守 story.ts CH1_ANCHORS / quirk #117/#118）：
   `OutpostDef` 加 `requiresFlag?: string`（占位 flag·作者之后接剧情节拍）；
   `outpostUnlocked / isChapterOutpost / devUnlockChapterRegion / isChapterBand` 支持 `requiresFlag` 分支。
-- `band.ch1_trench`：镜像 `band.ch1_wreck`（zone.blue_caves·depthRange 60–82·order 14·chapter band）。
+- ~~`band.ch1_trench`：镜像 `band.ch1_wreck`（zone.blue_caves·depthRange 60–82·order 14·chapter band）。~~（band 系统已删·见本节 ⚠）
 - **深渊/超渊（abyssal/hadal）deep-spine 前哨**：移出 Ch.1 图渲染（引擎数据保留给后续章节·只是 Ch.1 地图配置不含）。
 
 ## 6. 渲染重写（SeaChartView·保留 popup/装包/三态/sweep/legend）
@@ -70,7 +80,7 @@ POI 归区 + 新归一化坐标（mapX,mapY）：
 - `types/chart.ts`（或新 `types/chartMap.ts`）：`ChartRegionDef { id,label,owner,palette,shape,radius }` + 地图配置类型。
 - `data/chart_regions.json`（**新**·ch1 区域配置·单一来源）。
 - `data/lighthouse_upgrades.json`：+`outpost.ch1_trench`；章节前哨 result 坐标重排到区中心。
-- `data/depth_bands.json`：+`band.ch1_trench`。
+- ~~`data/depth_bands.json`：+`band.ch1_trench`。~~ ⚠ 2026-09-02 核对：文件已不存在（band 系统随 #300 删·深度门现 `data/depth_tiers.json`）。
 - `data/chart_pois.json`：anchors/roaming 坐标重排（§4）。
 - `engine/lighthouses.ts`：`revealRadius` 读区域配置；`outpostUnlocked/devUnlockChapterRegion/isChapterOutpost/isChapterBand` 支持 `requiresFlag`；导出 `getRegionConfig(lighthouseId)`。
 - `engine/state.ts`：home 灯塔（region 标记·若需）。

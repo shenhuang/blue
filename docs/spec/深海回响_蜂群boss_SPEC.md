@@ -1,6 +1,7 @@
 # 深海回响 · 蜂群 boss / The Warren（攻坚追猎 · Hatchery 死角终局）SPEC
 
-> **状态：v0 设计定稿 · 未实装（作者 2026-07-06 co-design 拍板）。** 把 boss 蓝图「菌群鱼（女王/工蜂）」那条从「单场·揭示锚母」谜题，演化成一场**一次下潜、单个多节点洞穴（The Warren）内的攻坚追猎**：穿过外层进近区 → 破进内层巢室、声呐追那具**动不了的女王被巢一节节往深处「撤」** → 每破一间给你一个输出窗、她靠**吞食 Spawn/卵回满血逃走**（所以开阔处杀不掉）→ 三间巢室退到 the Hatchery **无处可撤、背水一战** → 在死角耗尽她那点有限的回血（吃 Spawn、再吃自己的卵）**把她杀死＝取胜** → 女王一死、其余所有单位**陷入混乱、相互攻击、慢性死亡**（崩解）。核心不是数值膨胀——是**逼这个「连女王都只剩生殖功能」的帝国把自己吃光**。承接 boss 蓝图（`boss-enemy-design` 记忆·2026-06-21）、感知重做 SPEC（声呐＝诚实侦察）、战斗系统 SPEC（出口语义）、古文明 SPEC（蜂群派·仅情绪伏笔·见 §2）。生物原型/外形见 §2b–§2c（趋同真社会性鱼·2026-07-06 锁）。**巨型 boss 档：建议专门 session、作者在场逐拍死角终局手感。**
+> **状态（2026-09-02 核对）：机制层已实装 · dev 可玩可测 · 主线接入仍占位。** 设计＝作者 2026-07-06 co-design 拍板（v0）；实装落地于 #270–#276（2026-07-06→07-08·`25745b4` Puffer 自爆 + 女王吼叫/信息素/产卵 · `3de52da` #272 女王身体库存六分支树 `engine/combat-warren.ts` · `34ad88a` #276 到达路由 + 封口墙 + 三卵室），现行代码＝`engine/combat-warren.ts`（`maybeWarrenQueenAct` feed/screen/lay/hatch · `warrenInitScreen` · `applyWarrenVictory`）+ `engine/warren-hunt.ts`（`isWarrenLastStand`＝`roomsCleared >= 2`）+ `engine/mapgen-warren.ts` + `engine/combat-mechanics.ts::maybeSwarmCollapse`（崩解）+ `src/data/enemies/warren.json`（`warrenFeed`/`warrenScreen`/`warrenReinforce`/`swarmRelocate`/`selfDestruct`/`metamorphosis`）+ `scenarios/combat/warren_*`（12 条 baseline）+ `scripts/playthrough-warren-mapgen.ts`/`-savewindow.ts`。**banner 之后 main 上共 13 笔改过本档**：#284/#287（2026-07-10·理智整删 ⇒ `sanityDamagePerTurn`/Puffer `sanityDamage` 已删）、#316（2026-07-19·女王扫后声呐实时常显·下条 ⚠）、2026-07-25/26 命名 + 落点定案（热液区 / 90m / tier 1·`poi.anchor.warren` owner `lighthouse.ch1_vent_outpost`）、2026-08-07 #346 俗名换轴（玄青巢窟 / the Sable Barrow·**中文 08-07 原取「冢」字·2026-09-02 作者拍改「窟」·与 POI 同字·英文不动**）+ 链鳗/口孵深鱼整删（`shieldedBy`/`corpseEating` 等旧键只剩历史先例）。**仍占位**：`flag.warren_discovered` 无事件置位 ⇒ 正常游玩不可达（随 #300 主线重建接入）；数值 defer。⚠ 各节标题里的「未实装 / 未提交 / 待实装」（§13/§14/§15/§17）是当时写的进度快照，以本行 + §17 为准（2026-09-02 作者拍：§13/§14/§15/§15.8/§17 标题 + §13 类型行已划线 + 补现状注）。
+> **原 v0 banner 正文**：把 boss 蓝图「菌群鱼（女王/工蜂）」那条从「单场·揭示锚母」谜题，演化成一场**一次下潜、单个多节点洞穴（The Warren）内的攻坚追猎**：穿过外层进近区 → 破进内层巢室、声呐追那具**动不了的女王被巢一节节往深处「撤」** → 每破一间给你一个输出窗、她靠**吞食 Spawn/卵回满血逃走**（所以开阔处杀不掉）→ 三间巢室退到 the Hatchery **无处可撤、背水一战** → 在死角耗尽她那点有限的回血（吃 Spawn、再吃自己的卵）**把她杀死＝取胜** → 女王一死、其余所有单位**陷入混乱、相互攻击、慢性死亡**（崩解）。核心不是数值膨胀——是**逼这个「连女王都只剩生殖功能」的帝国把自己吃光**。承接 boss 蓝图（`boss-enemy-design` 记忆·2026-06-21）、感知重做 SPEC（声呐＝诚实侦察）、战斗系统 SPEC（出口语义）、古文明 SPEC（蜂群派·仅情绪伏笔·见 §2）。生物原型/外形见 §2b–§2c（趋同真社会性鱼·2026-07-06 锁）。**巨型 boss 档：建议专门 session、作者在场逐拍死角终局手感。**
 
 ---
 
@@ -26,9 +27,9 @@
 - **与古文明蜂群派：只走情绪伏笔、无生物血缘**：古文明 SPEC 把「蜂群派」定为「表＝社会性顶点、里＝工蜂被夺自由意志、整巢服务单一中心」。本 boss **只提前替玩家的直觉装上「里子」那一半（残酷）**，让他们日后在废墟/Voss 笔记里读到「社会性顶点」时本能后退。
 - **图鉴/lore 不写任何古文明关联**（守揭示锁三章·古文明碎片走壁画/录音/Voss 深条目那套）：这只鱼群就是一只鱼群，血缘、来历都不点古文明。伏笔纯情绪，不是可考的世界观线索。
 - **命名（作者 2026-07-06 定）**：物种/巢/遭遇＝**The Warren**（学名 *Regina cavernarum*·洞穴女王）；女王＝**the Gravid Queen**（gravid＝满腹待产·你在最深处杀死的那只·杀她＝取胜）；工蜂＝**Spawn**（卵孵的可弃炮灰/口粮）；亲卫兵种姓＝**Wardens**（warren↔warden 同根·守巢的精英）；卵团＝**the Clutch**；最深的育体巢室/终局死角＝**the Hatchery**（女王的核心与卵仓·她退无可退的末路之地·**是个地方、不是可摧毁目标**）。管线：the Clutch（卵）在 the Hatchery 孵成 Spawn。图鉴（Voss 笔记）可把 Spawn/Wardens 记作 *minor/major* 工兵（真社会性昆虫术语·加科学味）。中文绰号可并存（穴群/巢母/孵仔/巢卫/卵床）。**本 SPEC 正文继续用中文设计简称（蜂群/女王/工蜂/亲卫/产卵巢）图省事，对应上表。**
-- **俗名（玩家可见）＝「玄青巢冢」**（**2026-08-07 换轴**·Ch1 四 boss 统一走「**一色 + 一件看得见的东西**」的博物学绰号家族·**单一真相在 `深海回响_Ch1四boss名册.md`**，名字有疑问先读那档）。它接的是 §16.2 那条口径——**The Warren ＝整窝的名、不是个体的名**（个体＝恐鱼），所以俗名也落在「整窝」这一层；**`冢` 说的是 §1 那件事**（整窝为巢母自我消耗、把自己吃到只剩一具肉囊）——**既是窝又是坟，不是比喻**；`玄青` 只是幽深的青黑，**不再带「冕服正色」那层典故**。**`warren` 命名空间、`蜂群` 设计简称、全部单位名（巢母/巢役/巢卫/巢囊/巢卵）一处不改。**
+- **俗名（玩家可见）＝「玄青巢窟」**（**2026-08-07 换轴**·Ch1 四 boss 统一走「**一色 + 一件看得见的东西**」的博物学绰号家族·**单一真相在 `深海回响_Ch1四boss名册.md`**，名字有疑问先读那档；**2026-09-02 作者拍：中文「冢」字改「窟」→「玄青巢窟」·与 POI「巢窟」同字**）。它接的是 §16.2 那条口径——**The Warren ＝整窝的名、不是个体的名**（个体＝恐鱼），所以俗名也落在「整窝」这一层；~~**`冢` 说的是 §1 那件事**（整窝为巢母自我消耗、把自己吃到只剩一具肉囊）——**既是窝又是坟，不是比喻**~~（⚠ 2026-09-02：随「冢→窟」这层「坟」义不再在字面上·§1 那件事本身不变）；`玄青` 只是幽深的青黑，**不再带「冕服正色」那层典故**。**`warren` 命名空间、`蜂群` 设计简称、全部单位名（巢母/巢役/巢卫/巢囊/巢卵）一处不改。**
   **英文俗名＝ the Sable Barrow**（`barrow` ＝兽穴 × 坟丘·正对中文两义·`The Warren` 保留、降为英文设计简称层）。
-  ⚠ **旧俗名「玄青深宫 / the Sable Court」已退役并进 `check-terminology` 禁词**（作者 2026-08-07 否掉宫廷出处）——别写回任何 `src/` `scripts/` `scenarios/` 文件。⚠ **`poi.anchor.warren`「巢窟」与俗名「玄青巢冢」只差一个字**（窟 / 冢）：**不是错别字**，两层各司其职（海图上的洞口 vs 图鉴里那只整窝的东西·名册 §1.1），写文案时别互串。
+  ⚠ **旧俗名「玄青深宫 / the Sable Court」已退役并进 `check-terminology` 禁词**（作者 2026-08-07 否掉宫廷出处）——别写回任何 `src/` `scripts/` `scenarios/` 文件。**2026-09-02 作者拍：`poi.anchor.warren`「巢窟」与俗名「玄青巢窟」统一为『巢窟』**·POI 名与 boss 俗名同字·两层仍各司其职（POI 无色字·俗名带色·名册 §1.1）。
   ⚠ **地名与 boss 俗名已分家**（2026-07-26 作者整批重取·[名册 §1.1](深海回响_Ch1四boss名册.md) 是单一真相）：`zone.warren` ＝「**磨光隧群**」（结构层·不带色）、`poi.anchor.warren` ＝「**巢窟**」（海图层朴素地貌·**作者已拍不动**）。**boss 俗名只活在 boss 那一层**——2026-07-25 那手「让旧俗名同时当 zone 名」已被覆盖（一个词干两份活的重名到此解除），2026-08-07 换轴同样只动 boss 俗名、地名两层一格未动。
   ⚠ **旧立论「boss 俗名是潜进去才成立的名字＝守揭示锁」2026-07-26 实测证伪、已删**：`SeaChartView` 把 POI 名（大标题）和 zone 名（副标题）画在同一张卡片上、同时可见，那道锁从来不成立（名册 §4.3）。两层名字保留是因为**一层一个职责**，不是因为有揭示先后。内部那间 the Hatchery / 产卵巢原名不动。
 
@@ -233,7 +234,9 @@
 
 ---
 
-## 13. Phase 1 实装状态（2026-07-06 · Cowork 交互 · core spine · on main · 未提交 · 沙箱 regress 94/94 绿）
+## 13. Phase 1 实装状态（2026-07-06 · Cowork 交互 · core spine · on main · ~~未提交~~ · 沙箱 regress 94/94 绿）
+
+> ⚠ 2026-09-02 核对：现状＝已提交（#269 `76fe97c`·2026-07-06·`git log --diff-filter=A -- engine/warren-hunt.ts engine/mapgen-warren.ts src/data/enemies/warren.json` 三个文件均于该笔新增）。「未提交」是当时进度快照。
 
 **① 纠错——§4/§9.8「共建茧化」前提作废（起点比 SPEC 以为的低得多）。** 实装起手核对代码发现：女王那整套「每回合 kit」**早已随 `mycelial_fish`（菌群鱼女王）+ `cocooned_resident` 落地**，不是待实装：
 - 茧化 morph → `maybeMetamorphosis` / `maybeCocoonCountdown` + `EnemyDef.metamorphosis`（larva→cocoon→adult·`cocoonBreakBonus` 击破奖励）✓
@@ -248,7 +251,7 @@
 **② 架构决定——map-level hybrid 追猎循环（作者拍板 2026-07-06）。** 解 §9.1「移动是表现层」（读作 phase-based）vs §9.11「banked 女王当前巢室」（只在 map-level 才存在）的自相矛盾：**每间巢室＝一个 dive-map 节点**；每间的战斗复用既有 combat 钩子；女王每间满血（§4）→ 非死角只能把她打进**暴露阈值**→ 巢撤走（房间清空·女王逃脱）→ 回图用**诚实声呐**找下一间→ 破进；**唯 the Hatchery 节点禁撤**＝她被打死＝取胜。追猎进度住 `RunState.warrenHunt`（正是 §9.11 存档窗的挂点）。
 
 **③ 本 session 落地（全 additive·不 bump SAVE·守 check-boundaries）：**
-- 类型：`EnemyDef.swarmRelocate{exposureThreshold,relocateText,collapseText}` · `CombatState.warrenRoom{isHatchery?}`+`pendingSwarmRelocate` · `CombatEncounterDef.warrenRoom` · `RunState.warrenHunt{roomsCleared,queenNodeId?,inHatchery?}`（真条件字段·同 `stalker`/`decoy`）。**⚠ 2026-07-10 更新**：`CombatState.warrenRoom{isHatchery?}`/`CombatEncounterDef.warrenRoom` 已随 #275/#276 三卵室重设计删除（见顶部 canon 覆盖）——现行只有 `CombatState.warrenLastStand`，本条保留为历史实装记录。
+- 类型：`EnemyDef.swarmRelocate{exposureThreshold,relocateText,collapseText}` · ~~`CombatState.warrenRoom{isHatchery?}`~~+`pendingSwarmRelocate` · ~~`CombatEncounterDef.warrenRoom`~~ · `RunState.warrenHunt{roomsCleared,queenNodeId?,~~inHatchery?~~}`（真条件字段·同 `stalker`/`decoy`）。**⚠ 2026-07-10 更新**：`CombatState.warrenRoom{isHatchery?}`/`CombatEncounterDef.warrenRoom` 已随 #275/#276 三卵室重设计删除（见顶部 canon 覆盖）——现行只有 `CombatState.warrenLastStand`，本条保留为历史实装记录。⚠ 2026-09-02 核对：现状＝`src/types/combat.ts` `CombatState.warrenLastStand?: boolean`（由 `startCombat` 从 `run.warrenHunt.roomsCleared >= WARREN_LAST_STAND_ROOMS` 派生·scenario 走 `StartCombatOptions.warrenLastStand`）+ `pendingSwarmRelocate?`；`src/types/state.ts` `warrenHunt{roomsCleared,queenNodeId?,usedChambers?,wallDown?,eggs?}`（无 `inHatchery`）；`isHatchery`/`warrenRoom` 在 `src/types/` 只剩注释墓碑。
 - 引擎（`combat-mechanics.ts`+`combat.ts`）：`maybeSwarmQueenRelocate`（非死角·HP≤阈值→置 `pendingSwarmRelocate`·含 overkill/DoT）→ `applyPlayerAction` 第 **4a** 步（**先于**胜负判定）走 `finalizeSwarmRelocate`（进 `warrenHunt.roomsCleared`·路由 `victoryEventId`/rest·无战利品）；`maybeSwarmCollapse`（**仅死角**·女王 hp≤0→残余 hp→0+记 `fledInstanceIds`→令 `allEnemiesDefeated`＝取胜演出）；`runEnemyTurn` 加**无攻击表 passive 守栏**（女王 `attacks:[]` 不出手·全库通用·兼作 `enemyAttackPlayer` 空表护栏·守 SPEC §3「不写单敌专属分支」）。
 - 内容（`src/data/enemies/warren.json`）：the Gravid Queen（无攻击·`shieldedBy`+`swarmRelocate`+`droneReplenish`+`corpseEating`+`environmentalPressure`）/ Spawn / Warden（`metamorphosis`→Berserker）/ Guard（高 armor 静态墙）+ 遭遇 approach/room1/room2/hatchery(`isHatchery`)/hatchery_solo。**（`isHatchery` 字段已废·同上；遭遇 id 命名 `hatchery`/`hatchery_solo` 不变，仅历史字段名过期）**
 - baseline（`scenarios/combat/`·实跑抄 quirk #43）：`warren_room1__queen_relocate`（破巢卫墙→relocate·covers warden+spawn+queen）·`warren_room2__queen_relocate`（破 Guards 墙→relocate·covers guard+spawn+queen）·`warren_hatchery_solo__kill_collapse`（死角杀女王→崩解·covers queen）。
@@ -260,7 +263,9 @@
 
 ---
 
-## 14. Puffer 自爆 + 女王吼叫/信息素/产卵（2026-07-07 · Cowork 交互 · Opus · on main · 未提交 · 沙箱 regress 94/94 绿）
+## 14. Puffer 自爆 + 女王吼叫/信息素/产卵（2026-07-07 · Cowork 交互 · Opus · on main · ~~未提交~~ · 沙箱 regress 94/94 绿）
+
+> ⚠ 2026-09-02 核对：现状＝已提交（#270 `25745b4`「Puffer 自爆+远程豁免 + 女王吼叫/信息素/产卵/卵实体」·现行 `src/data/enemies/warren.json` `selfDestruct`/`warrenReinforce` + `engine/combat-warren.ts` lay/hatch）。
 
 **① Puffer 自爆 + 远程豁免（§9.9/E4·接 §13④ deferred·本 session 落地）。** 全 additive·不 bump SAVE：
 - 新 `EnemyDef.selfDestruct{staminaDamage,detonateText,defusedText?}`（« 2026-07-10 理智系统移除 »：`sanityDamage?` 已删·Puffer 自爆现纯 `staminaDamage`）·武装门 `pufferArmed`（有 metamorphosis 仅 **adult** 态武装·否则恒武装）。
@@ -280,7 +285,9 @@
 
 ---
 
-## 15. 身体库存主线（女王「吼叫 / 信息素」菜单扩展 · 2026-07-07 · #271 拍板 · 待实装）
+## 15. 身体库存主线（女王「吼叫 / 信息素」菜单扩展 · 2026-07-07 · #271 拍板 · ~~待实装~~）
+
+> ⚠ 2026-09-02 核对：现状＝已实装并提交（#272 `3de52da`·2026-07-07·`engine/combat-warren.ts::maybeWarrenQueenAct` 六分支树 feed/screen/lay/hatch + `warrenReinforce` 繁殖储备退役 `droneReplenish`·§15.8 有当日实装记录）。
 
 > **一句话**：把 §14 女王那堆分散动作（吼叫 / 信息素 / 产卵 / 回血 / 结盾）收口成**一条主线＝耗空她的身体库存**。不是新机制堆料，是 §5「威胁来自巢」的**经济机制化** + §4「递减回血」的**单一资源模型**：女王的 feed（回血）/ screen（结盾）/ lay（产卵）/ relocate（撤走）**全从同一个池子——她的工蜂 / 亲卫 / 卵——里花身体**。死角 the Hatchery 池见底 ＝ 暴露且回不了血 ＝ 可杀，正好落 §4「耗过她那点递减的回血 + 群拦截」。
 
@@ -333,7 +340,9 @@
 - `maternalBehavior` 除被动回血外若有别的效果（吞仔的**减员**表现等）——退役时只收回血侧、还是整个并进 feed？impl 读 `maternalBehavior` 全字段再定。
 - feed/screen 的「可献祭 / 可拉盾单位」是否含**结茧中**的茧（不能动 vs 可被拽出来当消耗）——占位「只活动单位·茧不算」·手感期再定。
 
-### 15.8 实装状态（2026-07-07 · Cowork 交互 · Opus · #271 续 · 沙箱 regress 95/95 绿 · 未提交待 nightly）
+### 15.8 实装状态（2026-07-07 · Cowork 交互 · Opus · #271 续 · 沙箱 regress 95/95 绿 · ~~未提交待 nightly~~）
+
+> ⚠ 2026-09-02 核对：现状＝已提交（#272 `3de52da`·`src/engine/combat-warren.ts::maybeWarrenQueenAct`/`warrenInitScreen`/`queenScreened`/`recordQueenDamage`）。
 
 **① 单动作 dispatcher（§15.3 落地）**：`combat-warren.ts::maybeWarrenQueenAct`（**新文件**——§15 一整族从 `combat-mechanics.ts` 外移·守 check-file-budget 900 默认·参照 combat-mechanics/mapgen-* 拆法）每女王敌方回合**择一**执行：先 `warrenRecoverReserve`，再 `[warrenTryFeed, warrenTryScreen, warrenTryLayOrHatch, warrenTryFiller]` 取第一个非 null 的。退役独立 `maybeWarrenReinforce`（并入 lay 分支）+ `maybeReplenishDrones`（退役 droneReplenish）。runEnemyTurn 三调用 → 一调用。「一回合一动作」天然保「凿破卵窗」（lay/force-hatch 互斥不同回合）。
 
@@ -411,7 +420,9 @@ in-world 的人**看不见寄生虫**、只看见宿主。他们按**外观**（
 
 ---
 
-## 17. 接线收尾实装状态（2026-07-08 · #276 · Cowork 交互 · Opus · on main · 未提交待 nightly · 沙箱 regress 95/95 绿）
+## 17. 接线收尾实装状态（2026-07-08 · #276 · Cowork 交互 · Opus · on main · ~~未提交待 nightly~~ · 沙箱 regress 95/95 绿）
+
+> ⚠ 2026-09-02 核对：现状＝已提交（#276 `34ad88a`「到达路由 + 封口墙 + 每间存卵 + SPEC canon 改写」·`src/engine/combat-warren.ts::buildWarrenArrival` + `run.warrenHunt{usedChambers,wallDown,eggs}`·`src/types/state.ts`）。
 
 接 #275「三卵室重设计」——#275 建了空间/追猎骨架，本 session 把**消费侧**全接上（形状已由作者拍死·未重新设计）：
 

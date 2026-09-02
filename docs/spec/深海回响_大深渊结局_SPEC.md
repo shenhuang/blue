@@ -54,6 +54,6 @@
 
 ## §7 实现接口（到实装时）
 - **复活点**＝`story` flag 门 + roguelike run-restart 的换皮（**现有架构·不需新系统**）。
-- **导师笔记**＝接观察手记/收集碎片系列（`深海回响_观察手记_档案系列.md` 那套呈现）。
+- **导师笔记**＝接观察手记/收集碎片系列（原 `深海回响_观察手记_档案系列.md` 那套呈现·该档 2026-09-02 随 #294/#300 删空后归档〔git 历史可查〕·Voss 三条文案本体仍在 `src/data/lore.json` `lore.voss.cephalopod.1/2/3`）。
 - **叙述断言门**＝`check-no-human-assertion`（本次随本文实装·接 regress·见 §5.2）。
 - **note**：`src/engine/story.ts` 的 flag 骨架当前仍引用已删的旧剧情 SPEC，正在本轮一并清理/重定口径。

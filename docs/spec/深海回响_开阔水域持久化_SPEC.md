@@ -1,5 +1,6 @@
 # 深海回响 · 开阔水域持久化 SPEC（把「持久洞」泛化成 dive-target 无关的持久注册表）
 
+> **状态：机制层 Lane A/B/D 已实装并提交（同日 #311 `0b2851e`·quirk #257）·Lane C 内容/QA 持久海域未做（2026-09-02 核对）**——注册表泛化 `profile.diveMaps: Map<string, PersistentDiveMap>` + `RunState.diveMapId`（`types/state.ts`）· 统一解析器 `engine/dive-start.ts::getPersistentTarget` + `startDiveIntoPersistent`（洞穴/开阔共用一条 load-or-generate 轨）· `ChartPoi.seaEntry`（`types/chart.ts`·现用 `sea.acephalum`/`sea.veil` 两条 boss anchor）· §4.3 守门 `scripts/check-openwater-harvest.mjs` + `ItemDef.deposit` 进 regress · `playthrough-openwater-persist`。§9「待核实」第 1/2/4 条所列「提案 / 尚不存在」名已全部落成仓内真名（读时按此折算）；§5 多入口仍 defer。本档正文只在 #315 改过一行（`scanMemory`→`lastScanTurn`）。
 > 来源：2026-07-17 Cowork 交互 session · Opus 设计。**本 SPEC 定架构 + 分叉收口，数值/命名细节留实装期**（`[[defer-number-tuning]]`）。
 > 关系：把 `深海回响_多口持久洞_SPEC.md`（持久注册表 + 门户/绑定模型）与 `深海回响_开阔水域_SPEC.md`（声呐渲染 + mapgen + 贴底节点）两条线**在持久化层收口**——开阔水域＝没有墙的洞穴，故不做第二套下潜系统，而是把现有「持久洞」机制**泛化**成对「洞穴 + 开阔持久海域」通用的一条 load-or-generate 路径。
 > **本 SPEC 只碰持久化 / 下潜编排，不碰渲染**（`openWaterSdf`/`shadeSonarSdf`/海床 contour 全归开阔水域渲染 SPEC·§7）。

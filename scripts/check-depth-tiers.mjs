@@ -122,7 +122,7 @@ export function findDepthTierErrors(depthTiersJson, lighthouseUpgradesJson) {
  * 为什么不直接静音：静音＝下个 session 看不见，作者定完 owner 也没人知道该回来改。
  *
  * **现在是空的**（2026-07-25 同日续）：三个 boss 占位 anchor 的归属已由作者定案并落地——
- * 猩红暴君→珊瑚(home·入口 20m·t0) / 蜡黄蔓生→陆坡(slope·45m·t0) / 玄青巢冢→热液(vent·90m·t1)。
+ * 猩红暴君→珊瑚(home·入口 20m·t0) / 蜡黄蔓生→陆坡(slope·45m·t0) / 玄青巢窟→热液(vent·90m·t1)。
  * 落点表单一真相＝`docs/spec/深海回响_Ch1四boss名册.md` §5。**保留这个空 Set 是有意的**：
  * 下一条真出现的归属缺口应该走「先报警告 → 作者拍 → 修 owner」，而不是往这里加一条长住。
  */

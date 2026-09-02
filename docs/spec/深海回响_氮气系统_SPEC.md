@@ -1,6 +1,7 @@
 # 深海回响 · 氮气系统 SPEC（重做）
 
-> 状态：**实施计划草案**（2026-06-14 交互 session 拍板，待作者过审后落地）。
+> 状态（档头核对 2026-09-02）：**已实装（同日落地 2026-06-14·commit `b7bb6a6`·CHANGELOG #127·quirk #128）**——本档写时是「实施计划草案」，§7 P1 引擎核心（`engine/nitrogen.ts` 饱和模型 + `events.ts::tickTurns` 单调用点）与 P3 上浮 gating（`ascent.ts::isAscentBlocked` 统管·`CombatView`/`AscentView` 接线）当日即落地；P2 氮醉→理智随 #284 作废；P4「氮气演示」叙事内容随 #300 白板无载体。
+> **⚠ 2026-09-02 核对（git 真相·只补档头不动正文）**：06-14 之后本档在 main 只有 #284 理智删除两笔（§3 整节墓碑化）。正文未跟的代码事实：① **半衰期 τ 已从 15 调成 4**（`nitrogen.ts::NITROGEN.HALF_TIME=4`·commit `942f3a8` 2026-06-28「氮债 τ=4」）——§2 公式/§2 锚点表/§8「τ=15」为旧数值，`D0=100` 未变；② 氮气写口已收成 `check-boundaries` 规则六（§6 第 7 条「建议新规则」已兑现·quirk #128）；③ 战斗氮气 ×1.5（`COMBAT_NITROGEN_MULT`·`combatNitrogenGain`）仍在；④ 减压病 II/III 型仍只是 `debuff.bends_*` flag（`ascent.ts::determineBends`·IV 型当场死）。上浮 UX 另见 `深海回响_上浮系统_SPEC.md`。
 > **⚠ « #284 理智系统移除 »**：`run.stats.sanity` 已删，氮气不再扣理智、只喂减压债（§4）。累积模型（§2）、上浮 gating（§4）、战斗氮气 ×1.5（`combatNitrogenGain`）不受影响。SAVE_VERSION 13→14。
 > 关系：本档 **supersedes 主 SPEC §3/§5 与 §390/§401–402 的氮气数值**（旧 `depth/30` 线性式 + 硬阶梯氮醉）。
 > 主 SPEC 的氮气「角色定位」（氮气=债务）不变。« TODO(作者)：氮醉宇宙观是否改挂别的表现（纯文案 / 体力 / 其它）或整体下架 »

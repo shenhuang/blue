@@ -3,9 +3,9 @@
 > 真相源 = `cave_zones_spec.md` 的「设计章 v2」。本文件只排**怎么执行**。
 > 各 prompt 粘贴到新 session 起手即可；PSM 命令在 main 树跑。
 
-> **当前状态（2026-06-27 核对·按 main 实有）**：roadmap **9/10 项已落 main**——T1、E1–E4、T2、T4、T3a、T3b 全部实装并合入（逐条证据 commit 见下表「状态」列）；五个待删 zone 已删（`zones.json` 外 0 引用）。**唯一未做＝T2b 深门循环再生洞**（一直排为最后期·`the_deep_gate` 仍只在 zones.json 留占位·无 `cave-deepgate` 提交/引擎模块），符合计划设计。
-> 注：自 06-25 起 main 另有多笔 tutorial(#220/#222)/lunar(#212–#215) 提交**顺带碰过**本 roadmap 关联文件（dive.ts / chart_pois.json / zones.json 等），那些**不是** cave-roadmap 项落地，已甄别排除。
-> 实质收口工作只剩 T2b；其余仅留数值/手感调（统一最后调·见 defer-number-tuning）。
+> **当前状态（2026-09-02 核对·按 main 实有）**：本 roadmap ＝**历史执行记录·已收档**。截至 06-27 曾 9/10 项落 main（T1、E1–E4、T2、T4、T3a、T3b·逐条证据 commit 见下表「状态」列）；之后 **#294（`e5aad79`·07-12）删了 E1–E4 四个事件池文件**（`events/tide|grotto|deep_cave|chasm.json` 已不在仓内），**#300（`e8d1ddf`·07-12）删了 27 条真实洞穴 zone + `zone.the_deep_gate`**（`zones.json` 现仅剩 warren/acephalum/scarlet_tyrant_grounds/veil_curtain 四条 boss 地盘 + QA 夹具）。**T2b 深门循环再生洞随 `the_deep_gate` 一起作废**（src/ 内 `the_deep_gate` 只剩注释墓碑·无 `cave-deepgate` 提交/引擎模块），不再是待办。留下的是引擎机制（`mapgen.ts` 洞穴形态/多口、`temperature.ts` 侧表、chart owner/beacon 接线），内容层按 #300 白板「机制先行重建」另起。
+> 注：06-27 之后动过下列车道文件的提交（#294 随机内容层拆除、#300 白板、#311/#312 猩红暴君落点、#315/#316 声呐重构、#323 潜点三栏化、#326 地图 2D 坐标、#337 深度上限、#338/#343 菌势/垂帘 boss、#345 气穴、#346 boss 俗名换轴等）**都是别的项目顺带碰**（dive.ts / mapgen.ts / zones.json / chart_pois.json 等），**不是 roadmap 项落地**，已甄别排除。
+> 数值/手感调仍统一最后调（见 defer-number-tuning）。
 
 ---
 

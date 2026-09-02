@@ -1,6 +1,8 @@
 # 深海回响 · dev 工作台 SPEC
 
-> 状态：**已实装（2026-06-21·#163）**——4 浮层+2 编辑器合并进单一 `?editor` 工作台（`src/ui/EditorApp.tsx`）+ game↛dev 边界门落地（quirk #152）。本档描述的目标架构已落地，作实装参考。
+> 状态（2026-09-02 核对）：**已实装·随后三轮瘦身·现状＝4 工具**——`src/ui/EditorApp.tsx` `TAB_KEYS = ['playtest','economy','combat','chart']`，导航分组「经济/素材 · 战斗/战斗 · 地图/海图+潜点」（组件 `ui/dev/{EconomyDevPanel,CombatDevPanel,PlaytestPanel}.tsx` + `ui/MapEditor.tsx`；`SonarMapView.tsx`/`zoneGroups.ts` 为潜点/海图共享）。06-21 首落（#163）后的沿革按下方 ⚠ 条目读：#299 删 StoryEditor（`e5c8d0c`·07-12）→ #314 试玩启动器 `?editor=playtest`（`5fbbd7f`·07-18）→ #321 删事件回归/统计/POI 调试三面板（`f85f239`·07-19）→ #323 潜点三栏化 + 删 MapDevPanel（`d9a049e`·07-19）→ **#334（`ceaca07`·07-23·本档正文未跟）「战斗回归」面板改造成潜点式战斗测试、导航标签改「战斗」**（URL key 仍 `combat`·深链不断）。旧 Shift+D/C 快捷键与 `?dev&panel=` 浮层已不存在（src/ 内零 `shiftKey` 监听·`?dev` 只开 devMode 开关·`devMode.ts`）；game↛dev 边界门（quirk #152·`check-boundaries` 规则五）与 dev 面板防漂移静态门（`check-dev-panels`·#206）仍在。
+>
+> 原状态：**已实装（2026-06-21·#163）**——4 浮层+2 编辑器合并进单一 `?editor` 工作台（`src/ui/EditorApp.tsx`）+ game↛dev 边界门落地（quirk #152）。本档描述的目标架构已落地，作实装参考。
 >
 > **⚠ 2026-07-12：剧情编辑器 StoryEditor 已整体删除**（Phase 2 只读走查工具·Phase 3 节点编辑一直未接·维护面收窄）。本档保留原「6 工具 → 3 域」的历史叙述作沿革参考，但下方表格/架构图/路由表已同步改为现状（5 工具）；引擎侧 `eventSatisfy`/`eventGraph`/`eventScenario` 不受影响（仍被 playthrough 等消费）。见 QUIRKS.md 新条目。
 >

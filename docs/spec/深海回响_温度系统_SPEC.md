@@ -1,6 +1,7 @@
 # 深海回响 · 温度系统 SPEC（热/冷双极门控）
 
-> 状态：**机制层草案**（2026-06-25 · psm 车道 `cave-temp`）。本棒只做**解耦侧表 + 纯函数 + 标注**——不接 dive/state（见 §7 接线 = T2 follow-up）。
+> 状态（档头核对 2026-09-02）：**机制层 + 接线均已实装（纯函数三件套 2026-06-25 `4c9e977` #195 → 同日接线 `829611b` #199·quirk #173·SAVE 10→11）**。本档写时只做**解耦侧表 + 纯函数 + 标注**（psm 车道 `cave-temp`）、§7 接线留 T2 follow-up——**§7 当日即兑现**：`Stats.thermalStress`（`types/state.ts`）+ `events.ts::tickTurns` 调 `stepThermalStress`/`thermalStaminaDrain` + `dive-start.ts` 入洞前查 `thermalAccess` + `equipment.ts` 潜服 `insulation` + `scripts/playthrough-temperature.ts` 门。
+> **⚠ 2026-09-02 核对（git 真相·只补档头不动正文）**：06-25 之后本档在 main 只有 #284 理智删除 1 笔（§5 里「仿氮醉 `narcosisSanityDrain`」范本改成历史注）。正文未跟的数据事实：**#300 白板（2026-07-12·`e8d1ddf`）把 `src/data/cave_temperature.json` 原 6 条热/冷极洞条目（thermal_pocket/lava_branch/collapsed_caldera/black_basin/the_deep_gate/drowned_well）随 zone 一并删空**，现只剩 1 条 repoint 到 QA 夹具 `zone.vertical_test` 的技术性条目（保住 playthrough-temperature §8 回归覆盖）——机制（`getCaveTemperature`/`thermalCeiling`/`TEMP` 阈值等）未动，其余 zone 一律走中性默认；§0/§4 侧表里那些 zoneId 与 `cave_zones_spec.md` 上游洞穴内容均已不在库。intensity 等数值仍为占位（作者拍系统成型后统一调）。
 > 上游设计：`docs/spec/cave_zones_spec.md` 设计章 v2 §6（热/冷双极 · deferred 系统）。
 > 写法范本：`docs/spec/深海回响_氮气系统_SPEC.md`（资源 + 阈值 + 纯函数单点）+ `engine/ascent.ts`（N2 阈值同住、确定性无 RNG）。
 

@@ -44,10 +44,11 @@ const BANNED = [
   //   **这五条与设计简称是两回事**：`菌势 / 蜂群 / 垂帘` 仍是合法用词（设计简称层活着·名册 §3 第 3 条）⇒ **别把它们加进来**；
   //   下面这五个是**退役俗名**，换轴后在任何一层都不再合法 ⇒ 零误报，正好满足元准则「能变成会在 regress 里失败的检查就那样做」。
   //   复发路径是真的：旧名活在 CHANGELOG 与 git 历史里，下个 session 一抄就回来了（名册 §3 第 4 条推翻了 2026-07-26 那句「不加禁词」）。
-  { bad: '玄青深宫', good: '玄青巢冢（the Sable Barrow）', roots: ['src', 'scripts', 'scenarios'], note: '2026-08-07 俗名换轴·退役（名册 §6 批次四）' },
+  { bad: '玄青深宫', good: '玄青巢窟（the Sable Barrow）', roots: ['src', 'scripts', 'scenarios'], note: '2026-08-07 俗名换轴·退役（名册 §6 批次四）' },
+  { bad: '玄青巢冢', good: '玄青巢窟（与 POI「巢窟」同字）', roots: ['src', 'scripts', 'scenarios'], note: '2026-09-02 作者拍：boss 俗名与 POI 名统一「巢窟」·「巢冢」退役（名册 §1.1）；英文 the Sable Barrow 未动' },
   { bad: '明黄胥吏', good: '蜡黄蔓生（the Sallow Creep）', roots: ['src', 'scripts', 'scenarios'], note: '2026-08-07 俗名换轴·退役（名册 §6 批次四）' },
   { bad: '苍白垂帘', good: '苍白垂幕（the Pallid Veil·英文不变·中文只换一个字摘掉「垂帘听政」）', roots: ['src', 'scripts', 'scenarios'], note: '2026-08-07 俗名换轴·退役。⚠ 设计简称「垂帘」单独出现是合法的（zone/SPEC/注释都在用），本条只禁四字全称' },
-  { bad: 'Sable Court', good: 'the Sable Barrow', roots: ['src', 'scripts', 'scenarios'], ci: true, note: '2026-08-07 俗名换轴·退役（barrow ＝兽穴 × 坟丘·正对中文「巢冢」两义）' },
+  { bad: 'Sable Court', good: 'the Sable Barrow', roots: ['src', 'scripts', 'scenarios'], ci: true, note: '2026-08-07 俗名换轴·退役（barrow ＝兽穴 × 坟丘·原对中文「巢冢」两义·2026-09-02 中文改「巢窟」后英文暂未动）' },
   { bad: 'Saffron Clerk', good: 'the Sallow Creep', roots: ['src', 'scripts', 'scenarios'], ci: true, note: '2026-08-07 俗名换轴·退役（子串·一并罩住 Clerks）' },
 ];
 
@@ -109,6 +110,6 @@ if (violations.length) {
 
 console.log(
   `✓ 术语单一来源：扫 ${scanned} 个 src/scenarios/scripts 文件·${BANNED.length} 条禁词零命中` +
-    `（穿尸→水鬼 #224·尸衣者→水鬼 #271·silas→Sela #246·抑菌桩→抑菌装置·Ch1 四 boss 退役俗名 ×5 2026-08-07）`,
+    `（穿尸→水鬼 #224·尸衣者→水鬼 #271·silas→Sela #246·抑菌桩→抑菌装置·Ch1 四 boss 退役俗名 ×5 2026-08-07·巢冢→巢窟 2026-09-02）`,
 );
 process.exit(0);

@@ -1,8 +1,9 @@
 # 深海回响 · 猩红暴君 boss / Scarlet Tyrant（吃活同伴夺词条 · 五波剧情杀 · 猎手逃离）SPEC
 
-> **状态：v0 设计定稿 · 未实装。** 来源：2026-07-16 设计拍板 + 2026-07-17 Cowork 起草·Opus。Ch1 **第二个 boss**（承 [[scarlet-tyrant-boss]] 记忆 + HANDOFF 头号待办）。核心一句话——**一群「吃同类夺其优势」的头足猎手，逐波逼近，直到最大的那一只当着你的面吞掉自己的同伴、把它们的所有词条集于一身**。承接：敌人词条系统试点（#298·`affixes.json`/`combat-affixes.ts`）、The Warren 蜂群 boss 的「主动献祭回血 + phase 触发钩子」范式（`combat-warren.ts`）、猎手 SPEC（跨节点追猎 · `stalker.ts`）、战斗改版 #290（`resolveDamage` 对称 / 删闪避回归词条 / `hpMaxBonus` boss baseline）、开阔水域 SPEC（rock 海床 · `seedKey` 确定性重生 · `atSeabed`）。**数值 / 手感一律 defer**（`defer-number-tuning`）。**生物定位：`scarlet_kineater` 与 `scarlet_tyrant` 均头足类、非古文明、非人类**——叙述体守 `check-no-human-assertion` + `protagonist-voice`；「猩红暴君 / Scarlet Tyrant」＝**称号非人名**，可保中文（`no-transliteration-names` 只禁音译人名）。
+> **状态（2026-09-02 核对）：机制层 + 落点/dive/hunter 车道已实装 · dev 可玩可测 · 主线接入仍占位。** 设计＝2026-07-16 拍板 + 2026-07-17 起草（v0）；实装落地于 CHANGELOG #311/#312（2026-07-17）+ #313（2026-07-18·`358a979`·噬亲者改名 `scarlet_kinslayer→scarlet_kineater`）：`engine/combat-scarlet.ts`（`maybeScarletAct` 吃活夺词条 · `distributeScarletWaveAffixes` 波级无放回 · `mergeAffixesDedup` · `maybeScarletFinaleInterception`/`triggerScarletTyrantEntrance` 第五波剧情杀）+ `engine/scarlet-hunt.ts`（`isScarletGrounds`/`scarletCurrentEncounterId`/`scarletSeabedIntroDue`/`spawnScarletPursuer`/`applyScarletVictory`）+ `src/data/enemies/scarlet_tyrant.json`（`scarletFeed`·`combat.scarlet_wave5`/`combat.scarlet_tyrant_solo`）+ `scarlet_kineater.json`（`bands` 已从 `band.midwater.t4` re-home 到 `zone.scarlet_tyrant_grounds`）+ `src/data/events/scarlet.json` + `zone.scarlet_tyrant_grounds`/`poi.anchor.scarlet_tyrant` + `scenarios/combat/scarlet_*`（5 条）+ `scripts/playthrough-scarlet.ts`。**banner 之后 main 上改过本档的**：2026-07-25/26 命名 + 落点定案（珊瑚区 / 20m / tier 0·`zoneTag:'atoll'`·`9371529`/`7eafab6`/`649ab21`）、2026-08-07 #346 俗名换轴（本只是锚·名字不动·`56ec059`）。**仍占位**：`flag.scarlet_tyrant_discovered` 无事件置位 ⇒ 正常游玩不可达、story-pin/beatFlag/月相窗随 #300 主线重建接入（§8）；数值 defer。⚠ §1 表与 §11.7 那句「`scarlet_kineater` 未接进游戏·未提交·`band.midwater.t4`」是 v0 起草时的快照、已过期（以本行为准·2026-09-02 作者拍：§1 表行 / §1.2 两条 / §11.7 四处旧文已划线 + 补现状注）。
+> 来源：2026-07-16 设计拍板 + 2026-07-17 Cowork 起草·Opus。Ch1 **第二个 boss**（承 [[scarlet-tyrant-boss]] 记忆 + HANDOFF 头号待办）。核心一句话——**一群「吃同类夺其优势」的头足猎手，逐波逼近，直到最大的那一只当着你的面吞掉自己的同伴、把它们的所有词条集于一身**。承接：敌人词条系统试点（#298·`affixes.json`/`combat-affixes.ts`）、The Warren 蜂群 boss 的「主动献祭回血 + phase 触发钩子」范式（`combat-warren.ts`）、猎手 SPEC（跨节点追猎 · `stalker.ts`）、战斗改版 #290（`resolveDamage` 对称 / 删闪避回归词条 / `hpMaxBonus` boss baseline）、开阔水域 SPEC（rock 海床 · `seedKey` 确定性重生 · `atSeabed`）。**数值 / 手感一律 defer**（`defer-number-tuning`）。**生物定位：`scarlet_kineater` 与 `scarlet_tyrant` 均头足类、非古文明、非人类**——叙述体守 `check-no-human-assertion` + `protagonist-voice`；「猩红暴君 / Scarlet Tyrant」＝**称号非人名**，可保中文（`no-transliteration-names` 只禁音译人名）。
 >
-> **命名（2026-07-25 定 · 2026-08-07 换轴后仍是锚）**：Ch1 四只 boss 的俗名家族＝「**一色 + 一件看得见的东西**」（博物学绰号）——**玄青巢冢 / 猩红暴君 / 蜡黄蔓生 / 苍白垂幕**，**单一真相在 `深海回响_Ch1四boss名册.md`**。**本只是这套家族的锚，名字一个字不动**：2026-08-07 作者否掉了原先那套「一色 + 一种权力形态」的**中国宫廷出处**（深宫 / 胥吏 / 垂帘听政·「太奇怪了」），另三只整批重取，而「暴君」本来就是博物学式绰号（同「暴龙」的 tyrant）⇒ 换轴对它零影响。它也是四只里唯一「整只＝那一只」的——另三只分别是整窝 / 整群 / 整只动物（名册 §2），只有进化主义这只真有个体意志（吃活同伴夺词条）。
+> **命名（2026-07-25 定 · 2026-08-07 换轴后仍是锚）**：Ch1 四只 boss 的俗名家族＝「**一色 + 一件看得见的东西**」（博物学绰号）——**玄青巢窟 / 猩红暴君 / 蜡黄蔓生 / 苍白垂幕**（2026-09-02 作者拍：第一只中文「冢」字改「窟」·与 POI「巢窟」同字），**单一真相在 `深海回响_Ch1四boss名册.md`**。**本只是这套家族的锚，名字一个字不动**：2026-08-07 作者否掉了原先那套「一色 + 一种权力形态」的**中国宫廷出处**（深宫 / 胥吏 / 垂帘听政·「太奇怪了」），另三只整批重取，而「暴君」本来就是博物学式绰号（同「暴龙」的 tyrant）⇒ 换轴对它零影响。它也是四只里唯一「整只＝那一只」的——另三只分别是整窝 / 整群 / 整只动物（名册 §2），只有进化主义这只真有个体意志（吃活同伴夺词条）。
 
 ---
 
@@ -21,10 +22,10 @@
 
 | code id | 名 | 角色 | 现状 |
 |---|---|---|---|
-| `enemy.scarlet_kineater` | 猩红噬亲者 / Scarlet Kineater | 杂兵（现 `role:predator`） | **已存在**（#298·`src/data/enemies/scarlet_kineater.json`）·**未接进游戏·未提交** |
+| `enemy.scarlet_kineater` | 猩红噬亲者 / Scarlet Kineater | 杂兵（现 `role:predator`） | **已存在**（#298·`src/data/enemies/scarlet_kineater.json`）·~~**未接进游戏·未提交**~~ ⚠ 2026-09-02 核对：现状＝已接进游戏（#311–#313 提交·`bands:["zone.scarlet_tyrant_grounds"]`·波次 `combat.scarlet_wave1–3` + `combat-scarlet.ts::distributeScarletWaveAffixes`） |
 | `enemy.scarlet_tyrant` | 猩红暴君 / Scarlet Tyrant | boss（`role:boss`） | **新建** |
 
-- **`scarlet_kineater`（已核对 JSON）**：`bands:["band.midwater.t4"]` · `biomes:["midwater"]` · `role:"predator"` · `tier:"uncanny"` · `hp:30` · `defense:1`（#290 `armor→defense` 后·非 `armor`）· `randomAffixes:{count:1}`（开战从全 5 词条随机抽 1）· 两条攻击 `kineater.rake`/`kineater.beak_bite`（腕足 + 喙·**头足解剖**）· 遭遇 `combat.scarlet_kineater_solo`（`affixesOverride:["berserk"]` 供 baseline 钉死）。**它的 codex `behavior` 已经写好了本 boss 的母题**：「也会猎食同类里最弱的：蜕壳的、负伤的、落单的。每吞下一只，便获得被吞噬者的生存优势。」——设计层只是把这句 flavor **机制化**（§2）。
+- **`scarlet_kineater`（已核对 JSON）**：~~`bands:["band.midwater.t4"]`~~（⚠ 2026-09-02 核对：现状＝`bands:["zone.scarlet_tyrant_grounds"]`·2026-07-17 re-home·`src/data/enemies/scarlet_kineater.json` `_comment`）· `biomes:["midwater"]` · `role:"predator"` · `tier:"uncanny"` · `hp:30` · `defense:1`（#290 `armor→defense` 后·非 `armor`）· `randomAffixes:{count:1}`（开战从全 5 词条随机抽 1）· 两条攻击 `kineater.rake`/`kineater.beak_bite`（腕足 + 喙·**头足解剖**）· 遭遇 `combat.scarlet_kineater_solo`（`affixesOverride:["berserk"]` 供 baseline 钉死）。**它的 codex `behavior` 已经写好了本 boss 的母题**：「也会猎食同类里最弱的：蜕壳的、负伤的、落单的。每吞下一只，便获得被吞噬者的生存优势。」——设计层只是把这句 flavor **机制化**（§2）。
 - **`scarlet_tyrant`（新建）**：同族更大的个体·`role:"boss"`（`EnemyRole` 已含 `'boss'`·见蜂群 SPEC §9 引擎映射，impl 时复核 `types/enemies.ts`）· 自身 `hp` 撑 baseline（占位·defer）· 无攻击膨胀，威胁来自**吞并的词条**（§2/§3）· **不自带初始词条**（§3·全靠吃）。
 
 ### 1.2 落点：珊瑚区 · 有海床的开阔水域下部
@@ -35,7 +36,7 @@
 - **⚠ 这只 boss 一道门都没有**：家灯塔按定案不做深度升级（珊瑚区无声呐轨 ⇒ 深度恒放行），而 home 又是出厂就有的灯塔（owner 门也不成立）。唯一的拦法是 `requiresFlags: flag.scarlet_tyrant_discovered`。作者已定：**开局就能去，未来用月相窗控制它什么时候出现**（[[lunar-tide-system]]·未实装）。**别看见「没有门」就补一道回去。**
 - **`zoneTag:'atoll'`（2026-07-25 改·原为 `'rock'`）**：珊瑚区里的礁滩＝礁石打底 + 珊瑚密布，与「**七彩礁滩 / 散礁海域**」（2026-07-26 地名整批重取·原「礁隙深处 / 猩红礁滩」·名册 §1.1）的名和 20–50m 的深度都对得上。`atoll` **同样在** `engine/seabed.ts::isFlooredOpenWaterTag` 集合里 ⇒ 有海床档、`atSeabed` Condition 与贴底专属内容照常（开阔水域 SPEC §4a）。⚠ 代价：`'rock'` 档带 mine-gated 矿物掉落，换档后本 zone 不再产那批矿——作者 2026-07-25 明确接受（「未来矿物系统我会重写」）。
 - 海床之上一片可漫游的水域，逐波深入（§4）。
-- **`scarlet_kineater` 需改 band**：现挂 `band.midwater.t4`——**要从这条中层随机带里移除**，改落到本 boss 的落点（否则它会作为普通杂兵散在 midwater 随机池，与「boss 专属逐波追猎」冲突）。
+- ~~**`scarlet_kineater` 需改 band**：现挂 `band.midwater.t4`——**要从这条中层随机带里移除**，改落到本 boss 的落点（否则它会作为普通杂兵散在 midwater 随机池，与「boss 专属逐波追猎」冲突）。~~ ⚠ 2026-09-02 核对：现状＝已办（2026-07-17 落点车道·`bands:["zone.scarlet_tyrant_grounds"]`·`src/data/enemies/scarlet_kineater.json`）。
 
 ### 1.3 ⚠ 落点机制更正（2026-07-17·已核实·务必按此实装）
 
@@ -238,4 +239,4 @@
 4. **规则九是静态门、运行时去重是新要求**：`check-boundaries` 规则九只扫**静态声明的**词条数组（`affixes`/`randomAffixes.pool`/`affixesOverride`）不重复；本 boss 的**运行时夺取 merge** 必须自己做集合去重（§3.3）——规则九**挡不住**运行时叠 `nimble`。这是**新增运行时不变量**，impl 必须显式实现，并建议配确定性 baseline（吃两只同词条 → 只留一个）。
 5. **`run.huntEnabled` 当前无生产接通路径**：已核实 `huntEnabled` 定义于 `RunState`（`types/state.ts`）、`createNewRun` 默认 `false`、load 时保真——但**只有测试 harness**（`playthrough-stalker.ts` / `smoke-chart-ui.tsx`）把它置 `true`；曾经接通它的**深 band 路径已删**（`dive-start.ts` 头注「深度柱/band 路径已删」）。⇒ **暴君 hunter 车道（lane ②）必须为暴君 anchor / 暴君阶段显式接通 `huntEnabled`**，不能假设某条生产下潜路径会自动开它。
 6. **`role:'boss'` 存在性**：`EnemyRole` 含 `'boss'` 系据蜂群 SPEC §9 的引擎映射记述——impl 时到 `types/enemies.ts` 复核一眼（低风险·蜂群女王已在用）。
-7. **`scarlet_kineater` 未接进游戏、未提交**：现只作 #298 词条试点存在（`combat.scarlet_kineater_solo` 独占遭遇 + 一条 affix baseline），`bands:["band.midwater.t4"]`。「接进游戏」＝移 band + 建 anchor + 接波次编排，是本 boss 工作量的一部分（lane ①③）。
+7. ~~**`scarlet_kineater` 未接进游戏、未提交**：现只作 #298 词条试点存在（`combat.scarlet_kineater_solo` 独占遭遇 + 一条 affix baseline），`bands:["band.midwater.t4"]`。「接进游戏」＝移 band + 建 anchor + 接波次编排，是本 boss 工作量的一部分（lane ①③）。~~ ⚠ 2026-09-02 核对：现状＝三件都已办（#311–#313·`bands:["zone.scarlet_tyrant_grounds"]` + `poi.anchor.scarlet_tyrant`/`zone.scarlet_tyrant_grounds` + `combat.scarlet_wave1–3/5`·`engine/scarlet-hunt.ts`）。

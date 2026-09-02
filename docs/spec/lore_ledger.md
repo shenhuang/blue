@@ -5,6 +5,8 @@
 > 用途：供下批 agent 动笔前读取，避免新事件与已确立设定矛盾。
 > 冲突标记：如发现矛盾，在条目前加 `⚠️` 并注明，等待作者裁定。
 
+**状态（2026-09-02 核对）**：本 ledger **无任何 append 条目**（各区仍是 `<!-- 由 weekend 引擎 append -->` 占位·周末引擎已停）；下方分区/band 标题多数已无对应内容——**#294/#300（07-12）删了随机事件池、深度柱/band 与 27 洞穴 zone**（`ZoneTag` 类型里 abyssal/hadal/subhadal/nameless 仍在、无 zone 使用），仅 `lore.json` 的 `_doc` 与 e7c53a1（#295）把「沉船墓园」改「塌架墓园」跟到了本档。ratchet 门现况：`check-lore-refs` 登记 67 · 悬空基线 0 · `loreEntry` 引用只剩 7 条敌人图鉴（`src/data/enemies/*.json`·事件侧零引用）；07-03 补的 `[待过稿]` 标记已随 #265（`932d379`·07-06「100 lore 过稿」）全部清掉，#300 又删 48 条（whalefall/wreck_graveyard/midwater/old_lighthouse/reef 组 + `lore.ch1.*`）。下段为 07-03 当时记录·作沿革保留。
+
 **状态（2026-07-03）**：`scripts/check-lore-refs.mjs` ratchet 基线批量清空（100→0）——原先散落
 `lore.*`（bluecaves/deep_water/midwater/old_lighthouse/reef/reef_deep/reef_shallows/trench/vent/
 whalefall/wreck_graveyard 11 组 + 7 条独立敌人图鉴）全部在 `src/data/lore.json` 补了登记文案，
