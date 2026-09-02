@@ -1150,3 +1150,17 @@
     **沙箱记录**：`rm` 在 mount 上恒 `Operation not permitted`（quirk #1）⇒ 删文件＝`mv` 进 `.git/.sandbox-junk/`，git 照常记为 deletion；`git add` 会留一批 `.git/objects/**/tmp_obj_*` 与 `HEAD.lock`，同样 `mv` 进 junk（[[sandbox_git_commit]]）。
 
     **遗留（等作者拍）**：#345 那两条原样挂着（**D4 相邻格编队重复** / **E1 warren 外层 Spawn 防守接线**＝设计裁决不是接线）；数值统一调仍 defer。
+
+347. **SPEC 文档对账：27 份 banner 刷到 2026-09-02 + 8 份正文矛盾 tombstone + 4 份删空 SPEC 归档删除 + boss 俗名「玄青巢冢→玄青巢窟」+ E1 裁决落注释（2026-09-02·Cowork 交互·Opus + 6 只并行 general-purpose subagent〔4 车道 banner + 2 车道 tombstone〕·作者五问一次拍完·`regress:sandbox` **108/108**·SAVE 不变(21)·commit `11dfe70`·push 留 Mac/nightly）**——距 #346 近一个月无 session，起手 `npm run handoff` 报 roadmap banner（06-27）+ 24 份 SPEC banner 过期 + 2 份无头。本轮把 HANDOFF 待办 B6 做掉，并把核实翻出的正文矛盾按作者裁决处理。
+
+    **① banner 对账（27 份·只改档头）**：每份按 `check-roadmap-stale` 判据（档头 15 行内「状态」+日期）列 banner 日期之后的 `--diff-filter=M` 提交、grep 代码核实状态断言后重写；开阔水域 / 开阔水域持久化两份补状态头；`cave_roadmap` banner 改「历史执行记录已收档·T2b 随 `the_deep_gate`（#300 删）作废·06-27 后动车道文件的提交全是别的项目顺带碰」。stale 最重的三份：氮气 SPEC 仍写「草案待过审」（同日 `b7bb6a6` 已落·τ 已 15→4）、温度 SPEC「接线＝follow-up」（同日 `829611b` 已接）、感知门 SPEC「未实装未提交」（#264 已落·数据侧 dormant）。`node scripts/check-roadmap-stale.mjs` 清零。
+
+    **② 正文矛盾（9 处·作者拍 D）**：机制层仍在的 8 份 **tombstone 化**（划线 + `⚠ 2026-09-02 核对：现状＝…〔代码位置〕`·不改设计不删段）：菌势 §6.1b/§12/§14 `depthRange [45,145]`→`[45,85]`（#342 `0d54638` 改了代码没回写）；猩红 §1/§1.1/§1.2/§11.7 kineater「未接进游戏」→已接 `zone.scarlet_tyrant_grounds`；蜂群 §13/§14/§15/§15.8/§17 标题「未提交/待实装」→ #269 `76fe97c` / #270 / #272 / #276，§13 类型行 `warrenRoom{isHatchery?}`→`warrenLastStand`；地图渲染 radial/spiral「已可视化」→从未进 `LayoutStyle`；区域揭示 §3–§5/§8 表→`chart_regions.json` 现值（无 wreck·`depth_bands.json` 不存在）；总纲 §2/§3/§4.1/§4.2/§5.2/§7/§8.1/§9.1/§11（建设值/无 HP 行/氧气强制上浮/5 槽/主线）；战斗 §2.2/§2.3/§3.2/§3.3/§8/§13（失能/闪避/烟雾/HUD/平衡基线→#290/#345 口径）；猎手 §2.1 灯半边（#316 删）/§2.2 scent 惰性（数据轴未删·作者未拍）。**实装已随 #294/#300 删空的 4 份归档删除**（`mv` 进 `_to_delete/docs/spec/`·git 记 deletion·历史可查）：打捞队 / 藏宝贸易与信任系统 / 观察手记档案系列 / 深水区。指向它们的两处活引用改成「已归档·git 可查」（大深渊结局 §7·感知重做 §8）。⚠ 观察手记的 Voss 三条文案本体仍在 `lore.json` `lore.voss.cephalopod.1/2/3`（发现路径断·休眠）；打捞队 canon 与深水区愿景各存自动记忆。
+
+    **③ 俗名统一「巢窟」**（作者拍·POI「巢窟」与 boss 俗名「玄青巢冢」一字之差易看串）：`boss_codex.json name`（唯一玩家可见落点）+ `zones.json`/`chart_pois.json` `_doc` + `engine/zones.ts`/`check-depth-tiers.mjs` 注释 + 名册 §1/§1.1/§2/§5/§6 + 蜂群/猩红 SPEC 命名段；名册 §1.1「不是错别字别改齐」句改成作者拍板句。**「玄青巢冢」进 `check-terminology` 禁词**（第 11 条·roots src/scripts/scenarios）。**英文 `the Sable Barrow` 未动**——barrow＝兽穴×坟丘是对着「冢」取的双关，改「窟」后坟丘那半失配，等作者裁；名册 §1「那件看得见的东西」一格的取名理由同样留「待作者一句」。
+
+    **④ E1 裁决（作者拍 D·不接）**：warren 外层节点不接 Spawn 防守遭遇——`warrenSpawnDensity [3,2,1,0]` 是搜寻信号不是外层 spawn 表，照它接＝追猎途中每格开打。落成 `warren-hunt.ts::warrenArrivalEncounterId` 档头注释「外层不接＝作者拍板·别当漏接」。**D4 相邻格编队重复**作者选 C＝等实机试玩垂帘后再定。
+
+    **⑤ 核实期翻出的新矛盾（未动·等作者）**：(a) 战斗「必中」不严格——`affixes.ts::resolveDodge` 给 `nimble` 词条敌随机闪避（猩红词条轴的有意例外·战斗 SPEC 档头没提）；(b) 氮气「不封顶」（重做记忆）vs `nitrogen.ts:38`/`state.ts:421` 仍 `Math.min(100,…)`；(c) `chart_pois.json` `_doc` 说有 `poi.dive.*.story` 4 条静态 anchor·实际只有 4 条 `poi.anchor.*`；(d) 减压病 II/III `debuff.bends_*` flag 全库无读者；(e) 蜂群 §16「待实装」（叙事 canon·部分确实未实装·未动）。
+
+    35 文件 · +167/−1184 · 7 条文档门 + `regress:sandbox` 108/108 · 敌人 18 族 · combat baseline 50/50 不变。
