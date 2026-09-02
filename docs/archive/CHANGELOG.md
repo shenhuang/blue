@@ -1164,3 +1164,5 @@
     **⑤ 核实期翻出的新矛盾（未动·等作者）**：(a) 战斗「必中」不严格——`affixes.ts::resolveDodge` 给 `nimble` 词条敌随机闪避（猩红词条轴的有意例外·战斗 SPEC 档头没提）；(b) 氮气「不封顶」（重做记忆）vs `nitrogen.ts:38`/`state.ts:421` 仍 `Math.min(100,…)`；(c) `chart_pois.json` `_doc` 说有 `poi.dive.*.story` 4 条静态 anchor·实际只有 4 条 `poi.anchor.*`；(d) 减压病 II/III `debuff.bends_*` flag 全库无读者；(e) 蜂群 §16「待实装」（叙事 canon·部分确实未实装·未动）。
 
     35 文件 · +167/−1184 · 7 条文档门 + `regress:sandbox` 108/108 · 敌人 18 族 · combat baseline 50/50 不变。
+
+    **（2026-09-02 同日续·⑤ 五条新矛盾作者拍「都修」）**：(a) 战斗 SPEC 档头补「必中唯一例外＝敌方 `nimble` 词条」（猩红 SPEC §3.1 有意设计·玩家侧无闪避）；(b) **是记忆错、不是代码错**——氮气/减压重做（2026-07-11）那份 patch 从未 apply 进仓（`_push_tmp/` 已不在·git 全史无 `move-speed.ts`/`ascentBends`），仓内仍是旧模型（clamp 100·IV 致死）⇒ 自动记忆 `nitrogen_model_redesign` 改标「设计稿·未实装」，仓内不动；(c) `chart_pois.json` `_doc` 补一句「4 条 story anchor 已随 #300 整删」；(d) `ascent.ts` 写 `debuff.bends_ii/iii` 处钉注释「有写无读·留缝等作者拍效果」——**II 型叙事『下次出海体力会差一些』仍无机制兑现**（改文案或接机制需作者一句）；(e) 蜂群 §16 加注「叙事 canon·非机制待办·随主线重建」。子集门 8/8 绿。

@@ -282,6 +282,8 @@ export function executeAscent(state: GameState, mode: AscentMode): AscentResult 
 
   // 减压病的持久效果：写入 profile.flags 给下一次 run 用
   const flags = new Set(s.profile.flags);
+  // ⚠ 有写无读（2026-09-02 核对·#347）：`debuff.bends_ii/_iii` 全库无消费者——II 型叙事「下次出海体力会差一些」
+  // 目前没有机制兑现。留缝等作者拍效果（减压病重做记忆里 0–V 档也读它）；别当已实装的 debuff 引用。
   if (bends === 2) flags.add('debuff.bends_ii');
   if (bends === 3) flags.add('debuff.bends_iii');
 
